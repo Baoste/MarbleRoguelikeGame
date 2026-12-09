@@ -29,6 +29,7 @@ function OnContact(api)
     -- Count real collision entries, not trigger/link contacts or continuous resting contact.
     if api.Impact == nil or api.LinkKey ~= 0 then return end
     if api.Parameter <= 0 or api.Range <= 0 or api.Strength <= 0 then return end
+    if api:BlockRewardWithShell() then return end
     -- No shared cooldown: different balls hitting in one step each count once.
     if not api:TryUse() then return end
     combo = combo + 1

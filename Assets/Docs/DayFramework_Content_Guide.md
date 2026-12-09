@@ -6,14 +6,34 @@
 
 | 位置 | 字段与含义 |
 | --- | --- |
-| 根对象 | `schemaVersion` 为 3，`sequenceId` 是固定序列 ID，`days` 按 `order` 排序。`startingCompanyScrip` 控制新 Campaign 的工票初始值，默认 0。可配置 `defaultProductionFeatures`、`events`、`rules` 和 `campaignRuleIds`。 |
+| 根对象 | `schemaVersion` 为 3，`sequenceId` 是固定序列 ID，`days` 按 `order` 排序。`startingCompanyScrip` 控制新 Campaign 的工票初始值，默认 0。可配置 `deviceUnlocks`、`defaultProductionFeatures`、`events`、`rules` 和 `campaignRuleIds`。 |
 | `days[]` | `dayId` 唯一，`order` 为唯一正整数，`targetScore` 范围为 1 到 `Marble.MaxRoundScore`。`boardLayout` 指定盘面 JSON。可用 `eventIds`、`ruleIds` 引用当天行为和规则，`morningPrep` 定义房间前置目标。 |
 
-根对象的 `defaultProductionSettings` 定义生产规则，每天可用 `productionSettings` 覆盖个别字段。规则包括 `deviceSupply`（库存实例 `OwnedInventory` 或已选种类 `SelectedTypes`）、`installDuringProduction`、`destroyExhaustedDevices`、`allowDeviceReturn`、`allowDeviceSale` 和 `clearDevicesOnDaySettlement`。生产货币固定为血肉残料，可省略 `currency` 或填写 `BiomassScrap`。当天的 `initialBiomassScrap` 设置起始残料，`unlockedPegIds` 和 `defaultPegIds` 设置类型范围与初始权限。`skipMorningPrep` 默认关闭。开启时，由状态机确认已预选的背包并进入生产，预选类型须满足最低数量要求。
+根对象的 `defaultProductionSettings` 定义生产规则，每天可用 `productionSettings` 覆盖个别字段。规则包括 `deviceSupply`（库存实例 `OwnedInventory` 或已选种类 `SelectedTypes`）、`installDuringProduction`、`destroyExhaustedDevices`、`allowDeviceReturn`、`allowDeviceSale` 和 `clearDevicesOnDaySettlement`。生产货币固定为血肉残料，可省略 `currency` 或填写 `BiomassScrap`。当天的 `initialBiomassScrap` 设置起始残料。`skipMorningPrep` 默认关闭。开启时，由状态机确认已预选的背包并进入生产，预选类型须满足最低数量要求。
+
+`originalMarbleQuota` 为正整数时启用完整供料。每次成功发射一颗原珠并扣 1 血，日初血量须覆盖配额。发满且全部弹珠出盘或回收后自动结算。配额为 0 时沿用常规结算。第一章七天共享 100 颗配额。
+
+### 原料类型与外壳
+
+在 `GameDays.json` 顶层用 `marbleTypes` 登记特殊原料的 `typeId` 和 `initialShell`。`normal` 是内置的无壳类型。当天用 `marbleSupply` 按类型填写原珠数量，合计须等于 `originalMarbleQuota`。省略该字段时供应普通珠。日初用当天随机状态生成原料顺序，重试沿用同一顺序，只有成功发射的原珠推进游标。当前 Day 3 供应 75 颗普通珠和 25 颗凝血珠。
+
+在 `Resources/Marbles/<typeId>/` 放置 `manifest.json`、`metadata.json`、原生表现 Prefab 和 `main.lua`。Prefab 将渲染器和壳屑挂到共用球体上。三个回调均接收 `typeId, x, y, z, initialShell, previousShell, remainingShell`。坐标是物理解算后的位置，出生时两项剩余值相同。Lua 环境提供 `assert` 和 `error`，球回池时释放脚本和播放状态。
+
+| 回调 | 返回值 |
+| --- | --- |
+| `OnSpawn` | 裂纹档位。默认从 0 开始。 |
+| `OnShellChanged` | 裂纹档位、受击闪光秒数。 |
+| `OnShellBroken` | 壳屑飞散秒数。壳值首次归零时，在 `OnShellChanged` 之后调用一次。 |
+
+裂纹档位 `0` 到 `3` 分别对应初始壳层、主裂纹、额外裂纹与小缺口、大缺口。薄壳使用档位 0 和 1。省略档位时沿用当前档位，缺省或非正的时长跳过对应播放。Lua 异常后停用本球脚本，球壳可见性仍跟随 ECS 壳值。硬化珠的裂纹分档和时长在资源包脚本中调整。 [hardened/main.lua](../Resources/Marbles/hardened/main.lua)
+
+`SessionSnapshot.UnbrokenShellExitRatio` 以从盘面出口离场的初始带壳原珠为分母，以仍有壳值的珠数为分子。计分、入池和排出口均纳入，寿命到期及装置内部消耗走各自的清理路径。另可从 `ShellMarblesExited` 和 `UnbrokenShellMarblesExited` 读取原始计数。
+
+`successRequirements` 可为单日追加通过条件。每项用 `deviceId` 指定装置，`benefit` 取 `BiomassScrapCredited` 或 `MarbleValueIncreased`，`minimumCount` 为至少生效的次数。第一章 Day 1 要求 `9033` 实际入账和 `9034` 实际加值各至少一次。重试时清空产量和收益进度。
 
 IDs 区分大小写，允许 1 至 120 个 UTF-8 字节并要求首尾无空白。菜单 `Marbles ECS → Validate Day Configuration` 检查配置字段、重复 ID、冲突顺序、事件、规则与行为类型。可用 `GameDaysLoader.Parse` 在测试中从字符串加载同一 Schema。
 
-每次尝试结算一个生产回合。弹珠排空且达标后，进入 DaySettlement 时按 `clearCompanyScripReward` 发放工票，同一个 Day ID 只到账一次。结算会清空血肉残料和盘面装置，工票及永久权限留在当前 Campaign。失败重试恢复 `initialBiomassScrap` 和盘面起始状态，保留当天货架、抽取次数、已抽权限、工票支出和已确认的背包。
+每次尝试结算一个生产回合。弹珠排空且达标后，按 `clearCompanyScripReward` 发放工票，同一个 `dayId` 只到账一次。权限目录模式会同时保存通关、工票和固定解锁。失败重试恢复 `initialBiomassScrap` 和盘面起始状态，保留晨间已提交的权限、工票支出和背包选择。随机商店的货架和抽取次数也随当日重试保留。
 
 场景逻辑在 Controller 就绪后调用 `TryStartConfiguredDayCampaign`。调用者也能用 `TryStartDayCampaign` 安装已校验的定义。显示当前状态时读取 `Controller.Day`，以展示时读取的 `Version` 提交起床、结算和休息完成命令。清空日期后，配置仍可校验，显式启动会报告未配置。
 
@@ -38,12 +58,24 @@ IDs 区分大小写，允许 1 至 120 个 UTF-8 字节并要求首尾无空白�
 
 血条标记各个阈值并预览下一颗的基础价值。越过阈值时会高亮并提示「升值」。双生和三重分裂钉的子珠复制母珠当前价值。经济钉将命中球的当前价值减半并产出一份残料。
 
-### 背包与权限商店
+### 背包与权限目录
+
+配置 `deviceUnlocks` 后，终端按 `GameContent.Devices` 展示完整目录。`defaultCompanyScripPrice` 为正整数，应用于未单独配置的工票项。`entries` 用 `deviceId` 指定装置，并用 `method` 指定权限来源。
+
+| `method` | 配置方式 |
+| --- | --- |
+| `Initial` | 初始可用。第一章配置了经济钉 `9033` 和价值钉 `9034`。 |
+| `DayClear` | 填写 `clearDayId`，引用指定日期的稳定 `dayId`。倍率钉 `113` 引用 Day 1 的 `day0`。 |
+| `CompanyScrip` | 可用 `companyScripPrice` 覆盖默认价，可用 `earliestDayId` 指定最早开放日。复制体 `9018` 的原型价为 2 工票，开放日为 Day 2 的 `day1`。其他工票项目前默认 3 工票。 |
+
+权限目录每天默认允许从全部已解锁类型中选背包，可用 `unlockedPegIds` 收窄当天可携带范围。`requiredPegIds` 从初始权限选出必带类型。工票购买保存后的晨间入口以及通关保存后的下一日入口会随配置启动恢复。
+
+采用随机商店的序列继续使用以下每日字段。背包容量、选择模式和生产钱包字段也适用于权限目录。
 
 | 每日字段 | 配置方式 |
 | --- | --- |
 | `unlockedPegIds` | 当天候选池。从 GameContent 选用具备放置体积的类型，成套装置按套安装计价。 |
-| `defaultPegIds` | 当日免费权限，填写候选池中的 ID。Day 1 填全部五种供试用。 |
+| `defaultPegIds` | 随机商店模式的当日免费权限，填写候选池中的 ID。 |
 | `requiredPegIds` | 从免费权限选出开局预填且必带的类型。 |
 | `minLoadoutTypeCount` / `maxLoadoutTypeCount` | 确认时最少携带的种类数和可携带上限，最少默认 1。允许配置最少为 0。 |
 | `loadoutSelectionMode` | `Manual` 由玩家选择。`AutoSelectAvailable` 在必带类型之后，按候选池顺序预填可用类型至容量；玩家仍可编辑并确认。 |
@@ -53,9 +85,9 @@ IDs 区分大小写，允许 1 至 120 个 UTF-8 字节并要求首尾无空白�
 | `shopGuaranteedPegIds` / `shopRandomPool` | 先放保证出现的未授权类型，再从随机池补满。省略随机池时使用候选池中除免费类型外的装置。 |
 | `shopRarityWeights` / `shopRandomSeed` | 稀有度权重按普通、罕见、稀有、传奇顺序填写，默认 60/30/7/3。种子为可选的抽样偏移，使用同一 Campaign 随机流，每个货位推进一次。 |
 | `pegPermissionScope` | `CampaignPermanent` 跨日有效，`DayOnly` 仅当日，`RunOnly` 在成功结束本次生产时到期。同日重试沿用已付费的抽取记录和所获权限。 |
-| `shopRefreshCost` | 可选付费刷新工票价。仍有货架外的未授权类型且可继续抽取时，允许刷新。默认 Day 2 已展示全部四个付费候选，采用固定当日货架。 |
+| `shopRefreshCost` | 可选付费刷新工票价。仍有货架外的未授权类型且可继续抽取时，允许刷新。 |
 
-装置位于 `Resources/Devices/<id>/`。终端和生产物品板显示 `metadata.json` 的 `biomassScrapPrice` 和 `durability`。旧包缺省安装价时回退到同稀有度的默认残料安装价。`device.json` 管理弹性和 Lua 参数，`manifest.json` 可引用同目录的 PNG 图标。新 ID 需加入 `GameContent.json.Devices`，再加入对应日期的候选池。
+装置位于 `Resources/Devices/<id>/`。终端和生产物品板显示 `metadata.json` 的 `biomassScrapPrice` 和 `durability`。旧包缺省安装价时回退到同稀有度的默认残料安装价。`device.json` 管理弹性和 Lua 参数，`manifest.json` 可引用同目录的 PNG 图标。新 ID 加入 `GameContent.json.Devices` 后会进入权限目录。使用每日候选池的日期可按需要加入该 ID。
 
 ### Board Layout
 
@@ -70,7 +102,7 @@ IDs 区分大小写，允许 1 至 120 个 UTF-8 字节并要求首尾无空白�
 | `pins[]` | `x`、`y`、`radius`。效果钉可配置 `scoreMultiplier` 和 `rushChanceAdd`。设 `collisionOnly: true` 创建纯碰撞钉，其效果字段会被忽略。纯碰撞钉的反弹取 `0.8` 和弹珠当前 `BALL_BOUNCE` 的较大值。RUSH 概率加值用 `0` 到 `1`，例如 `0.1` 对应 10 个百分点。 |
 | `zones[]` | `type` 为 `Score` 或 `RandomScore`，另有 `x`、`y`、`width`、`depth`、`triggerHeight`、`multiplier`、`flatScore`、`priority`、`rushEnabled`、`scoreStackEnabled`。开启 Gambling Wheel 时，`RandomScore` 把分数存入转盘。关闭时直接结算。 |
 
-每份布局的 `schemaVersion` 为 `1`，`pins` 和 `zones` 可为空数组。Day0 布局包含 14 枚半径为 `0.10` 的纯碰撞钉和底部一个普通得分区。三排钉的行距为最高发射档的弹珠留出通道。配置布局会替换场景原有钉子与得分区，使用原有斜面、边墙和排球区。
+每份布局的 `schemaVersion` 为 `1`，`pins` 和 `zones` 可为空数组。第一章共用 `Day0.json`，包含两排共 9 枚半径为 `0.10` 的纯碰撞钉和底部一个普通得分区。配置布局会替换场景原有钉子与得分区，使用原有斜面、边墙和排球区。
 
 ### Morning Prep
 

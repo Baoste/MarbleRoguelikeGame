@@ -1,6 +1,6 @@
 # 装置一览
 
-当前共 37 种，普通 14、罕见 18、稀有 5、传奇 0。
+当前共 39 种，普通 16、罕见 18、稀有 5、传奇 0。
 
 | 稀有度 | Metadata rarity | 缺省血肉残料安装价 | 档位抽取权重 |
 |---|---|---:|---:|
@@ -17,13 +17,15 @@
 
 ## 每日构筑用钉子
 
-调安装价和耐久使用包内 `metadata.json`，调效果参数使用 `device.json`。三种钉子的 `Bounce` 都是 0.8，沿盘面的碰撞半径都是 0.40，摆放占地半径约为 0.585。
+调安装价和耐久使用包内 `metadata.json`，调效果参数使用 `device.json`。经济钉、价值钉和 Multi Ding 的 `Bounce` 都是 0.8，沿盘面的碰撞半径都是 0.40，摆放占地半径约为 0.585。
 
 | ID | 类型 | 稀有度 | 血肉残料安装价 | 耐久 | 效果配置 |
 | ---: | --- | --- | ---: | ---: | --- |
 | 9033 | 经济钉子 | 普通 | 2 | 12 | `Value=0.5` 保留一半基础价值，`Strength=1` 回收一份血肉残料 |
 | 9034 | +3 价值钉子 | 普通 | 3 | 10 | `Value=3` 增加当前基础价值 |
 | 113 | Multi Ding | 普通 | 4 | 14 | `ScoreMultiplier=1.5`，每颗弹珠首次撞击本装置时将当前倍率乘以 1.5 |
+| 9035 | 破凝钉 | 普通 | 10 | 25 | 通关 Day 2（`day1`）后解锁。实体命中扣 2 壳，实际削壳时扣 1 耐久。 |
+| 9036 | 重型破凝器 | 普通 | 20 | 10 | 通关 Day 5（`day4`）后解锁。实体命中清空壳值，实际削壳时扣 1 耐久。 |
 
 `DeviceRarityRules.cs` 保存缺省安装价和默认抽取权重。每日权限的工票解锁价取当天的 `shopDrawCost`。大胃袋按四档稀有度分别获得 +2/+4/+6/+8 成长。
 
@@ -65,3 +67,31 @@
 | 9018 | 复制体 | 稀有 | 23 | 0.8 |
 | 9027 | 星星灯 | 稀有 | 23 | - |
 | 9031 | 台球 | 稀有 | 23 | - |
+
+## 装置磨损与描边
+
+在 Project 窗口选择 `Resources/DeviceWear/Default.asset`。Inspector 中的 **Remaining Durability Thresholds** 设置分段，**Light / Medium / Heavy / Critical** 分别设置遮罩截断值、混合强度、色调、明度和目标粗糙度。降低 **Mask Cutoff** 会显现更多灰阶区域。**Outline Color** 的 Alpha 乘以 **Outline Min / Max**，**Outline Frequency** 以 Hz 为单位。将 **Outline Max** 设为 0 可关闭该阶段的描边。
+
+| 剩余耐久 | 磨损 | 描边 |
+|---|---|---|
+| 75%～100%（含 75%） | 无 | 无 |
+| 大于 50% 且低于 75% | 轻度 | 无 |
+| 大于 25% 且不超过 50% | 中度 | 无 |
+| 大于 10% 且不超过 25% | 重度 | 红色 0.65 Hz |
+| 0%～10%（含 10%） | 极重度 | 红色 1.6 Hz |
+
+共用的 Damage Mask 使用线性灰度，白色区域最早显现。默认使用各网格局部空间的 **Triplanar**。需要减少采样时，可将 Profile 的 **Projection** 切换为 **UV**，沿用材质的 Base Map UV。特殊装置在 `Resources/Devices/<id>/prefab.prefab` 根节点添加 **Device Wear Override**，按需填独立遮罩、投影和 Tiling。自定义遮罩的 Import Settings 关闭 **sRGB (Color Texture)**，连续平铺的纹理使用 **Repeat** 和 Mip Maps。
+
+新增 Lit 装置时在其共享材质上选择 **Marbles/Devices/Wear Lit**。它沿用 URP Lit 的材质属性和光照 Pass。自定义表面 Shader 可在光照前接入 `DeviceWear.hlsl` 及 `DeviceWearProperties.hlsl`。这些属性由表现层通过 MaterialPropertyBlock 设置。
+
+| Shader 参数 | 用途 |
+|---|---|
+| `_Durability01` | 剩余值除以上限，满耐久和无限耐久为 1，上限为 0 时为 0 |
+| `_DamageMask` | 灰度遮罩，采样 R 通道 |
+| `_DamageSettings` | 依次为遮罩截断值、混合强度、Tiling、投影模式（0 为 Triplanar，1 为 UV） |
+| `_DamageColor` / `_DamageBrightness` / `_DamageRoughness` | 磨损区域的色调、明度和目标粗糙度 |
+| `_OutlineColor` / `_OutlinePulse` | 描边颜色与最小强度、最大强度、频率。QuickOutline 在 GPU 上读取 `_Time.y` 计算呼吸 |
+
+同一装置依次优先显示非法放置、合法放置、悬停和耐久描边。交互结束后取当前耐久阶段。耐久刷新由 ECS 记录的实例变化驱动，换回合时同步一次。满耐久使用材质默认值，带 Property Block 的渲染器离开 SRP Batcher。无磨损阶段跳过遮罩采样，有磨损的像素额外使用三次 Triplanar 采样或一次 UV 采样。描边沿用 QuickOutline 的 Mask 和 Fill 两次绘制。[Unity SRP Batcher 文档](https://docs.unity3d.com/cn/2022.3/Manual/SRPBatcher.html)
+
+释放视图会清除 Property Block、描边和交互状态。若视图由对象池管理，在归还时调用 `DeviceAppearance.Release`，绑定到新装置时调用 `Initialize` 后同步新实例的当前耐久。

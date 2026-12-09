@@ -300,7 +300,8 @@ namespace MarblesECS
         private static void Invoke(SimulationContext c, Entity ball, Entity entity, OwnedDeviceData device,
             MarbleContact contact, DevicePose pose, string callback, HeldMotion? hold = null, DeviceLuaScript script = null)
         {
-            var api = new DeviceContactContext(c, ball, entity, contact, pose, hold, callback != "OnBallUpdate");
+            var api = new DeviceContactContext(c, ball, entity, contact, pose, hold, callback != "OnBallUpdate",
+                shellContact: callback == "OnContact" && contact.LinkKey == 0);
             using var scope = c.DeviceScripts.BeginCallback();
             try { (script ?? c.DeviceScripts.Get(device.InstanceId, device.DefinitionId)).Invoke(callback, api); }
             finally { api.Close(); }

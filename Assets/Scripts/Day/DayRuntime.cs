@@ -113,4 +113,10 @@ namespace MarblesECS
         internal FixedString128Bytes ObjectiveId;
         internal bool Completed;
     }
+
+    internal struct DayBenefitProgress : IBufferElementData
+    {
+        internal DaySuccessRequirement Requirement;
+        internal int Count;
+    }
 }

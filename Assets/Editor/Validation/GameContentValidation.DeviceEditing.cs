@@ -63,15 +63,13 @@ namespace MarblesECS.Editor
                 return id;
             }
             GameObject View(int id) => placement.GetPlacedDeviceRoot(id);
-            Material Highlight(GameObject root = null) => (root ? root : board).GetComponentsInChildren<MeshRenderer>()
-                .Where(renderer => renderer.enabled)
-                .SelectMany(renderer => renderer.sharedMaterials)
-                .FirstOrDefault(material => material && material.shader.name == "Marbles/QuickOutline/Fill");
+            MeshRenderer Highlight(GameObject root = null) =>
+                DeviceEditingUIValidation.VisibleOutlines(root ? root : board).FirstOrDefault();
             void CheckHighlight(bool placeable, string message)
             {
-                var material = Highlight();
-                var color = material ? material.GetColor("_OutlineColor") : Color.clear;
-                Check(material && (placeable ? color.g > color.r : color.r > color.g), message);
+                var outline = Highlight();
+                var color = outline ? DeviceEditingUIValidation.OutlineColor(outline) : Color.clear;
+                Check(outline && (placeable ? color.g > color.r : color.r > color.g), message);
             }
             void ClickSale(PointerEventData.InputButton button) => sale.OnPointerClick(new PointerEventData(EventSystem.current) { button = button, position = salePoint });
             try
@@ -92,7 +90,8 @@ namespace MarblesECS.Editor
                 Check(!string.IsNullOrWhiteSpace(hovered.Description) && hovered.RemainingDurability == 16,
                     "hover supplies the package description and current durability");
                 var blue = Highlight(View(id));
-                Check(blue && blue.GetColor("_OutlineColor") == QuickOutline.HoverColor, "a placed device uses the blue hover outline");
+                Check(blue && Vector4.Distance(DeviceEditingUIValidation.OutlineColor(blue), QuickOutline.HoverColor) < .002f,
+                    "a placed device uses the blue hover outline");
                 Check(placement.UpdatePlacedDeviceHover(Point(2, 0), out hovered) && hovered.InstanceId == other &&
                     Highlight(View(other)) && !Highlight(View(id)), "hover transfers to the new device and clears the old outline");
                 Check(!placement.UpdatePlacedDeviceHover(Point(20, 20), out _) && !Highlight(), "leaving the board clears hover");

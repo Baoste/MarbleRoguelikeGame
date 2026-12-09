@@ -39,7 +39,15 @@ namespace MarblesECS
                     defaultProduction = ReadProductionSettings(input.Object("defaultProductionSettings"), defaultProduction);
                 var defaultBlood = input.Has("defaultBloodProgression")
                     ? ReadBloodProgression(input.Object("defaultBloodProgression"), balance, null) : null;
+                var marbleTypes = ReadMarbleTypes(input);
                 var devices = balance.Devices.ToDictionary(device => device.Id);
+                DeviceUnlockCatalog unlocks = null;
+                if (input.Has("deviceUnlocks"))
+                {
+                    if (!dailyLoadouts || balance.Content == null)
+                        throw input.Error("deviceUnlocks (requires schema 3 and GameContent)");
+                    unlocks = ReadDeviceUnlocks(input.Object("deviceUnlocks"), balance.Devices, devices);
+                }
                 var events = ReadIndex(input, "events", "eventId", (entry, id) => ReadEvent(entry, id, behaviors));
                 var rules = ReadIndex(input, "rules", "ruleId", (entry, id) => ReadRule(entry, id, balance, behaviors));
                 var campaignRules = ReadRefs(input, "campaignRuleIds", rules);
@@ -50,7 +58,7 @@ namespace MarblesECS
                     int order = entry.Int("order");
                     if (order <= 0) throw new ArgumentException($"{path}.order: expected a positive integer.");
                     long targetScore = ReadInteger(entry, "targetScore", 1, balance.Marble.MaxRoundScore);
-                    var loadout = dailyLoadouts ? ReadDailyLoadout(entry, devices) : null;
+                    var loadout = dailyLoadouts ? ReadDailyLoadout(entry, devices, unlocks) : null;
                     var blood = entry.Has("bloodProgression")
                         ? ReadBloodProgression(entry.Object("bloodProgression"), balance, defaultBlood) : defaultBlood;
                     var dayRules = ReadRefs(entry, "ruleIds", rules);
@@ -72,21 +80,73 @@ namespace MarblesECS
                         ? ReadInteger(entry, "clearCompanyScripReward", 0, CampaignWalletSystem.MaxBalance) : 0;
                     var production = entry.Has("productionSettings")
                         ? ReadProductionSettings(entry.Object("productionSettings"), defaultProduction) : defaultProduction;
+                    if (production.RequiresFullSupply)
+                    {
+                        if (balance.Content == null) throw entry.Error("productionSettings.originalMarbleQuota (requires GameContent)");
+                        if ((double)(blood?.InitialBlood ?? balance.Marble.BloodCapacity) < production.OriginalMarbleQuota)
+                            throw entry.Error("productionSettings.originalMarbleQuota (one blood per original marble must be available at the start)");
+                    }
+                    var successRequirements = ReadSuccessRequirements(entry, devices, loadout);
+                    var marbleSupply = ReadMarbleSupply(entry, marbleTypes, production.OriginalMarbleQuota);
+                    if (successRequirements.Length != 0 && balance.Content == null)
+                        throw entry.Error("successRequirements (requires GameContent)");
                     return new DayDefinition(id, order, targetScore, features, boardLayoutFile,
                         boardLayout, ReadMorningPrep(entry), ReadRefs(entry, "eventIds", events), dayRules, loadout, blood,
-                        scrap, clearScrip, entry.Bool("skipMorningPrep", false), production);
+                        scrap, clearScrip, entry.Bool("skipMorningPrep", false), production, successRequirements, marbleSupply);
                 }, required: true);
                 var ordered = new List<DayDefinition>(days.Values);
                 ordered.Sort((a, b) => a.Order.CompareTo(b.Order));
                 for (int i = 1; i < ordered.Count; i++)
                     if (ordered[i - 1].Order == ordered[i].Order)
                         throw new ArgumentException($"Day '{ordered[i].DayId}'.order conflicts with '{ordered[i - 1].DayId}'.");
-                return new DayCampaignDefinition(schemaVersion, sequenceId, startingScrip, ordered.ToArray(), campaignRules);
+                if (unlocks != null)
+                    foreach (var unlock in unlocks.Entries)
+                        if (unlock.DayId != null && !days.ContainsKey(unlock.DayId))
+                            throw input.Error($"deviceUnlocks (device {unlock.DeviceId} references unknown dayId '{unlock.DayId}')");
+                return new DayCampaignDefinition(schemaVersion, sequenceId, startingScrip, ordered.ToArray(), campaignRules, unlocks);
             }
             catch (ArgumentException error)
             {
                 throw new ArgumentException($"{source}: {error.Message}", error);
             }
+        }
+
+        private static Dictionary<string, int> ReadMarbleTypes(ConfigFields input)
+        {
+            var types = new Dictionary<string, int>(StringComparer.Ordinal) { { MarbleShell.NormalTypeId, 0 } };
+            var rows = input.Array("marbleTypes", optional: true);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var row = ConfigFields.From(rows[i], $"{input.Context}/marbleTypes[{i}]");
+                string id = row.String("typeId");
+                if (id.Length == 0 || id.Length > 60 || id.Any(c => !(c >= 'a' && c <= 'z' ||
+                    c >= '0' && c <= '9' || c == '-' || c == '_')) || types.ContainsKey(id))
+                    throw row.Error("typeId (expected a unique lowercase resource folder name)");
+                types.Add(id, (int)ReadInteger(row, "initialShell", 0, int.MaxValue));
+            }
+            return types;
+        }
+
+        private static MarbleSupplyEntry[] ReadMarbleSupply(ConfigFields day, Dictionary<string, int> types, int quota)
+        {
+            if (!day.Has("marbleSupply")) return Array.Empty<MarbleSupplyEntry>();
+            if (quota <= 0) throw day.Error("marbleSupply (requires originalMarbleQuota)");
+            var rows = day.Array("marbleSupply");
+            var supply = new MarbleSupplyEntry[rows.Count];
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            long total = 0;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var row = ConfigFields.From(rows[i], $"{day.Context}/marbleSupply[{i}]");
+                string id = row.String("typeId");
+                if (!types.TryGetValue(id, out int points) || !seen.Add(id))
+                    throw row.Error("typeId (expected a unique, configured marble type)");
+                int count = (int)ReadInteger(row, "count", 1, quota);
+                supply[i] = new MarbleSupplyEntry(id, count, points);
+                total += count;
+            }
+            if (total != quota) throw day.Error("marbleSupply (counts must sum to originalMarbleQuota)");
+            return supply;
         }
 
         private static ProductionSettings ReadProductionSettings(ConfigFields entry, ProductionSettings fallback)
@@ -99,7 +159,29 @@ namespace MarblesECS
                 entry.Bool("destroyExhaustedDevices", fallback.DestroyExhaustedDevices),
                 entry.Bool("allowDeviceReturn", fallback.AllowDeviceReturn),
                 entry.Bool("allowDeviceSale", fallback.AllowDeviceSale),
-                entry.Bool("clearDevicesOnDaySettlement", fallback.ClearDevicesOnDaySettlement));
+                entry.Bool("clearDevicesOnDaySettlement", fallback.ClearDevicesOnDaySettlement),
+                entry.Has("originalMarbleQuota")
+                    ? (int)ReadInteger(entry, "originalMarbleQuota", 0, int.MaxValue) : fallback.OriginalMarbleQuota);
+        }
+
+        private static DaySuccessRequirement[] ReadSuccessRequirements(ConfigFields day,
+            Dictionary<uint, DeviceDefinition> devices, DailyLoadoutDefinition loadout)
+        {
+            var array = day.Array("successRequirements", optional: true);
+            var requirements = new DaySuccessRequirement[array.Count];
+            var seen = new HashSet<(uint, DeviceBenefit)>();
+            for (int i = 0; i < array.Count; i++)
+            {
+                var entry = ConfigFields.From(array[i], $"{day.Context}/successRequirements[{i}]");
+                uint id = (uint)ReadInteger(entry, "deviceId", 1, uint.MaxValue);
+                if (!devices.ContainsKey(id) || (loadout != null && !loadout.UnlockedPegIds.Contains(id)))
+                    throw entry.Error("deviceId (expected an eligible device ID)");
+                var benefit = ReadEnum<DeviceBenefit>(entry.String("benefit"), entry.Context + ".benefit");
+                if (!seen.Add((id, benefit))) throw entry.Error("benefit (duplicate requirement for this device)");
+                int count = (int)ReadInteger(entry, "minimumCount", 1, int.MaxValue);
+                requirements[i] = new DaySuccessRequirement(id, benefit, count);
+            }
+            return requirements;
         }
 
         private static BloodProgressionDefinition ReadBloodProgression(ConfigFields fields, GameBalance balance,
@@ -107,7 +189,8 @@ namespace MarblesECS
         {
             float initialBlood = (float)fields.Number("initialBlood",
                 fallback?.InitialBlood ?? balance.Marble.BloodCapacity, optional: true);
-            if (initialBlood <= 0) throw fields.Error("initialBlood (expected a positive amount)");
+            if (!MarbleRules.IsFinite(initialBlood) || initialBlood <= 0)
+                throw fields.Error("initialBlood (expected a positive finite amount)");
             if (!fields.Has("stages"))
                 return new BloodProgressionDefinition(initialBlood, fallback?.Stages ?? Array.Empty<BloodValueStage>());
 
@@ -129,20 +212,62 @@ namespace MarblesECS
             return new BloodProgressionDefinition(initialBlood, Array.AsReadOnly(stages));
         }
 
-        private static DailyLoadoutDefinition ReadDailyLoadout(ConfigFields day, Dictionary<uint, DeviceDefinition> devices)
+        private static DeviceUnlockCatalog ReadDeviceUnlocks(ConfigFields config, DeviceDefinition[] catalog,
+            Dictionary<uint, DeviceDefinition> devices)
         {
-            var unlocked = ReadPegIds(day, "unlockedPegIds", devices.ContainsKey, optional: false);
+            long defaultPrice = ReadInteger(config, "defaultCompanyScripPrice", 1, CampaignWalletSystem.MaxBalance);
+            var rows = config.Array("entries", optional: true);
+            var overrides = new Dictionary<uint, DeviceUnlockDefinition>();
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var row = ConfigFields.From(rows[i], $"{config.Context}/entries[{i}]");
+                uint id = (uint)ReadInteger(row, "deviceId", 1, uint.MaxValue);
+                if (!devices.ContainsKey(id) || overrides.ContainsKey(id))
+                    throw row.Error("deviceId (expected a unique ID from GameContent.Devices)");
+                var method = ReadEnum<DeviceUnlockMethod>(row.String("method"), row.Context + ".method");
+                if (method != DeviceUnlockMethod.CompanyScrip && (row.Has("companyScripPrice") || row.Has("earliestDayId")))
+                    throw row.Error("companyScripPrice / earliestDayId (only CompanyScrip accepts these fields)");
+                if (method != DeviceUnlockMethod.DayClear && row.Has("clearDayId"))
+                    throw row.Error("clearDayId (only DayClear accepts this field)");
+
+                long price = 0;
+                string dayId = null;
+                if (method == DeviceUnlockMethod.DayClear)
+                    dayId = Id(row.String("clearDayId"), row.Context + ".clearDayId");
+                if (method == DeviceUnlockMethod.CompanyScrip)
+                {
+                    price = row.Has("companyScripPrice")
+                        ? ReadInteger(row, "companyScripPrice", 1, CampaignWalletSystem.MaxBalance) : defaultPrice;
+                    if (row.Has("earliestDayId")) dayId = Id(row.String("earliestDayId"), row.Context + ".earliestDayId");
+                }
+                overrides.Add(id, new DeviceUnlockDefinition(id, method, price, dayId));
+            }
+
+            return new DeviceUnlockCatalog(catalog.Select(device => overrides.TryGetValue(device.Id, out var unlock)
+                ? unlock : new DeviceUnlockDefinition(device.Id, DeviceUnlockMethod.CompanyScrip, defaultPrice, null)).ToArray());
+        }
+
+        private static DailyLoadoutDefinition ReadDailyLoadout(ConfigFields day, Dictionary<uint, DeviceDefinition> devices,
+            DeviceUnlockCatalog unlocks)
+        {
+            if (unlocks != null && (day.Has("defaultPegIds") || day.Bool("shopEnabled", false)))
+                throw day.Error("deviceUnlocks supplies permissions for this sequence");
+            var unlocked = unlocks != null && !day.Has("unlockedPegIds")
+                ? unlocks.Entries.Select(unlock => unlock.DeviceId).ToArray()
+                : ReadPegIds(day, "unlockedPegIds", devices.ContainsKey, optional: false);
             foreach (uint id in unlocked)
                 if (devices[id].PlacementRadius <= 0)
                     throw new ArgumentException($"{day.Context}.unlockedPegIds: device {id} must support placement.");
-            var defaults = ReadPegIds(day, "defaultPegIds", id => unlocked.Contains(id));
+            var defaults = unlocks == null ? ReadPegIds(day, "defaultPegIds", unlocked.Contains)
+                : unlocks.Entries.Where(unlock => unlock.Method == DeviceUnlockMethod.Initial && unlocked.Contains(unlock.DeviceId))
+                    .Select(unlock => unlock.DeviceId).ToArray();
             var required = ReadPegIds(day, "requiredPegIds", id => defaults.Contains(id));
             int max = (int)ReadInteger(day, "maxLoadoutTypeCount", 1, Math.Min(200, unlocked.Length));
             int min = day.Has("minLoadoutTypeCount") ? (int)ReadInteger(day, "minLoadoutTypeCount", 0, max) : 1;
             if (required.Length > max) throw day.Error("requiredPegIds (exceeds maxLoadoutTypeCount)");
             var mode = ReadEnum<LoadoutSelectionMode>(day.String("loadoutSelectionMode",
                 nameof(LoadoutSelectionMode.Manual), optional: true), day.Context + ".loadoutSelectionMode");
-            var shop = ReadDailyShop(day, unlocked, defaults);
+            var shop = unlocks == null ? ReadDailyShop(day, unlocked, defaults) : null;
             return new DailyLoadoutDefinition(unlocked, defaults, required, max, min, mode, shop);
         }
 

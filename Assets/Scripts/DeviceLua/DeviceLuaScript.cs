@@ -17,23 +17,41 @@ namespace MarblesECS
         private readonly string name;
         private GameObject root;
         private DeviceLuaObject self;
-        private bool initialized, disposing;
+        private bool invokeDestroy, disposing;
         public bool IsDisposed { get; private set; }
         public DeviceMetadata Metadata => metadata;
         internal DeviceLuaCallbacks Callbacks { get; private set; }
         internal event Action CallbacksChanged;
         internal DeviceLuaScript(string source, DeviceMetadata metadata, string name)
+            : this(source, metadata, name, false) { }
+
+        internal DeviceLuaScript(string source, string name) : this(source, null, name, true) { }
+
+        private DeviceLuaScript(string source, DeviceMetadata metadata, string name, bool presentationOnly)
         {
             this.metadata = metadata; this.name = name;
             try
             {
                 var lua = DeviceLuaRuntime.Env;
                 environment = lua.NewTable();
-                using (var meta = lua.NewTable()) { meta.Set("__index", lua.Global); environment.SetMetaTable(meta); }
-                environment.Set("_G", environment); environment.Set("metadata", metadata);
-                DisposeResults(lua.DoString(source, "Device:" + name, environment));
-                initialized = true;
-                RefreshScheduledCallbacks();
+                if (presentationOnly)
+                {
+                    // Presentation receives scalar event data and has no access to Unity or gameplay APIs.
+                    using (var assertion = lua.Global.Get<LuaFunction>("assert")) environment.Set("assert", assertion);
+                    using (var error = lua.Global.Get<LuaFunction>("error")) environment.Set("error", error);
+                }
+                else
+                {
+                    using (var meta = lua.NewTable()) { meta.Set("__index", lua.Global); environment.SetMetaTable(meta); }
+                    environment.Set("metadata", metadata);
+                }
+                environment.Set("_G", environment);
+                DisposeResults(lua.DoString(source, (presentationOnly ? "Marble:" : "Device:") + name, environment));
+                if (!presentationOnly)
+                {
+                    invokeDestroy = true;
+                    RefreshScheduledCallbacks();
+                }
                 DeviceLuaRuntime.Register(this);
             }
             catch (Exception e) { Dispose(); throw new DeviceLuaException("Lua initialization failed: " + name, e); }
@@ -85,19 +103,42 @@ namespace MarblesECS
             { environment.Get(eventName, out function); functions.Add(eventName, function); }
             return function != null;
         }
-        public void Invoke(string eventName, params object[] args)
+        public void Invoke(string eventName, params object[] args) => DisposeResults(Call(eventName, args));
+
+        internal (float? first, float? second) InvokeNumbers(string eventName, params object[] args)
         {
-            if (!HasFunction(eventName)) return;
-            try { DisposeResults(functions[eventName].Call(args)); }
+            var results = Call(eventName, args);
+            try { return (ReadNumber(results, 0), ReadNumber(results, 1)); }
+            finally { DisposeResults(results); }
+        }
+
+        private object[] Call(string eventName, object[] args)
+        {
+            if (!HasFunction(eventName)) return null;
+            try { return functions[eventName].Call(args); }
             catch (Exception e) { throw new DeviceLuaException(name + ": " + eventName + " failed.", e); }
         }
+
+        private static float? ReadNumber(object[] results, int index)
+        {
+            if (results == null || index >= results.Length) return null;
+            float value = results[index] switch
+            {
+                double number => (float)number,
+                int integer => integer,
+                long integer => integer,
+                _ => float.NaN
+            };
+            return MarbleRules.IsFinite(value) ? value : (float?)null;
+        }
+
         private static void DisposeResults(object[] results)
         { if (results != null) foreach (var value in results) if (value is LuaBase lua) lua.Dispose(); }
         public void Dispose()
         {
             if (IsDisposed || disposing) return;
             disposing = true;
-            try { if (initialized) Invoke("OnDestroy"); }
+            try { if (invokeDestroy) Invoke("OnDestroy"); }
             catch (Exception e) { Debug.LogException(e); }
             finally
             {

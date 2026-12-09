@@ -14,6 +14,21 @@ namespace MarblesECS
     }
     public enum DayEventPolicy : byte { OncePerAttempt, EveryOccurrence }
     public enum DayRuleScope : byte { Campaign, Day, Phase, Temporary }
+    public enum DeviceBenefit : byte { BiomassScrapCredited, MarbleValueIncreased }
+
+    public readonly struct DaySuccessRequirement
+    {
+        public uint DeviceId { get; }
+        public DeviceBenefit Benefit { get; }
+        public int MinimumCount { get; }
+
+        internal DaySuccessRequirement(uint deviceId, DeviceBenefit benefit, int minimumCount)
+        {
+            DeviceId = deviceId;
+            Benefit = benefit;
+            MinimumCount = minimumCount;
+        }
+    }
 
     public sealed class DayCampaignDefinition
     {
@@ -23,21 +38,31 @@ namespace MarblesECS
         public long StartingCompanyScrip { get; }
         public string SequenceId { get; }
         public IReadOnlyList<DayDefinition> Days { get; }
+        public DeviceUnlockCatalog DeviceUnlocks { get; }
         public bool IsConfigured => Days.Count != 0;
         internal IReadOnlyList<DayRuleDefinition> CampaignRules { get; }
 
         internal DayCampaignDefinition(int schemaVersion, string id, long startingCompanyScrip,
-            DayDefinition[] days, DayRuleDefinition[] campaignRules)
+            DayDefinition[] days, DayRuleDefinition[] campaignRules, DeviceUnlockCatalog deviceUnlocks = null)
         {
             SchemaVersion = schemaVersion;
             SequenceId = id;
             StartingCompanyScrip = startingCompanyScrip;
             Days = Array.AsReadOnly(days);
             CampaignRules = Array.AsReadOnly(campaignRules);
+            DeviceUnlocks = deviceUnlocks;
         }
 
         public DayCampaignDefinition WithDays(params DayDefinition[] days) =>
-            new DayCampaignDefinition(SchemaVersion, SequenceId, StartingCompanyScrip, days.ToArray(), CampaignRules.ToArray());
+            new DayCampaignDefinition(SchemaVersion, SequenceId, StartingCompanyScrip, days.ToArray(),
+                CampaignRules.ToArray(), DeviceUnlocks);
+
+        internal int IndexOfDay(string id)
+        {
+            for (int i = 0; i < Days.Count; i++)
+                if (Days[i].DayId == id) return i;
+            return -1;
+        }
     }
 
     public sealed class DayDefinition
@@ -51,10 +76,12 @@ namespace MarblesECS
         public ProductionSettings Production { get; }
         public DailyLoadoutDefinition DailyLoadout { get; }
         public BloodProgressionDefinition BloodProgression { get; }
+        public IReadOnlyList<MarbleSupplyEntry> MarbleSupply { get; }
         public ProductionFeature ProductionFeatures { get; }
         public string BoardLayoutFile { get; }
         public BoardLayoutDefinition BoardLayout { get; }
         public IReadOnlyList<MorningPrepDefinition> MorningPrep { get; }
+        public IReadOnlyList<DaySuccessRequirement> SuccessRequirements { get; }
         public IReadOnlyList<DayEventDefinition> Events { get; }
         public IReadOnlyList<DayRuleDefinition> Rules { get; }
 
@@ -62,7 +89,8 @@ namespace MarblesECS
             string boardLayoutFile, BoardLayoutDefinition boardLayout, MorningPrepDefinition[] morningPrep,
             DayEventDefinition[] events, DayRuleDefinition[] rules, DailyLoadoutDefinition dailyLoadout,
             BloodProgressionDefinition bloodProgression, long initialBiomassScrap, long clearCompanyScripReward, bool skipMorningPrep,
-            ProductionSettings production)
+            ProductionSettings production, DaySuccessRequirement[] successRequirements = null,
+            MarbleSupplyEntry[] marbleSupply = null)
         {
             DayId = id;
             Order = order;
@@ -73,19 +101,26 @@ namespace MarblesECS
             Production = production;
             DailyLoadout = dailyLoadout;
             BloodProgression = bloodProgression;
+            MarbleSupply = Array.AsReadOnly(marbleSupply ?? Array.Empty<MarbleSupplyEntry>());
             ProductionFeatures = features;
             BoardLayoutFile = boardLayoutFile;
             BoardLayout = boardLayout;
             MorningPrep = Array.AsReadOnly(morningPrep);
+            SuccessRequirements = Array.AsReadOnly(successRequirements ?? Array.Empty<DaySuccessRequirement>());
             Events = Array.AsReadOnly(events);
             Rules = Array.AsReadOnly(rules);
         }
 
         public DayDefinition WithSetup(string boardLayoutFile, BoardLayoutDefinition boardLayout, long initialBiomassScrap,
-            DailyLoadoutDefinition loadout, bool skipMorningPrep, ProductionSettings? production = null) =>
-            new DayDefinition(DayId, Order, TargetScore, ProductionFeatures, boardLayoutFile, boardLayout,
+            DailyLoadoutDefinition loadout, bool skipMorningPrep, ProductionSettings? production = null)
+        {
+            var settings = production ?? Production;
+            if (MarbleSupply.Count > 0 && settings.OriginalMarbleQuota != Production.OriginalMarbleQuota)
+                throw new ArgumentException("A configured marble supply must match originalMarbleQuota.", nameof(production));
+            return new DayDefinition(DayId, Order, TargetScore, ProductionFeatures, boardLayoutFile, boardLayout,
                 MorningPrep.ToArray(), Events.ToArray(), Rules.ToArray(), loadout, BloodProgression, initialBiomassScrap, ClearCompanyScripReward,
-                skipMorningPrep, production ?? Production);
+                skipMorningPrep, settings, SuccessRequirements.ToArray(), MarbleSupply.ToArray());
+        }
     }
 
     public readonly struct BloodValueStage

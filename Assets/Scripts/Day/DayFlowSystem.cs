@@ -14,6 +14,10 @@ namespace MarblesECS
         private readonly DayRetryRandomPolicy retryRandom;
         private readonly DayRuleSystem rules;
         private readonly DayEventSystem events;
+        private readonly ChapterSaveStore saveStore;
+        private ChapterSaveData progress;
+        private string progressSaveError;
+        private long pendingTotalScore;
         private DayCheckpoint checkpoint;
         private DayTransitionReason transition, outcome;
         private long occurrence;
@@ -26,7 +30,7 @@ namespace MarblesECS
         }
 
         internal DayDefinition Current => definition.Days[State.DayIndex];
-        private bool Busy => processing || faulted || events.IsBusy ||
+        private bool Busy => processing || faulted || events.IsBusy || progressSaveError != null ||
             transition != DayTransitionReason.None || outcome != DayTransitionReason.None;
         internal bool AllowsProduction
         {
@@ -40,28 +44,62 @@ namespace MarblesECS
         internal DayProgressSnapshot Snapshot => new DayProgressSnapshot(State, definition.Days.Count, context.Round.RandomState, Busy);
         internal bool ShopOpen => State.ShopOpen;
         internal bool AllowsShopping => ShopOpen && !Busy;
+        internal bool UsesPermissionCatalog => progress != null;
+        internal string ProgressSaveError => progressSaveError;
         internal bool LoadoutConfirmed => Current.DailyLoadout == null || DailyLoadoutSystem.State(context).Confirmed;
 
         internal DayFlowSystem(MarbleSimulation simulation, DayCampaignDefinition definition,
-            DayRetryRandomPolicy retryRandom, uint runSeed)
+            DayRetryRandomPolicy retryRandom, uint runSeed, int dayIndex, ChapterSaveStore saveStore, ChapterSaveData progress)
         {
             this.simulation = simulation;
             context = simulation.Context;
             this.definition = definition;
             this.retryRandom = retryRandom;
+            this.saveStore = saveStore;
+            this.progress = progress;
             context.Manager.AddComponentData(context.RoundEntity,
-                new DayRuntimeData { SequenceId = new FixedString128Bytes(definition.SequenceId), RunSeed = runSeed });
+                new DayRuntimeData
+                {
+                    SequenceId = new FixedString128Bytes(definition.SequenceId), RunSeed = runSeed,
+                    DayIndex = dayIndex, CompletedDays = progress?.clears.Length ?? 0
+                });
             context.Manager.AddBuffer<MorningPrepProgress>(context.RoundEntity);
             context.Manager.AddBuffer<DayScripReward>(context.RoundEntity);
             if (definition.Days.Any(day => day.DailyLoadout != null)) DailyLoadoutSystem.Initialize(context);
+            if (progress != null) DailyLoadoutSystem.ApplyChapterPermissions(context, progress, definition.DeviceUnlocks);
             rules = new DayRuleSystem(context);
             events = new DayEventSystem(context, rules);
         }
 
         internal void Start()
         {
+            if (progress?.recoveryEntry == ChapterSaveData.Completed)
+            {
+                RestoreCompletedChapter();
+                return;
+            }
             transition = DayTransitionReason.CampaignStarted;
             Pump();
+        }
+
+        private void RestoreCompletedChapter()
+        {
+            simulation.PrepareDayProduction(Current, true);
+            CampaignWalletSystem.Set(context, GameCurrency.BiomassScrap, 0);
+            var round = context.Round;
+            round.Phase = (byte)RoundPhase.Won;
+            round.SettlementComplete = true;
+            context.Round = round;
+            var state = State;
+            state.Status = DayCampaignStatus.Completed;
+            state.DayId = new FixedString128Bytes(Current.DayId);
+            state.Phase = DayPhase.Rest;
+            state.Result = DayResult.Succeeded;
+            state.SettlementCommitted = true;
+            state.LastTransition = DayTransitionReason.CampaignCompleted;
+            state.Version = 1;
+            State = state;
+            simulation.AfterDayBoardRestore();
         }
 
         internal bool TryComplete(DayTransitionReason reason, long version, out string error)
@@ -120,12 +158,40 @@ namespace MarblesECS
             if (state.Version != version || state.Status != DayCampaignStatus.Active || state.Phase != DayPhase.WakeUp ||
                 state.ShopOpen || Busy || Current.DailyLoadout == null) return false;
 
-            if (!state.ShopStockReady) CampaignShopSystem.Generate(context, Current.DailyLoadout);
-            state.ShopStockReady = true;
+            if (!UsesPermissionCatalog && !state.ShopStockReady)
+            {
+                CampaignShopSystem.Generate(context, Current.DailyLoadout);
+                state.ShopStockReady = true;
+            }
             state.ShopOpen = true;
             State = state;
             Publish(DayTrigger.ShopEntered);
             Pump();
+            return true;
+        }
+
+        internal DevicePermissionSnapshot[] GetPermissionCatalog() => UsesPermissionCatalog
+            ? CampaignShopSystem.GetPermissionCatalog(context, definition, Current) : Array.Empty<DevicePermissionSnapshot>();
+
+        internal bool TryBuyDevicePermission(long version, uint deviceId, out string error)
+        {
+            if (!UsesPermissionCatalog || !CanEditLoadout(version))
+            { error = "请在晨间终端打开装置目录后购买。"; return false; }
+            if (!CampaignShopSystem.TryPlanPermissionPurchase(context, definition, Current, deviceId,
+                progress.companyScripBalance, out var unlock, out error)) return false;
+
+            var updated = progress.WithPurchase(deviceId, unlock.CompanyScripPrice);
+            if (!TryCommitProgress(updated, out error)) return false;
+            CampaignWalletSystem.Set(context, GameCurrency.CompanyScrip, progress.companyScripBalance);
+            return true;
+        }
+
+        private bool TryCommitProgress(ChapterSaveData updated, out string error)
+        {
+            if (saveStore != null && !saveStore.TryCommit(progress, updated, out error)) return false;
+            progress = updated;
+            DailyLoadoutSystem.ApplyChapterPermissions(context, progress, definition.DeviceUnlocks);
+            error = null;
             return true;
         }
 
@@ -146,16 +212,16 @@ namespace MarblesECS
             return true;
         }
 
-        internal void ObserveRound(RoundData before, RoundData after, bool stepped, bool cashout = false)
+        internal void ObserveRound(RoundData before, RoundData after, long previousTotalScore, bool stepped, bool cashout = false)
         {
             processing = true;
-            try { RecordRound(before, after, stepped, cashout); }
+            try { RecordRound(before, after, previousTotalScore, stepped, cashout); }
             catch { faulted = true; throw; }
             finally { processing = false; }
             Pump();
         }
 
-        private void RecordRound(RoundData before, RoundData after, bool stepped, bool cashout)
+        private void RecordRound(RoundData before, RoundData after, long previousTotalScore, bool stepped, bool cashout)
         {
             var state = State;
             if (state.Phase != DayPhase.Production || state.Result != DayResult.InProgress) return;
@@ -173,17 +239,81 @@ namespace MarblesECS
 
             if (after.SettlementComplete && (!before.SettlementComplete || before.RoundId != after.RoundId))
             {
-                state.SettledRounds++;
-                State = state;
-                Publish(DayTrigger.RoundSettled);
-                if (phase == RoundPhase.Build) Publish(DayTrigger.BuildEntered);
-                else ReportProductionResult(phase);
+                if (phase == RoundPhase.Won && UsesPermissionCatalog && !TryCommitClear())
+                {
+                    // The board has drained. Keep its final score and RNG, and defer publication of the win.
+                    pendingTotalScore = context.Campaign.TotalScore;
+                    SetRoundSettlement(false, previousTotalScore);
+                    return;
+                }
+                ReportRoundSettlement(phase);
             }
             else if (before.Phase != after.Phase)
             {
                 if (phase == RoundPhase.Build) Publish(DayTrigger.BuildEntered);
                 if (phase == RoundPhase.Playing) Publish(DayTrigger.PlayingEntered);
             }
+        }
+
+        private bool TryCommitClear()
+        {
+            var day = Current;
+            if (progress.clears.Any(clear => clear.dayId == day.DayId)) return true;
+
+            var state = State;
+            var nextDay = definition.Days.Skip(state.DayIndex + 1)
+                .FirstOrDefault(candidate => !progress.clears.Any(clear => clear.dayId == candidate.DayId));
+            var fixedUnlocks = definition.DeviceUnlocks.Entries
+                .Where(unlock => unlock.Method == DeviceUnlockMethod.DayClear && unlock.DayId == day.DayId)
+                .Select(unlock => unlock.DeviceId);
+            var updated = progress.WithClear(day, nextDay, context.Round.RandomState, fixedUnlocks);
+            if (!TryCommitProgress(updated, out progressSaveError)) return false;
+
+            CampaignWalletSystem.ApplyClearScrip(context, progress.companyScripBalance,
+                progress.clears[progress.clears.Length - 1].companyScripAwarded);
+            state.CompletedDays = progress.clears.Length;
+            State = state;
+            return true;
+        }
+
+        internal bool TryRetryProgressSave(long version, out string error)
+        {
+            if (progressSaveError == null || State.Version != version || processing || faulted)
+            { error = "没有可重试的章节进度保存。"; return false; }
+
+            processing = true;
+            try
+            {
+                if (!TryCommitClear()) { error = progressSaveError; return false; }
+                SetRoundSettlement(true, pendingTotalScore);
+                ReportRoundSettlement(RoundPhase.Won);
+            }
+            catch { faulted = true; throw; }
+            finally { processing = false; }
+            Pump();
+            error = null;
+            return true;
+        }
+
+        private void SetRoundSettlement(bool complete, long totalScore)
+        {
+            var round = context.Round;
+            round.SettlementComplete = complete;
+            round.Phase = (byte)(complete ? RoundPhase.Won : RoundPhase.Draining);
+            context.Round = round;
+            var campaign = context.Campaign;
+            campaign.TotalScore = totalScore;
+            context.Campaign = campaign;
+        }
+
+        private void ReportRoundSettlement(RoundPhase phase)
+        {
+            var state = State;
+            state.SettledRounds++;
+            State = state;
+            Publish(DayTrigger.RoundSettled);
+            if (phase == RoundPhase.Build) Publish(DayTrigger.BuildEntered);
+            else ReportProductionResult(phase);
         }
 
         private void ReportProductionResult(RoundPhase phase)
@@ -269,7 +399,8 @@ namespace MarblesECS
                 case DayTransitionReason.ProductionSucceeded:
                     state.Phase = DayPhase.DaySettlement;
                     State = state;
-                    CampaignWalletSystem.AwardClearScrip(context, state.DayId, Current.ClearCompanyScripReward);
+                    if (!UsesPermissionCatalog)
+                        CampaignWalletSystem.AwardClearScrip(context, state.DayId, Current.ClearCompanyScripReward);
                     CampaignWalletSystem.Set(context, GameCurrency.BiomassScrap, 0);
                     if (Current.DailyLoadout != null) DailyLoadoutSystem.ClearRunPermissions(context);
                     if (context.Campaign.Production.ClearDevicesOnDaySettlement)
@@ -289,8 +420,8 @@ namespace MarblesECS
                     rules.ClearAttempt(Snapshot);
                     if (!context.Campaign.Production.ClearDevicesOnDaySettlement)
                         DevicePlacementSystem.ReturnAllToInventory(context);
-                    state.CompletedDays++;
-                    if (state.CompletedDays == definition.Days.Count)
+                    if (!UsesPermissionCatalog) state.CompletedDays++;
+                    if (UsesPermissionCatalog ? progress.recoveryEntry == ChapterSaveData.Completed : state.CompletedDays == definition.Days.Count)
                     {
                         rules.RemoveSource(definition.SequenceId, DayRuleScope.Campaign);
                         events.ClearAttempt();
@@ -301,7 +432,7 @@ namespace MarblesECS
                     }
                     else
                     {
-                        state.DayIndex++;
+                        state.DayIndex = UsesPermissionCatalog ? definition.IndexOfDay(progress.dayId) : state.DayIndex + 1;
                         EnterNewDay(state, false);
                     }
                     break;

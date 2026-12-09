@@ -6,6 +6,14 @@ namespace MarblesECS
     {
         internal static void Settle(SimulationContext context, Entity entity, MarbleContact contact)
         {
+            var shell = context.Manager.GetComponentData<MarbleShell>(entity);
+            if (shell.InitialPoints > 0)
+            {
+                var tally = context.Round;
+                tally.ShellMarblesExited++;
+                if (shell.RemainingPoints > 0) tally.UnbrokenShellMarblesExited++;
+                context.Round = tally;
+            }
             if (AttributeRuntime.Enabled(context)) { ContentSettlementSystem.Settle(context, entity, contact); return; }
             var manager = context.Manager;
             // Close the reward window before changing shared player resources.

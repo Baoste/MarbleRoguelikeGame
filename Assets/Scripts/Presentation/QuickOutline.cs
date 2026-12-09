@@ -10,53 +10,59 @@ namespace MarblesECS.Presentation
 {
     internal sealed class QuickOutline : IDisposable
     {
+        internal const string NodeName = "QuickOutline";
         internal static readonly Color HoverColor = new Color(.22f, .62f, 1f);
         private static readonly int OutlineColor = Shader.PropertyToID("_OutlineColor");
-        private readonly List<Object> owned = new List<Object>();
+        private static readonly int OutlinePulse = Shader.PropertyToID("_OutlinePulse");
+        private static SharedAssets shared;
+        private static MaterialPropertyBlock fillBlock;
         private readonly List<(MeshRenderer Source, MeshRenderer Overlay)> parts =
             new List<(MeshRenderer, MeshRenderer)>();
-        private readonly Material fill;
+        private SharedAssets assets;
         private Color currentColor;
+        private Vector4 currentPulse;
+        private bool visible;
 
-        internal QuickOutline(GameObject root)
+        internal QuickOutline(GameObject root, MeshRenderer[] sources)
         {
-            var maskShader = Resources.Load<Shader>("QuickOutline/OutlineMask");
-            var fillShader = Resources.Load<Shader>("QuickOutline/OutlineFill");
-            if (!maskShader || !fillShader)
+            if (shared == null)
             {
-                Debug.LogError("QuickOutline shaders are missing.", root);
-                return;
+                var maskShader = Resources.Load<Shader>("QuickOutline/OutlineMask");
+                var fillShader = Resources.Load<Shader>("QuickOutline/OutlineFill");
+                if (!maskShader || !fillShader || !maskShader.isSupported || !fillShader.isSupported)
+                {
+                    Debug.LogWarning("QuickOutline shaders are unavailable.", root);
+                    return;
+                }
+                shared = new SharedAssets(maskShader, fillShader);
             }
-
+            assets = shared;
+            assets.Users++;
             try
             {
-                var mask = Own(new Material(maskShader));
-                fill = Own(new Material(fillShader));
-                var materials = new[] { mask, fill };
-                var meshes = new Dictionary<Mesh, Mesh>();
-                foreach (var source in root.GetComponentsInChildren<MeshRenderer>(true))
+                foreach (var source in sources)
                 {
-                    if (!source.TryGetComponent<MeshFilter>(out var filter)) continue;
+                    if (!source || source.name == NodeName || !source.TryGetComponent<MeshFilter>(out var filter)) continue;
                     var mesh = filter.sharedMesh;
                     if (!mesh || !mesh.isReadable) continue;
 
-                    if (!meshes.TryGetValue(mesh, out var outlineMesh))
+                    if (!assets.Meshes.TryGetValue(mesh, out var outlineMesh))
                     {
                         outlineMesh = CreateOutlineMesh(mesh);
-                        meshes.Add(mesh, outlineMesh);
+                        assets.Meshes.Add(mesh, outlineMesh);
                     }
                     if (!outlineMesh) continue;
 
-                    var child = Own(new GameObject("QuickOutline", typeof(MeshFilter), typeof(MeshRenderer)));
+                    var child = new GameObject(NodeName, typeof(MeshFilter), typeof(MeshRenderer));
+                    child.SetActive(false);
+                    var renderer = child.GetComponent<MeshRenderer>();
+                    parts.Add((source, renderer));
                     child.layer = source.gameObject.layer;
                     child.transform.SetParent(source.transform, false);
                     child.GetComponent<MeshFilter>().sharedMesh = outlineMesh;
-                    var renderer = child.GetComponent<MeshRenderer>();
                     renderer.shadowCastingMode = ShadowCastingMode.Off;
-                    renderer.sharedMaterials = materials;
-                    parts.Add((source, renderer));
+                    renderer.sharedMaterials = assets.Materials;
                 }
-                SetVisible(true);
             }
             catch
             {
@@ -65,14 +71,31 @@ namespace MarblesECS.Presentation
             }
         }
 
-        internal void SetColor(Color color)
+        internal void Show(Color color, Vector4 pulse)
         {
-            if (!fill || currentColor == color) return;
-            currentColor = color;
-            fill.SetColor(OutlineColor, color);
+            if (parts.Count == 0) return;
+            if (currentColor != color || currentPulse != pulse)
+            {
+                currentColor = color;
+                currentPulse = pulse;
+                fillBlock ??= new MaterialPropertyBlock();
+                fillBlock.Clear();
+                fillBlock.SetColor(OutlineColor, color);
+                fillBlock.SetVector(OutlinePulse, pulse);
+                foreach (var part in parts)
+                    if (part.Overlay) part.Overlay.SetPropertyBlock(fillBlock, 1);
+            }
+            SetVisible(true);
         }
 
         internal void SetVisible(bool visible)
+        {
+            if (this.visible == visible) return;
+            this.visible = visible;
+            RefreshVisibility();
+        }
+
+        internal void RefreshVisibility()
         {
             foreach (var part in parts)
             {
@@ -83,7 +106,7 @@ namespace MarblesECS.Presentation
             }
         }
 
-        private Mesh CreateOutlineMesh(Mesh source)
+        private static Mesh CreateOutlineMesh(Mesh source)
         {
             // Both passes use the full silhouette. The device's mesh and material slots stay intact.
             var triangles = new List<int>();
@@ -96,7 +119,14 @@ namespace MarblesECS.Presentation
             if (triangles.Count == 0) return null;
 
             var vertices = source.vertices;
-            var outline = Own(new Mesh { name = source.name + " Outline", indexFormat = source.indexFormat });
+            var outline = new Mesh { name = source.name + " Outline", indexFormat = source.indexFormat };
+            try { PopulateOutlineMesh(outline, source, vertices, triangles); }
+            catch { Destroy(outline); throw; }
+            return outline;
+        }
+
+        private static void PopulateOutlineMesh(Mesh outline, Mesh source, Vector3[] vertices, List<int> triangles)
+        {
             outline.vertices = vertices;
             outline.SetTriangles(triangles, 0, false);
             outline.bounds = source.bounds;
@@ -120,27 +150,47 @@ namespace MarblesECS.Presentation
                 if (normal != Vector3.zero) normals[i] = normal;
             }
             outline.SetUVs(3, normals);
-            return outline;
         }
 
-        private T Own<T>(T item) where T : Object
+        private static void Destroy(Object item)
         {
-            owned.Add(item);
-            return item;
+            if (!item) return;
+            if (Application.isPlaying) Object.Destroy(item);
+            else Object.DestroyImmediate(item);
         }
 
         public void Dispose()
         {
-            for (int i = owned.Count - 1; i >= 0; i--)
+            foreach (var part in parts)
             {
-                var item = owned[i];
-                if (!item) continue;
-                if (item is GameObject child) child.SetActive(false);
-                if (Application.isPlaying) Object.Destroy(item);
-                else Object.DestroyImmediate(item);
+                if (!part.Overlay) continue;
+                var child = part.Overlay.gameObject;
+                child.SetActive(false);
+                Destroy(child);
             }
-            owned.Clear();
             parts.Clear();
+            if (assets == null) return;
+            if (--assets.Users == 0)
+            {
+                foreach (var material in assets.Materials) Destroy(material);
+                foreach (var mesh in assets.Meshes.Values) Destroy(mesh);
+                shared = null;
+            }
+            assets = null;
+        }
+
+        private sealed class SharedAssets
+        {
+            internal readonly Material[] Materials;
+            internal readonly Dictionary<Mesh, Mesh> Meshes = new Dictionary<Mesh, Mesh>();
+            internal int Users;
+
+            internal SharedAssets(Shader mask, Shader fill)
+            {
+                var maskMaterial = new Material(mask) { name = "QuickOutline Mask (Shared)" };
+                try { Materials = new[] { maskMaterial, new Material(fill) { name = "QuickOutline Fill (Shared)" } }; }
+                catch { Destroy(maskMaterial); throw; }
+            }
         }
     }
 }

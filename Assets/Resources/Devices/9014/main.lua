@@ -23,7 +23,7 @@ function OnContact(api)
     if api.LinkKey ~= 0 or api.Impact ~= nil or api.RemainingDurability == 0 then return end
     local required, reward = math.floor(api.Parameter), math.floor(api.Strength)
     if required < 1 or required > 10000 or reward < 1 then return end
-    if not api:Visit(0, 0) then return end
+    if api:BlockRewardWithShell() or not api:Visit(0, 0) then return end
     progress = progress + 1
     api:MarkTriggered() -- Successful Lua-only accumulation, independent of durability.
     if progress >= required and api:TryUse() then

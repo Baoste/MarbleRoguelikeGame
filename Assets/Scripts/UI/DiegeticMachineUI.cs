@@ -109,10 +109,17 @@ public sealed class DiegeticMachineUI : MonoBehaviour
             Continue.gameObject.SetActive(!selectedTypes || build);
             Continue.interactable=show && build && !Controller.Paused;
         }
-        bool on=ready && Controller.ProductionCommandsAvailable && Controller.Session.Phase==RoundPhase.Playing;
+        bool on=ready && Controller.ProductionCommandsAvailable && session.Phase==RoundPhase.Playing;
         if(LeverPivot) LeverPivot.localRotation=Quaternion.RotateTowards(LeverPivot.localRotation,
             leverOnRotation*Quaternion.AngleAxis(on?0:LeverOffAngle,LeverAxis.normalized),Time.unscaledDeltaTime*240);
-        if(LeverState)LeverState.text=on?(CanCashOut()?"CASH OUT  /  向下结算":"ON  /  目标未达成"):"OFF";
+        if (LeverState)
+        {
+            if (session.Production.RequiresFullSupply && on)
+                LeverState.text = $"供料 {session.OriginalMarblesLaunched}/{session.Production.OriginalMarbleQuota}";
+            else if (session.Production.RequiresFullSupply && session.Phase == RoundPhase.Draining)
+                LeverState.text = "排空中";
+            else LeverState.text = on ? (CanCashOut() ? "CASH OUT  /  向下结算" : "ON  /  目标未达成") : "OFF";
+        }
         if(Time.unscaledTime>=nextRefresh){RefreshInventory();nextRefresh=Time.unscaledTime+.1f;}
     }
     void LateUpdate()
@@ -358,10 +365,7 @@ public sealed class DiegeticMachineUI : MonoBehaviour
         }
         else if (showFeedback) text = deviceFeedback;
         else if (hoverKind == 0)
-            text = CanCashOut() ? "<b>结算开关</b>\n向下拨动 / 点击结算\n关闭供血，等待盘面弹珠结算。" :
-                Controller.Session.Phase == RoundPhase.Playing ? "<b>供血已开启</b>\n达到目标分后才能向下拨动并结算。" :
-                Controller.Session.Phase == RoundPhase.Build ? "<b>供血已关闭</b>\n布置完成后点击或向上拨动，开始回合。\n也可使用物品板上的“开始回合”。" :
-                "<b>供血已关闭</b>\n等待结算和购买阶段结束。";
+            text = LeverTooltip(Controller.Session);
         else if (hoverKind == 2 && hoverIndex >= 0 && hoverIndex < deviceIds.Length)
         {
             var peg = Array.Find(dailyDevices, item => item.DefinitionId == installIds[hoverIndex] && item.DefinitionId != 0);
@@ -392,6 +396,21 @@ public sealed class DiegeticMachineUI : MonoBehaviour
         if (y - size.y < rect.yMin + 12) y = point.y + size.y + 18;
         Tooltip.anchoredPosition = new Vector2(Mathf.Clamp(x, rect.xMin + 12, rect.xMax - size.x - 12),
             Mathf.Clamp(y, rect.yMin + size.y + 12, rect.yMax - 12));
+    }
+
+    private string LeverTooltip(SessionSnapshot session)
+    {
+        if (session.Phase == RoundPhase.Build)
+            return "<b>供血已关闭</b>\n布置完成后点击或向上拨动，开始回合。\n也可使用物品板上的“开始回合”。";
+        if (session.Production.RequiresFullSupply)
+        {
+            if (session.Phase == RoundPhase.Playing)
+                return $"<b>供料 {session.OriginalMarblesLaunched}/{session.Production.OriginalMarbleQuota}</b>\n发完原珠并等场内弹珠离场后自动结算。";
+            if (session.Phase == RoundPhase.Draining) return "<b>排空中</b>\n等待场内弹珠离场后自动结算。";
+        }
+        if (CanCashOut()) return "<b>结算开关</b>\n向下拨动 / 点击结算\n关闭供血，等待盘面弹珠结算。";
+        if (session.Phase == RoundPhase.Playing) return "<b>供血已开启</b>\n达到目标分后才能向下拨动并结算。";
+        return "<b>供血已关闭</b>\n等待结算和购买阶段结束。";
     }
 
     // Called by the scene installer too, so all UI objects/anchors can be edited in the Hierarchy.

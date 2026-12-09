@@ -9,6 +9,10 @@ namespace MarblesECS
         public long ConfirmedScore;
         public long RoundScore;
         public long TargetScore;
+        public int OriginalMarblesLaunched;
+        public int ShellMarblesExited, UnbrokenShellMarblesExited;
+        public double UnbrokenShellExitRatio => ShellMarblesExited == 0
+            ? 0 : (double)UnbrokenShellMarblesExited / ShellMarblesExited;
         public ProductionSettings Production;
         public long CompanyScripBalance, BiomassScrapBalance, LastCompanyScripReward;
         public int ShopRefreshCount;

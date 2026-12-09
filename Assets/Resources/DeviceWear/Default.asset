@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 78855ac2e1ae4676a902d75a023cf2c2, type: 3}
+  m_Name: Default
+  m_EditorClassIdentifier:
+  damageMask: {fileID: 2800000, guid: 29338addce0d48f282e6c8e3ff21d7f3, type: 3}
+  projection: 0
+  triplanarTiling: 2
+  uvTiling: 1
+  intactAt: 0.75
+  mediumAt: 0.5
+  heavyAt: 0.25
+  criticalAt: 0.1
+  light:
+    MaskCutoff: 0.8
+    Amount: 0.65
+    Tint: {r: 0.91, g: 0.88, b: 0.84, a: 1}
+    Brightness: 0.76
+    Roughness: 0.66
+    OutlineColor: {r: 0, g: 0, b: 0, a: 0}
+    OutlineMin: 0
+    OutlineMax: 0
+    OutlineFrequency: 0
+  medium:
+    MaskCutoff: 0.6
+    Amount: 0.78
+    Tint: {r: 0.83, g: 0.78, b: 0.72, a: 1}
+    Brightness: 0.66
+    Roughness: 0.77
+    OutlineColor: {r: 0, g: 0, b: 0, a: 0}
+    OutlineMin: 0
+    OutlineMax: 0
+    OutlineFrequency: 0
+  heavy:
+    MaskCutoff: 0.39
+    Amount: 0.89
+    Tint: {r: 0.75, g: 0.69, b: 0.66, a: 1}
+    Brightness: 0.57
+    Roughness: 0.87
+    OutlineColor: {r: 1, g: 0.09, b: 0.05, a: 1}
+    OutlineMin: 0.25
+    OutlineMax: 0.7
+    OutlineFrequency: 0.65
+  critical:
+    MaskCutoff: 0.19
+    Amount: 0.96
+    Tint: {r: 0.65, g: 0.6, b: 0.59, a: 1}
+    Brightness: 0.48
+    Roughness: 0.94
+    OutlineColor: {r: 1, g: 0.06, b: 0.035, a: 1}
+    OutlineMin: 0.4
+    OutlineMax: 1
+    OutlineFrequency: 1.6

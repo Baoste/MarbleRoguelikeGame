@@ -1,16 +1,16 @@
 # 每日挑战运行架构
 
-每日流程使用 `MarbleSimulation` 的 ECS World。`TestScene` 通过 `StartWithDayCampaign` 从 `Resources/GameDays.json` 启动 Day0。入口可在控制器启动前用 `ConfigureDayCampaign` 提供配置变换，也可显式把日期定义传入 `TryStartDayCampaign`。启动后由 `DayFlowSystem` 执行日期和生产状态转换。
+每日流程使用 `MarbleSimulation` 的 ECS World。`TestScene` 通过 `StartWithDayCampaign` 读取 `Resources/GameDays.json`，从首日或已保存的入口启动。入口可在控制器启动前用 `ConfigureDayCampaign` 提供配置变换，也可显式把日期定义传入 `TryStartDayCampaign`。启动后由 `DayFlowSystem` 执行日期和生产状态转换。
 
 `PrepareDayProduction` 应用盘面、血珠曲线、目标分、生产规则和初始残料。`ProductionSettings` 独立配置装置供给、生产货币、实时安装、耐久销毁、装置收回、出售和日结清理。运行系统读 ECS 的生产规则，UI 从 `SessionSnapshot` 读取同一份规则和余额。背包负责装置类型权限与选择，钱包负责资金和通关奖励。
 
 ```mermaid
 flowchart LR
     W["WakeUp · Morning Prep"] -->|"完成前置任务并进入机器"| P["Production"]
-    W -->|"操作终端"| H["背包选择 / 权限抽取"]
+    W -->|"操作终端"| H["背包选择 / 装置目录"]
     H -->|"返回房间"| W
-    P -->|"回合结算后达标"| S["DaySettlement"]
-    S -->|"提交当天结算"| R["Rest"]
+    P -->|"达标并提交奖励"| S["DaySettlement"]
+    S -->|"确认当天结算"| R["Rest"]
     R -->|"仍有日期"| N["下一天 WakeUp"]
     R -->|"序列结束"| C["Campaign Completed"]
     P -->|"生产失败，恢复检查点"| W
@@ -21,7 +21,8 @@ flowchart LR
 
 | 所在位置 | 职责 |
 | --- | --- |
-| `SimulationContext.RoundEntity` | `RoundData` 持有内层阶段和本回合指标。`CampaignData` 保存公司工票余额。版本 3 的 ECS Buffer 保存选择、类型权限、货架和已发奖 Day ID。 |
+| `SimulationContext.RoundEntity` | `RoundData` 持有内层阶段和本回合指标。`CampaignData` 保存运行中的工票余额。ECS Buffer 保存背包选择和权限，随机商店模式同时使用货架和会话领奖记录。 |
+| `ChapterSaveStore` | 保存启用权限目录的章节进度，记录工票、授权、通关领奖和恢复入口。 |
 | `SimulationContext.PlayerEntity` | `PlayerData` 保存血量和血肉残料，当天检查点可恢复生产钱包。 |
 | `DayStateMachine`、`DayFlowSystem` | 校验命令与状态，串行提交转换、发送进入和退出通知，并独占 Day Index 写入。 |
 | `GameDaysLoader`、`DayCampaignDefinition` | 复用项目的配置 JSON 读取器检查语法和字段类型。校验日期顺序和引用后发布不可变定义，配置通过后才允许切换正在运行的会话。 |
@@ -30,13 +31,13 @@ flowchart LR
 
 `DayProgressSnapshot` 给出当前 Sequence/Day ID、进度、Attempt、上一阶段、转换原因、结算标记、已结算回合数、生产 Tick 和随机状态。外层 UI 从快照取得 `Version` 并传给 `TryCompleteWakeUp`、`TryCompleteDaySettlement` 或 `TryCompleteRest`。版本过期、阶段不匹配和生命周期尚未结束时，命令返回具体原因。有效命令可以等待异步退出 Action，期间重复提交仍会被拒绝。退出通知完成后清理阶段规则，提交状态，再应用进入规则和通知。
 
-启动 Day 时重用整局初始化。生产失利会自动恢复到当日检查点。通关时在 DaySettlement 入口按 Day ID 发放工票、清空残料并清理盘面。`TryCompleteDaySettlement` 推进到 Rest。完成 Rest 后增加 `CompletedDays` 并推进日期。最后一天完成后，Campaign 进入 `Completed`，Day 阶段保留为 `Rest`。
+启动 Day 时重用整局初始化。生产失利会自动恢复到当日检查点。第一章在排空达标后先保存通关、工票奖励和固定解锁，再更新 `CompletedDays` 并进入 DaySettlement。日结清空残料并清理盘面。`TryCompleteDaySettlement` 推进到 Rest，完成 Rest 后推进日期。最后一天完成后，Campaign 进入 `Completed`，Day 阶段保留为 `Rest`。
 
 ## 生产与结算
 
 每次尝试运行一个生产回合。`CampaignSettlementSystem` 用该回合最终分数判定是否达成 `targetScore`。主动拨动开关会停止供血并进入排空。独立机台及版本 2 Day 可以使用实例库存。装置出售按实付血肉残料计算返还，每日达标奖励由外层结算发放公司工票。
 
-`defaultProductionFeatures` 启用整段序列共用的功能，各日可以通过 `productionFeatures` 增设功能。当前序列从 Day0 起启用 RUSH。关闭转盘时，分区按普通得分区即时计分。Day 0、Day 1、Day 2 的目标依次为 50、200、240 分，权限抽取由各日的 `shopEnabled` 控制。
+`defaultProductionFeatures` 启用整段序列共用的功能，各日可以通过 `productionFeatures` 增设功能。第一章七天关闭 RUSH 和转盘，Day 1–2 的目标分别为 100 和 500 分。章节默认 `originalMarbleQuota` 为 100，发射提交累加原珠产量，排空后按分数和 `successRequirements` 判定。
 
 适配器在现有 `BeginRound`、`CashOut` 和完整的 `AfterPhysics` 边界取结果。`SettlementComplete` 首次生效时发布 `RoundSettled`。若同一步进入排空并完成结算，先发 `DrainingEntered`，再发 `RoundSettled`。`Won` 和 `Lost` 分别触发 `ProductionSucceeded` 和 `ProductionFailed`。外层发射和布置命令只在无待处理生命周期的 Production 阶段可用。
 
@@ -44,7 +45,7 @@ flowchart LR
 
 Morning Prep 属于 `WakeUp`。ECS 保存当前尝试的目标完成记录，剩余目标为零且背包已确认后，`TryCompleteWakeUp` 才可进入生产。`MorningPrepController` 按配置生成房间物件，在进入事件结束和自由相机就绪后淡入。玩家用 WASD 行走，按住鼠标右键转视角，靠近纸条按 E 阅读，关闭阅读窗口时提交目标。靠近弹珠机后按 E，镜头切换完成后由生产控制器接手。重试恢复晨间目标和相机起点。
 
-晨间仍复用 `Prefabs/ShopTerminal.prefab`、`ShopUI` 和 `ShopEntered`。候选池由 `DayDefinition` 提供。免费权限及已购权限决定当日可选类型，工票交易只向权限 Buffer 发放类型。玩家确认背包后，到机台正面进入生产。货架首次打开时由 `CampaignShopSystem` 生成，关闭重开和失败重试共用当天的货架记录。
+晨间仍复用 `Prefabs/ShopTerminal.prefab`、`ShopUI` 和 `ShopEntered`。第一章按 `GameContent.Devices` 顺序展示完整目录，按装置 ID 购买权限。背包按当天的种类限制选择已解锁装置，确认后进入机台。配置了随机商店的序列仍由 `CampaignShopSystem` 生成货架，关闭重开和失败重试共用当天的货架记录。
 
 物品板只展示背包类型，Build 和 Playing 均可安装。每次落位沿用 `DevicePlacementSystem` 的占位检查，并在场景侧检查边界、障碍及在场弹珠。安装投影完成后按实例价格扣血肉残料。耐久由 `DeviceDurabilitySystem` 登记，耗尽后在固定步末销毁并发出 `DeviceBrokenEvent`。场景投影按实例增删，保留其它正在参与 PhysX 的装置。
 
@@ -67,9 +68,11 @@ Morning Prep 属于 `WakeUp`。ECS 保存当前尝试的目标完成记录，剩
 | PhysX | `IMarbleDayPhysics` 负责其局部场景。ECS 删除球、清瞬态和接触/得分队列后，Bridge 退役活动球及池内对象、清扫掠与设备缓存、复原当时的破钉集合。受影响的装置表现被同步拆除并按已恢复库存重建，重新同步碰撞体和发射器。 |
 | RNG | 默认恢复 WakeUp 前的 `RoundData.RandomState`。调用者可注入 `DayRetryRandomPolicy`，根据检查点和失败尝试状态返回新的共享流状态。商店、Lua、开奖仍消费同一条序列。 |
 
-恢复时使用新的 Round ID 和表现版本，装置保存的回合编号按偏移重映射，退役球的延迟接触失效。Lua 环境及物理对象的新实例从 ECS 状态和资源重建，持久玩法数据应通过实例 Buffer 保存，表现缓存随重建及正常回合回调刷新。捕获点限定为无活动球的 Build，因此中途刚体姿态、外部场景脚本私有状态和跨应用存档属于后续扩展。PhysX 穿透概率当前由球身份派生，新的 Round ID 与 PhysX 求解均会限制完全复现。回放策略保证共享玩法随机流恢复。
+恢复时使用新的 Round ID 和表现版本，装置保存的回合编号按偏移重映射，退役球的延迟接触失效。Lua 环境及物理对象的新实例从 ECS 状态和资源重建，持久玩法数据应通过实例 Buffer 保存，表现缓存随重建及正常回合回调刷新。捕获点限定为无活动球的 Build。PhysX 穿透概率当前由球身份派生，新的 Round ID 与 PhysX 求解均会限制完全复现。回放策略保证共享玩法随机流恢复。
 
-跨日准备集中在 `PrepareDayProduction`。该入口补血、读取目标和残料初始值，重置当天选择、临时权限和货架。永久权限和公司工票随 Campaign 跨日保留。失败时 `DayCheckpoint` 恢复生产基线，保留晨间已确认的选择、权限、工票变化和货架，并回到本次进入生产时的随机状态。版本 2 的夹具仍采用原购买前检查点。`IMarbleBoardLayoutPhysics` 在捕获当天基线前投影配置盘面，重试复用当日盘面并通过物理检查点恢复破钉状态。Campaign 的钱包和权限在当前会话内维护。
+跨日准备集中在 `PrepareDayProduction`。该入口补血、读取目标和残料初始值，重置当天选择、临时权限和货架。永久权限和公司工票随 Campaign 跨日保留。失败时 `DayCheckpoint` 恢复生产基线，保留晨间已确认的选择、权限、工票变化和货架，并回到本次进入生产时的随机状态。版本 2 的夹具仍采用原购买前检查点。`IMarbleBoardLayoutPhysics` 在捕获当天基线前投影配置盘面，重试复用当日盘面并通过物理检查点恢复破钉状态。
+
+第一章的 `chapter-campaign.json` 位于 `Application.persistentDataPath/Chapters/`。首次成功购买或通关创建版本 1 存档。购买保存当日晨间入口，通关保存下一日晨间入口，终章通关保存 `ChapterCompleted`。每次提交先写同目录临时文件并冲刷到磁盘，再原子替换。写入失败时保留上一版记录，购买可在终端重试，通关可在机台按 E 重试保存。
 
 ## 文件索引
 

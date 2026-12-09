@@ -8,10 +8,14 @@ namespace MarblesECS
                 context.Contacts.Sort((a, b) =>
                 {
                     int order = a.Key.Sequence.CompareTo(b.Key.Sequence);
+                    if (order != 0) return order;
+                    bool aEffect = IsDevice(a.Kind), bEffect = IsDevice(b.Kind);
+                    if (aEffect != bEffect) return aEffect ? -1 : 1;
+                    if (aEffect) order = a.PhysicsSubstep.CompareTo(b.PhysicsSubstep);
                     if (order == 0) order = b.Priority.CompareTo(a.Priority);
                     return order != 0 ? order : a.TargetId.CompareTo(b.TargetId);
                 });
-            // All non-terminal effects finish before any terminal settles.
+            // Resolve effects in physics order. Every terminal still settles after the non-terminal pass.
             foreach (var contact in context.Contacts)
             {
                 if (!IsDevice(contact.Kind) || !context.TryGetFlying(contact.Key, out var entity)) continue;

@@ -14,6 +14,8 @@ namespace MarblesECS
         public bool SettlementComplete;
         public long TargetScore;
         public int ActiveMarbleCount;
+        public int OriginalMarblesLaunched;
+        public int ShellMarblesExited, UnbrokenShellMarblesExited;
         public byte Phase;
         // The run's only random stream: starters, shop, device effects and settlement share it.
         public uint RandomState;

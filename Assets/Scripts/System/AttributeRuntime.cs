@@ -77,6 +77,7 @@ namespace MarblesECS
         {
             internal double[] Values;
             internal BallFeatures Features;
+            internal MarbleShell Shell;
             internal ShotQuote Quote;
             internal int Count;
             internal int BloodValueStage;
@@ -84,7 +85,8 @@ namespace MarblesECS
 
         internal static Spawn Prepare(SimulationContext c, float flow)
         {
-            float investment = MarbleRules.Investment(c.Tuning, flow);
+            bool fixedSupply = c.Campaign.Production.RequiresFullSupply;
+            float investment = MarbleRules.Investment(c.Tuning, fixedSupply ? 0 : flow);
             var values = new double[(int)GameAttribute.Count];
             var bases = c.Manager.GetBuffer<AttributeValue>(c.PlayerEntity);
             for (int i = 0; i < values.Length; i++) values[i] = bases[i].Base;
@@ -102,6 +104,11 @@ namespace MarblesECS
             using var effects = c.AttributeEffects.Rent();
             CollectEffects(c, c.PlayerEntity, c.Round.Tick, effects.Items);
             for (int i = 0; i < values.Length; i++) values[i] = AttributeMath.Evaluate(c.Content.Definition((GameAttribute)i), values[i], effects.Items);
+            if (fixedSupply)
+            {
+                values[(int)GameAttribute.BLOOD_COST] = 1;
+                values[(int)GameAttribute.BALL_SPAWN_COUNT] = 1;
+            }
             return new Spawn
             {
                 Values = values, Features = features, Count = (int)values[(int)GameAttribute.BALL_SPAWN_COUNT], BloodValueStage = stage,

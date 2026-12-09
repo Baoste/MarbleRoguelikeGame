@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using MarblesECS.Presentation;
 using UnityEngine;
 using UnityEngine.Scripting;
 
@@ -73,6 +74,7 @@ namespace MarblesECS
             if (node == null) return false;
             var renderers = node.GetComponentsInChildren<Renderer>(true);
             foreach (var renderer in renderers) renderer.enabled = visible;
+            if (root.TryGetComponent<DeviceAppearance>(out var appearance)) appearance.RefreshOutlineVisibility();
             return renderers.Length != 0;
         }
         internal static DeviceLuaObject Other(GameObject go)

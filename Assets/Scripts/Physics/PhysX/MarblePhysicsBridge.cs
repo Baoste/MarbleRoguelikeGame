@@ -16,6 +16,7 @@ namespace MarblesECS.PhysX
         private readonly bool createVisuals;
         private readonly Dictionary<MarbleKey, MarbleBody> bodies = new Dictionary<MarbleKey, MarbleBody>();
         private int bodyMembershipVersion;
+        private int physicsSubstep;
         private readonly Stack<MarbleBody> pool = new Stack<MarbleBody>();
         private readonly Collider[] overlap = new Collider[1];
         private bool disposed;
@@ -64,6 +65,7 @@ namespace MarblesECS.PhysX
 
         internal void Report(MarbleContact contact)
         {
+            contact.PhysicsSubstep = physicsSubstep;
             if (!disposed && bodies.ContainsKey(contact.Key)) onContact?.Invoke(contact);
         }
 

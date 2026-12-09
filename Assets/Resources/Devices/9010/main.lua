@@ -26,7 +26,7 @@ function OnContact(api)
     if api.Parameter < 0 or reward <= 0 or limit <= produced then return end
     -- The last payout respects the limit even when authoring a non-divisible cap.
     reward = math.min(reward, limit - produced)
-    if api.RemainingDurability == 0 or not api:Visit(0, 0) then return end
+    if api.RemainingDurability == 0 or api:BlockRewardWithShell() or not api:Visit(0, 0) then return end
     local credited = api:AddBiomassScrap(reward)
     if credited == 0 then return end
     api:TryUse()

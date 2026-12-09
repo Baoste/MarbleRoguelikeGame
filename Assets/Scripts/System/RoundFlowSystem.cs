@@ -7,10 +7,7 @@ namespace MarblesECS
         internal static void Execute(SimulationContext context)
         {
             var round = context.Round;
-            // Compare the cheapest possible shot, so reducing flow remains possible when a large shot is unaffordable.
-            var cheapest = AttributeRuntime.Enabled(context) ? AttributeRuntime.Prepare(context, 0) : null;
-            if (round.Phase == (byte)RoundPhase.Playing && !RushSystem.Active(context) && context.Player.Blood <
-                (cheapest == null ? MarbleRules.Quote(context.Tuning, 0).Cost : cheapest.Quote.Cost * cheapest.Count))
+            if (round.Phase == (byte)RoundPhase.Playing && SupplyFinished(context, round))
             {
                 context.BeginDraining();
                 round = context.Round;
@@ -34,6 +31,18 @@ namespace MarblesECS
             context.BoardScores.Clear();
             context.BoardRush.Clear();
             context.ClearFireInput();
+        }
+
+        private static bool SupplyFinished(SimulationContext context, RoundData round)
+        {
+            var production = context.Campaign.Production;
+            if (production.RequiresFullSupply) return round.OriginalMarblesLaunched >= production.OriginalMarbleQuota;
+            if (RushSystem.Active(context)) return false;
+
+            // Players can lower flow when the current shot is unaffordable.
+            var cheapest = AttributeRuntime.Enabled(context) ? AttributeRuntime.Prepare(context, 0) : null;
+            return context.Player.Blood < (cheapest == null
+                ? MarbleRules.Quote(context.Tuning, 0).Cost : cheapest.Quote.Cost * cheapest.Count);
         }
     }
 }

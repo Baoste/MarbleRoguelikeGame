@@ -19,6 +19,7 @@ namespace MarblesECS
         private readonly ShopOfferData[] offers;
         private readonly AttributeValue[] playerValues;
         private readonly AttributeModifierData[] playerModifiers;
+        private readonly DayBenefitProgress[] benefits;
         private readonly Device[] devices;
         private readonly ulong spawnSequence, stableId;
         private readonly float stepSeconds;
@@ -44,6 +45,7 @@ namespace MarblesECS
             if (!preserveMorningProgress) offers = CopyBuffer<ShopOfferData>(manager, context.RoundEntity);
             playerValues = CopyBuffer<AttributeValue>(manager, context.PlayerEntity);
             playerModifiers = CopyBuffer<AttributeModifierData>(manager, context.PlayerEntity);
+            benefits = CopyBuffer<DayBenefitProgress>(manager, context.RoundEntity);
             using (var entities = context.DeviceQuery.ToEntityArray(Allocator.Temp))
             {
                 devices = new Device[entities.Length];
@@ -125,6 +127,7 @@ namespace MarblesECS
             WriteBuffer(manager, context.RoundEntity, offers);
             WriteBuffer(manager, context.PlayerEntity, playerValues);
             WriteBuffer(manager, context.PlayerEntity, playerModifiers);
+            WriteBuffer(manager, context.RoundEntity, benefits);
             foreach (var device in devices)
                 device.Restore(context, roundDelta);
             DeviceDurabilitySystem.Refresh(context);

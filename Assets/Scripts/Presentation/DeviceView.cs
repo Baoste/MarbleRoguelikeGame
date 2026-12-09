@@ -11,6 +11,8 @@ namespace MarblesECS.Presentation
             var prefab = DeviceResourceCatalog.Current.Get(device.DefinitionId).Prefab;
             var view = CreateModel(prefab.transform, parent, device.Name + " Preview");
             view.Root.transform.localScale = prefab.transform.localScale;
+            view.InitializeAppearance(prefab);
+            view.Appearance?.SetDurability(device.Durability, device.RemainingDurability);
             return view;
         }
 
@@ -53,7 +55,7 @@ namespace MarblesECS.Presentation
             }
             foreach (Transform child in source)
             {
-                if (child.name == DeviceResourceCatalog.PlacementVolumeName) continue;
+                if (child.name == DeviceResourceCatalog.PlacementVolumeName || child.name == QuickOutline.NodeName) continue;
                 var node = new GameObject(child.name) { layer = child.gameObject.layer };
                 node.transform.SetParent(target, false);
                 node.transform.SetLocalPositionAndRotation(child.localPosition, child.localRotation);
@@ -67,13 +69,26 @@ namespace MarblesECS.Presentation
     public sealed class DeviceViewHandle : IDisposable
     {
         public GameObject Root { get; private set; }
+        internal DeviceAppearance Appearance { get; private set; }
 
         internal DeviceViewHandle(GameObject root) => Root = root;
+
+        internal void InitializeAppearance(GameObject prefab)
+        {
+            try
+            {
+                Appearance = Root.AddComponent<DeviceAppearance>();
+                Appearance.Initialize(prefab.GetComponent<DeviceWearOverride>());
+            }
+            catch (Exception error) { Debug.LogException(error, Root); }
+        }
 
         public void Dispose()
         {
             var root = Root;
             Root = null;
+            if (Appearance != null) Appearance.Release();
+            Appearance = null;
             if (root == null) return;
             root.SetActive(false);
             if (Application.isPlaying) Object.Destroy(root);

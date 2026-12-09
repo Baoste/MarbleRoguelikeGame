@@ -7,6 +7,11 @@ namespace MarblesECS
 {
     internal struct MarbleAppearance : IComponentData { public FixedString64Bytes Label; public Color Color; }
     public interface IMarbleAppearanceSink { bool SetAppearance(MarbleKey key, string label, Color color); }
+    internal interface IMarbleShellAppearanceSink
+    {
+        void SetShellAppearance(MarbleKey key, MarbleShell shell, int? previous);
+    }
+
     internal static class MarbleAppearanceSystem
     {
         internal static void Set(SimulationContext c, Entity ball, string label, float r, float g, float b)
@@ -29,6 +34,24 @@ namespace MarblesECS
         {
             if (!c.Manager.HasComponent<MarbleAppearance>(parent)) return;
             c.Manager.AddComponentData(child, c.Manager.GetComponentData<MarbleAppearance>(parent)); Sync(c, child);
+        }
+
+        internal static void Spawn(SimulationContext c, Entity ball)
+        {
+            var shell = c.Manager.GetComponentData<MarbleShell>(ball);
+            if (shell.Type.Length == 0 || shell.TypeId == MarbleShell.NormalTypeId) return;
+            var shot = c.Manager.GetComponentData<ShotOrigin>(ball);
+            PublishShell(c, new MarbleKey(shot.RoundId, shot.SpawnSequence), shell, null);
+        }
+
+        internal static void ShellChanged(SimulationContext c, MarbleKey key, MarbleShell shell, int previous) =>
+            PublishShell(c, key, shell, previous);
+
+        private static void PublishShell(SimulationContext c, MarbleKey key, MarbleShell shell, int? previous)
+        {
+            if (!(c.Physics is IMarbleShellAppearanceSink sink)) return;
+            try { sink.SetShellAppearance(key, shell, previous); }
+            catch (Exception error) { Debug.LogWarning($"Marble shell presentation failed ({shell.TypeId}): {error.Message}"); }
         }
     }
 }

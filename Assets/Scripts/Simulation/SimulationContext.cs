@@ -14,6 +14,7 @@ namespace MarblesECS
         internal readonly GameBalance Balance;
         internal readonly GameContent Content;
         internal BloodProgressionDefinition BloodProgression;
+        internal MarbleShell[] OriginalMarbleSupply = Array.Empty<MarbleShell>();
         internal float BloodCapacity => BloodProgression?.InitialBlood ?? Tuning.BloodCapacity;
         internal readonly Entity RoundEntity, PlayerEntity, LauncherEntity, BoardEntity;
         internal readonly EntityQuery MarbleQuery;
@@ -28,6 +29,8 @@ namespace MarblesECS
         internal readonly HashSet<ulong> CloverFamilies = new HashSet<ulong>();
         internal readonly HashSet<ulong> RefundedFamilies = new HashSet<ulong>();
         internal readonly DeviceScriptSystem DeviceScripts;
+        // Optional mailbox owned and drained by the device presentation on the main thread.
+        internal HashSet<int> ChangedDeviceDurability;
         internal readonly DeviceTransientSystem Transients = new DeviceTransientSystem();
         internal readonly BoardScoreEffectSystem BoardScores = new BoardScoreEffectSystem();
         internal readonly BoardRushEffectSystem BoardRush = new BoardRushEffectSystem();
@@ -49,6 +52,7 @@ namespace MarblesECS
             Manager.SetComponentData(BoardEntity, new StableIdentity { StableId = ++NextStableId });
             Manager.AddComponentData(RoundEntity, new CampaignData { Production = ProductionSettings.Inventory });
             Manager.AddBuffer<ShopOfferData>(RoundEntity);
+            Manager.AddBuffer<DayBenefitProgress>(RoundEntity);
             MarbleQuery = Manager.CreateEntityQuery(typeof(MarbleTag), typeof(ShotOrigin), typeof(DespawnState));
             DeviceQuery = Manager.CreateEntityQuery(typeof(OwnedDeviceData));
             deviceQueryMask = DeviceQuery.GetEntityQueryMask();
@@ -64,6 +68,9 @@ namespace MarblesECS
         internal CampaignData Campaign { get => Manager.GetComponentData<CampaignData>(RoundEntity); set => Manager.SetComponentData(RoundEntity, value); }
         internal bool IsRunning => Round.Phase == (byte)RoundPhase.Playing || Round.Phase == (byte)RoundPhase.Draining;
         internal bool HasProductionFeature(ProductionFeature feature) => (Campaign.DisabledFeatures & feature) == 0;
+
+        internal bool CanResumeFiring(RoundData round) => round.Phase == (byte)RoundPhase.Draining &&
+            !round.SettlementComplete && !round.CashoutRequested && !Campaign.Production.RequiresFullSupply;
 
         internal void PublishScore(MarbleScoreEvent score, long creditedScore, MarbleContact contact)
         {

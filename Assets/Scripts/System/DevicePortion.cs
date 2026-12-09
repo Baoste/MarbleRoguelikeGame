@@ -48,6 +48,7 @@ namespace MarblesECS
                 var c = context();
                 if (submitted || !c.IsRunning || !c.Manager.Exists(parent) || c.Manager.HasComponent<HeldMotion>(parent) ||
                     c.Manager.GetComponentData<SettlementState>(parent).IsSettled || c.Manager.GetComponentData<DespawnState>(parent).PendingDespawn ||
+                    c.Manager.GetComponentData<MarbleShell>(parent).RemainingPoints > 0 ||
                     c.Manager.GetComponentData<BallFeatures>(parent).Generation >= c.Content.MaxSplitGeneration ||
                     !BallInteractionSystem.Finite(c.StepSeconds) || c.StepSeconds <= 0 ||
                     !CampaignStateUtility.FindDevice(c, sourceId, out var source) || !DeviceDurabilitySystem.CanRun(c, source) ||
@@ -84,6 +85,7 @@ namespace MarblesECS
             var features = c.Manager.GetComponentData<BallFeatures>(parent);
             features.Generation++; features.SplitConsumed = true; features.SpawnSourceId = sourceId; features.MovedTick = c.Round.Tick;
             var spawn = new AttributeRuntime.Spawn { Values = values, Features = features, Count = 1,
+                Shell = c.Manager.GetComponentData<MarbleShell>(parent).WithoutShell(),
                 Quote = new ShotQuote(0, 0, radius, mass, value, childScore.BaseMultiplier) };
             bool last = total == value;
             if (!ContentSpawnSystem.Create(c, spawn, position, c.Manager.GetComponentData<Transform3D>(parent).Rotation,
@@ -135,7 +137,9 @@ namespace MarblesECS
                 BallInteractionSystem.RecordDeviceEffect(c, parent, sourceId); BallInteractionSystem.RecordDeviceEffect(c, child, sourceId);
                 RushSystem.RecordSpawn(c, parent, new[] { child }, sourceId, registerRush);
                 if (last) BallInteractionSystem.Consume(c, parent, false);
-                committed = true; return true;
+                committed = true;
+                MarbleAppearanceSystem.Spawn(c, child);
+                return true;
             }
             finally { if (!committed) ContentSpawnSystem.Rollback(c, child); }
         }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Cinemachine;
@@ -170,11 +171,16 @@ namespace MarblesECS.Tests
 #endif
 
         [UnityTest]
-        public IEnumerator ConfiguredDaysOpenTheLoadoutTerminalAndUnlockDrawsOnDayTwo()
+        public IEnumerator ChapterOnePlaysFirstThreeDaysOnTheConfiguredMachine()
         {
-            var knownWorlds = OwnedWorlds();
-            yield return SceneManager.LoadSceneAsync("TestScene", LoadSceneMode.Additive);
-            testScene = SceneManager.GetSceneByName("TestScene");
+            string saveDirectory = NewChapterFixtureDirectory();
+            var store = new ChapterSaveStore(Path.Combine(saveDirectory, "chapter-campaign.json"));
+            void ConfigureChapter(MarbleGameController controller)
+            {
+                controller.RefreshRandomSeedOnNewRun = false;
+                controller.ChapterSaveStoreOverride = store;
+            }
+            yield return LoadTestScene(ConfigureChapter);
             var game = InTestScene<MarbleGameController>();
             var prep = InTestScene<MorningPrepController>();
             var walker = InTestScene<RoomCameraMovement>();
@@ -210,7 +216,7 @@ namespace MarblesECS.Tests
             yield return Until(() => walker.CanMove, "fade finished and room camera is active");
             Assert.That(brain.ActiveVirtualCamera.Name, Is.EqualTo("VCamera_Free"));
             var shopAnchor = prep.transform.Find("Shop Terminal Anchor");
-            Assert.That(shopAnchor.childCount, Is.EqualTo(2), "the loadout terminal is present with draws closed");
+            Assert.That(shopAnchor.childCount, Is.EqualTo(2), "the permission terminal is present");
             var terminal = shopAnchor.Find("Shop Terminal Interaction");
             var shop = InTestScene<ShopUI>();
             var rig = InTestScene<DiegeticMachineUI>();
@@ -258,14 +264,24 @@ namespace MarblesECS.Tests
             WalkTo(walker, notePoint.x - 5, -13);
             WalkTo(walker, terminal.position.x - 5, -13);
             WalkTo(walker, terminal.position.x - 5, terminal.position.z);
+            uint beforeCatalog = game.Day.RandomState;
             Assert.That(prep.TryInteract(), Is.True);
             yield return Until(() => shop.ShopCanvasGroup.interactable, "Day0 loadout opens at the terminal");
             var daily = shop.ShopCanvasGroup.transform.Find("Daily Loadout");
-            Assert.That(daily.Find("商店抽取/标题").GetComponent<TMP_Text>().text, Does.Contain("暂时关闭"));
-            var cards = daily.Find("可选装置").GetComponentsInChildren<Button>();
-            Assert.That(cards, Has.Length.EqualTo(2));
-            Assert.That(daily.Find("可选装置").GetComponentsInChildren<RawImage>().All(icon => icon.texture), Is.True);
-            foreach (var card in cards) card.onClick.Invoke();
+            Assert.That(game.Day.RandomState, Is.EqualTo(beforeCatalog));
+            Assert.That(daily.Find("商店抽取"), Is.Null);
+            Assert.That(daily.Find("装置目录").GetComponentsInChildren<Button>(), Has.Length.EqualTo(game.Balance.Devices.Length));
+            Assert.That(daily.Find("今日背包").GetComponentsInChildren<RawImage>().All(icon => icon.texture), Is.True);
+            Assert.That(game.GetDailyPegs().Where(peg => peg.Permitted).Select(peg => (peg.Required, peg.Selected)),
+                Is.EqualTo(new[] { (true, true), (true, true) }));
+            PermissionCard(daily, 113).onClick.Invoke();
+            Assert.That(PermissionDetail(daily, "权限条件"), Does.Contain("通关 Day 1 后自动解锁"));
+            Assert.That(daily.Find("装置详情/装置操作").gameObject.activeSelf, Is.False);
+            PermissionCard(daily, 9018).onClick.Invoke();
+            Assert.That(PermissionDetail(daily, "名称"), Is.EqualTo("复制体"));
+            Assert.That(PermissionDetail(daily, "说明"), Is.EqualTo(game.Balance.Devices.Single(device => device.Id == 9018).Description));
+            Assert.That(PermissionDetail(daily, "权限条件"), Does.Contain("2 张工票").And.Contain("Day 2 起可购买"));
+            Assert.That(daily.Find("装置详情/装置操作").GetComponent<Button>().interactable, Is.False);
             daily.Find("确认背包").GetComponent<Button>().onClick.Invoke();
             yield return Until(() => walker.CanMove, "confirming Day0 returns to the room");
             WalkTo(walker, terminal.position.x - 5, -13);
@@ -283,21 +299,21 @@ namespace MarblesECS.Tests
             Assert.That(walker.CanMove, Is.False);
             Assert.That(game.HasProductionFeature(ProductionFeature.Shop), Is.False);
             Assert.That(game.HasProductionFeature(ProductionFeature.DevicePlacement), Is.True);
-            Assert.That(game.HasProductionFeature(ProductionFeature.Rush), Is.True);
+            Assert.That(game.HasProductionFeature(ProductionFeature.Rush), Is.False);
             Assert.That(game.HasProductionFeature(ProductionFeature.GamblingWheel), Is.False);
             Assert.That(game.GetShopOffers(), Is.Empty);
             Assert.That(rig.IsBoardOpen, Is.True, "the type panel remains usable during production");
             Assert.That(rig.VisibleDeviceCount, Is.EqualTo(2));
-            Assert.That(TryDragEconomyPeg(game, rig), Is.True, "the world-space purchase card installs in Playing");
-            Assert.That(game.GetOwnedDevices().Single().DefinitionId, Is.EqualTo(9033));
-            long expectedScrap = game.CurrentDayDefinition.InitialBiomassScrap -
-                game.Balance.Devices.Single(device => device.Id == 9033).InstallPrice;
-            Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(expectedScrap));
+            Assert.That(game.TryInstallDevice(9033, .6f, -1.73f, 0, out _), Is.True);
+            Assert.That(game.TryInstallDevice(9034, .6f, .53f, 0, out _), Is.True);
+            long installedBalance = game.CurrentDayDefinition.InitialBiomassScrap -
+                game.GetOwnedDevices().Sum(device => device.PurchasePrice);
+            Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(installedBalance));
             var library = InTestScene<ItemLibraryUI>();
             library.Open();
             Assert.That(library.IsOpen, Is.False);
             var status = InTestScene<ScoreListener>();
-            yield return Until(() => status.RushText.enabled && status.RushSlider.gameObject.activeSelf, "Day0 shows the RUSH meter");
+            yield return Until(() => !status.RushText.enabled && !status.RushSlider.gameObject.activeSelf, "Day 1 hides RUSH");
             Assert.That(InTestScene<GamblingWheelDisplay>().DisplayGroup.alpha, Is.Zero);
             var curve = game.CurrentDayDefinition.BloodProgression;
             if (curve?.Stages.Count > 0)
@@ -310,39 +326,61 @@ namespace MarblesECS.Tests
                     Does.EndWith($"{game.Snapshot.NextMarbleBaseValue:G4}"));
             }
 
+            var scores = new List<MarbleScoreEvent>();
+            game.Scored += item => scores.Add(item);
             game.AutoMoveLauncher = false;
-            game.SetLauncherPosition(game.LauncherCenterZ);
-            game.SetFlow(0f);
-            // A real score zone hit should activate RUSH and meet the target at any authored pin spacing.
-            scoreZone.FlatScore = game.Session.TargetScore;
-            var manager = OwnedWorlds().Single(world => !knownWorlds.Contains(world)).EntityManager;
-            using (var query = manager.CreateEntityQuery(typeof(RoundData)))
+            game.SetFlow(1);
+            game.SetLauncherPosition(-1.6f);
+            yield return Until(() => Mathf.Approximately(game.LauncherLocalPosition.z, -1.6f), "launcher reaches the economy lane");
+            var blocker = new GameObject("Blocked launch", typeof(SphereCollider));
+            SceneManager.MoveGameObjectToScene(blocker, localScene);
+            blocker.transform.position = game.LaunchPoint.TransformPoint(game.LaunchOffset);
+            long beforeBlocked = game.Snapshot.Tick;
+            game.FireOnce();
+            yield return Until(() => game.Snapshot.Tick > beforeBlocked, "blocked launch is attempted");
+            Assert.That(game.Session.OriginalMarblesLaunched, Is.Zero);
+            Assert.That(game.Snapshot.Blood, Is.EqualTo(100));
+            Assert.That(game.Snapshot.ActiveMarbles, Is.Zero);
+            Object.Destroy(blocker);
+            yield return null;
+
+            yield return FireChapterMarble(game);
+            Assert.That(game.Session.BiomassScrapBalance, Is.GreaterThan(installedBalance), "the physical economy peg credited scrap");
+            game.SetLauncherPosition(.4f);
+            yield return FireChapterMarble(game);
+            Assert.That(scores.Any(item => item.BaseValue >= 3.5), Is.True, "the physical value peg increased a marble's exit value");
+            bool reachedEarly = false;
+            for (int launched = 2; launched < 100; launched++)
             {
-                var entity = query.GetSingletonEntity();
-                var round = manager.GetComponentData<RoundData>(entity);
-                round.RushMeter = RushSystem.Threshold - RushSystem.InitialContribution;
-                manager.SetComponentData(entity, round);
+                yield return FireChapterMarble(game);
+                if (!reachedEarly && game.Session.RoundScore >= game.Session.TargetScore && launched < 99)
+                {
+                    Assert.That(game.Session.Phase, Is.EqualTo(RoundPhase.Playing));
+                    Assert.That(game.Session.CanCashOut, Is.False);
+                    Assert.That(rig.CanCashOut(), Is.False);
+                    Assert.That(rig.TryCashOut(), Is.False);
+                    Assert.That(rig.TryToggleLever(), Is.False);
+                    Assert.That(game.CashOut(), Is.False);
+                    Assert.That(game.Day.SettledRounds, Is.Zero);
+                    reachedEarly = true;
+                }
             }
-            int zoneHits = 0;
-            game.Scored += item => { if (item.ZoneId == scoreZone.TargetId && !item.IsPending) zoneHits++; };
-            game.SetFireHeld(true);
-            float deadline = Time.realtimeSinceStartup + 20;
-            while (game.Snapshot.RushSecondsRemaining == 0 && game.Day.Attempt == 1 && Time.realtimeSinceStartup < deadline)
-                yield return null;
-            game.SetFireHeld(false);
-            Assert.That(zoneHits, Is.GreaterThan(0));
-            Assert.That(game.Snapshot.RushSecondsRemaining, Is.Positive,
-                $"Day0 RUSH after {zoneHits} Score zone hits, with {game.Snapshot.Blood} blood and meter at {game.Snapshot.RushMeter}");
-            Assert.That(game.Session.CanCashOut, Is.True,
-                $"Day0 target after {zoneHits} Score zone hits, with {game.Snapshot.Blood} blood and {game.Snapshot.ActiveMarbles} marbles remaining");
-            Assert.That(game.GamblingWheel.BallCount, Is.Zero);
-            Assert.That(game.CashOut(), Is.True);
-            yield return Until(() => game.Day.Phase == DayPhase.DaySettlement, "Day0 settlement");
+            Assert.That(reachedEarly, Is.True, "Day 1 reaches its score while some supply remains");
+            AssertChapterDaySettled(game, 100);
+            Assert.That(game.Snapshot.RushMeter, Is.Zero);
+            Assert.That(game.Session.CompanyScripBalance, Is.EqualTo(2));
+            Assert.That(game.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 113).Status,
+                Is.EqualTo(DevicePermissionStatus.Unlocked));
+            Assert.That(store.TryLoad(game.Day.SequenceId, out var firstSave, out string saveError), Is.True, saveError);
+            Assert.That(firstSave.dayId, Is.EqualTo("day1"));
+            Assert.That(firstSave.fixedDeviceIds, Is.EqualTo(new uint[] { 113 }));
+            TestContext.WriteLine($"Day 1 score {game.Session.RoundScore}, originals {game.Session.OriginalMarblesLaunched}, fixed unlock 113, Scrip 2");
             Assert.That(prep.TryInteract(), Is.True);
             Assert.That(prep.TryInteract(), Is.True);
             Assert.That(game.Day.DayId, Is.EqualTo("day1"));
             Assert.That(game.Session.TargetScore, Is.EqualTo(game.CurrentDayDefinition.TargetScore));
-            Assert.That(game.HasProductionFeature(ProductionFeature.DevicePlacement | ProductionFeature.Rush), Is.True);
+            Assert.That(game.HasProductionFeature(ProductionFeature.DevicePlacement), Is.True);
+            Assert.That(game.HasProductionFeature(ProductionFeature.Rush), Is.False);
             Assert.That(game.HasProductionFeature(ProductionFeature.Shop), Is.False);
             yield return Until(() => walker.CanMove, "Day1 Morning Prep begins");
             Assert.That(shopAnchor.childCount, Is.EqualTo(2), "Day1 spawns the shop terminal");
@@ -366,11 +404,69 @@ namespace MarblesECS.Tests
             WalkTo(walker, notePoint.x - 5, -13);
             WalkTo(walker, terminal.position.x - 5, -13);
             WalkTo(walker, terminal.position.x - 5, terminal.position.z);
+            beforeCatalog = game.Day.RandomState;
             Assert.That(prep.TryInteract(), Is.True);
             yield return Until(() => shop.ShopCanvasGroup.interactable, "Day1 shop opens at the terminal");
             Assert.That(game.GetShopOffers(), Is.Empty);
-            Assert.That(daily.Find("可选装置").GetComponentsInChildren<Button>(), Has.Length.EqualTo(4));
+            Assert.That(game.RefreshShop(), Is.False);
+            Assert.That(game.Day.RandomState, Is.EqualTo(beforeCatalog));
+            var beforePurchase = game.GetDevicePermissionCatalog();
+            PermissionCard(daily, 103).onClick.Invoke();
+            Assert.That(PermissionDetail(daily, "权限条件"), Does.Contain("工票不足"));
+            PermissionCard(daily, 9018).onClick.Invoke();
+            var action = daily.Find("装置详情/装置操作").GetComponent<Button>();
+            Assert.That(action.IsInteractable(), Is.True);
+            Assert.That(action.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("购买权限"));
+            using (new FileStream(store.FilePath + ".lock", FileMode.Open, FileAccess.Write, FileShare.None))
+            {
+                action.onClick.Invoke();
+                Assert.That(daily.Find("反馈").GetComponent<TMP_Text>().text, Does.Contain("写入失败"));
+                Assert.That(game.Session.CompanyScripBalance, Is.EqualTo(2));
+                Assert.That(action.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("购买权限"));
+            }
+            action.onClick.Invoke();
+            Assert.That(game.GetDevicePermissionCatalog().Zip(beforePurchase, (after, before) => (after, before))
+                .Where(pair => pair.after.Status != pair.before.Status).Select(pair => pair.after.DeviceId), Is.EqualTo(new uint[] { 9018 }));
+            Assert.That(game.Session.CompanyScripBalance, Is.Zero);
+            Assert.That(game.GetOwnedDevices(), Is.Empty);
+            Assert.That(action.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("加入背包"));
+            Assert.That(game.Day.RandomState, Is.EqualTo(beforeCatalog));
+            string morningFixture = Path.Combine(saveDirectory, "day2-morning.json");
+            File.Copy(store.FilePath, morningFixture);
+            TestContext.WriteLine($"Day 2 terminal purchased 9018 for 2 Scrip, Scrip 0, gameplay RNG {beforeCatalog} before opening and after purchase");
+
+            yield return SceneManager.UnloadSceneAsync(testScene);
+            yield return Until(() => !localScene.isLoaded, "previous machine shuts down");
+            yield return LoadTestScene(ConfigureChapter);
+            game = InTestScene<MarbleGameController>();
+            yield return Until(() => game.IsReady, "configured machine resumes from disk");
+            localScene = game.PhysicsRoot.gameObject.scene;
+            Assert.That(game.Day.DayId, Is.EqualTo("day1"));
+            Assert.That(game.Day.Phase, Is.EqualTo(DayPhase.WakeUp));
+            Assert.That(game.Day.CompletedDays, Is.EqualTo(1));
+            Assert.That(game.Session.CompanyScripBalance, Is.Zero);
+            Assert.That(game.Day.RandomState, Is.EqualTo(beforeCatalog));
+            Assert.That(game.GetDailyPegs().Where(peg => peg.Permitted).Select(peg => peg.DefinitionId),
+                Is.EquivalentTo(new uint[] { 9033, 9034, 113, 9018 }));
+
+            prep = InTestScene<MorningPrepController>();
+            walker = InTestScene<RoomCameraMovement>();
+            rig = InTestScene<DiegeticMachineUI>();
+            shop = InTestScene<ShopUI>();
+            game.Scored += item => scores.Add(item);
+            yield return Until(() => walker.CanMove, "resumed Day 2 room unlocks movement");
+            Assert.That(game.TryCompleteMorningPrep(game.CurrentDayDefinition.MorningPrep.Single().ObjectiveId, game.Day.Version), Is.True);
+            terminal = prep.transform.Find("Shop Terminal Anchor/Shop Terminal Interaction");
+            WalkTo(walker, terminal.position.x - 5, -13);
+            WalkTo(walker, terminal.position.x - 5, terminal.position.z);
+            Assert.That(prep.TryInteract(), Is.True);
+            yield return Until(() => shop.ShopCanvasGroup.interactable, "resumed Day 2 terminal opens");
+            daily = shop.ShopCanvasGroup.transform.Find("Daily Loadout");
+            PermissionCard(daily, 9018).onClick.Invoke();
+            Assert.That(PermissionDetail(daily, "权限条件"), Does.Contain("已解锁").And.Contain("23 血肉残料"));
+            TestContext.WriteLine($"Resume fixture {morningFixture}: Day 2 Morning, fixed 113, purchased 9018, Scrip 0");
             Assert.That(game.TryToggleLoadoutPeg(game.Day.Version, 113), Is.True);
+            Assert.That(game.TryToggleLoadoutPeg(game.Day.Version, 9034), Is.True);
             daily.Find("确认背包").GetComponent<Button>().onClick.Invoke();
             yield return Until(() => walker.CanMove, "Day1 loadout returns to the room");
 
@@ -381,33 +477,143 @@ namespace MarblesECS.Tests
             yield return Until(() => game.Day.Phase == DayPhase.Production && rig.IsBoardOpen, "Day1 opens device placement");
             Assert.That(game.Snapshot.Phase, Is.EqualTo(RoundPhase.Build));
             Assert.That(rig.TryContinue(), Is.True);
-            game.AutoMoveLauncher = true;
-            game.SetLauncherPosition(game.LauncherCenterZ);
-            game.SetFlow(1f);
-            game.PhysicsRoot.GetComponentsInChildren<MarbleZone>().Single().FlatScore = game.Session.TargetScore;
-            game.SetFireHeld(true);
-            yield return Until(() => game.Session.CanCashOut || game.Day.Phase == DayPhase.DaySettlement,
-                "Day1 reaches its target through the generated score zone");
-            game.SetFireHeld(false);
-            if (game.Session.CanCashOut) Assert.That(game.CashOut(), Is.True);
-            yield return Until(() => game.Day.Phase == DayPhase.DaySettlement, "Day1 settlement");
+            game.AutoMoveLauncher = false;
+            game.SetLauncherPosition(.4f);
+            scores.Clear();
+            int valuePeg = 0;
+            int multiplierPeg = 0;
+            for (int launched = 0; launched < 100; launched++)
+            {
+                // This lane deflects from the value peg into the multiplier peg on the stock board.
+                var installed = game.GetOwnedDevices();
+                if (!installed.Any(device => device.InstanceId == valuePeg))
+                    Assert.That(game.TryInstallDevice(9034, .6f, .53f, 0, out valuePeg), Is.True);
+                if (!installed.Any(device => device.InstanceId == multiplierPeg))
+                    Assert.That(game.TryInstallDevice(113, -.75f, -1.31f, 0, out multiplierPeg), Is.True);
+                yield return FireChapterMarble(game);
+            }
+            Assert.That(scores.Count(item => item.BaseValue >= 3.5 && item.DeviceMultiplier > 1), Is.Positive,
+                "valued marbles reached the exit carrying the real Multi Ding multiplier");
+            AssertChapterDaySettled(game, 500);
+            Assert.That(game.Session.CompanyScripBalance, Is.EqualTo(4));
+            TestContext.WriteLine($"Day 2 score {game.Session.RoundScore}, originals {game.Session.OriginalMarblesLaunched}");
             Assert.That(prep.TryInteract(), Is.True);
             Assert.That(prep.TryInteract(), Is.True);
             Assert.That(game.Day.DayId, Is.EqualTo("day2"));
-            yield return Until(() => walker.CanMove, "Day2 Morning Prep begins");
-            WalkTo(walker, -14, -13);
-            WalkTo(walker, terminal.position.x - 5, -13);
-            WalkTo(walker, terminal.position.x - 5, terminal.position.z);
-            Assert.That(prep.TryInteract(), Is.True);
-            yield return Until(() => shop.ShopCanvasGroup.interactable, "Day2 permission shop opens");
-            Assert.That(game.GetShopOffers(), Has.Length.EqualTo(3));
-            long scrip = game.Session.CompanyScripBalance;
-            var first = game.GetShopOffers()[0];
-            daily.Find("商店抽取").GetComponentsInChildren<Button>().First(button => button.interactable).onClick.Invoke();
-            Assert.That(game.GetShopOffers()[0].Sold, Is.True);
-            Assert.That(game.Session.CompanyScripBalance, Is.EqualTo(scrip - first.Price));
-            Assert.That(game.GetOwnedDevices(), Is.Empty);
-            Assert.That(daily.Find("反馈").GetComponent<TMP_Text>().text, Does.Contain(first.Name));
+            Assert.That(game.Day.CompletedDays, Is.EqualTo(2));
+            Assert.That(game.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 9035).Status,
+                Is.EqualTo(DevicePermissionStatus.Unlocked));
+            Assert.That(game.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 9036).Status,
+                Is.EqualTo(DevicePermissionStatus.DayClear));
+            Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(74));
+            Assert.That(game.TryCompleteMorningPrep(game.CurrentDayDefinition.MorningPrep.Single().ObjectiveId, game.Day.Version), Is.True);
+            Assert.That(game.TryOpenShop(game.Day.Version), Is.True);
+            foreach (uint type in new[] { 9035u, 9034u, 113u })
+                Assert.That(game.TryToggleLoadoutPeg(game.Day.Version, type), Is.True);
+            Assert.That(game.TryConfirmLoadout(game.Day.Version), Is.True);
+            Assert.That(game.TryCloseShop(game.Day.Version), Is.True);
+            Assert.That(game.TryCompleteWakeUp(game.Day.Version, out var error), Is.True, error);
+            Assert.That(game.TryInstallDevice(9035, 1.90f, .95f, 0, out int light), Is.True, "breaker fits between the two fixed rows");
+            Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(64));
+            Assert.That(game.BeginRound(), Is.True);
+            game.AutoMoveLauncher = false;
+            var supply = MarbleSupplyDefinition.Prepare(game.CurrentDayDefinition.MarbleSupply, 100, game.Day.RandomState);
+            valuePeg = multiplierPeg = 0;
+            int lightWear = 25;
+            for (int launched = 0; launched < 100; launched++)
+            {
+                var installed = game.GetOwnedDevices();
+                if (!installed.Any(device => device.InstanceId == valuePeg))
+                    Assert.That(game.TryInstallDevice(9034, .6f, .53f, 0, out valuePeg), Is.True);
+                if (!installed.Any(device => device.InstanceId == multiplierPeg))
+                    Assert.That(game.TryInstallDevice(113, -.75f, -1.31f, 0, out multiplierPeg), Is.True);
+                // The second lane is aimed through the breaker between the fixed rows.
+                game.SetLauncherPosition(supply[launched].RemainingPoints > 0 ? .66f : .4f);
+                yield return FireChapterMarble(game);
+                if (launched < 99)
+                    lightWear = game.GetOwnedDevices().SingleOrDefault(device => device.InstanceId == light).RemainingDurability;
+            }
+            TestContext.WriteLine($"Day 3 score {game.Session.RoundScore}, originals {game.Session.OriginalMarblesLaunched}, " +
+                $"unbroken exits {game.Session.UnbrokenShellMarblesExited}/{game.Session.ShellMarblesExited}, light peg uses {25 - lightWear}");
+            AssertChapterDaySettled(game, 500);
+            Assert.That(game.Session.ShellMarblesExited, Is.EqualTo(25));
+            Assert.That(lightWear, Is.LessThan(25));
+        }
+
+        [UnityTest]
+        public IEnumerator ChapterOneLoadsVersionOneMorningSaveOnStartup()
+        {
+            // A separate batch invocation can consume the actual save emitted by the machine test.
+            string path = Environment.GetEnvironmentVariable("MARBLES_CHAPTER_RESUME_FIXTURE");
+            if (string.IsNullOrEmpty(path))
+            {
+                string directory = NewChapterFixtureDirectory();
+                Directory.CreateDirectory(directory);
+                path = Path.Combine(directory, "version-one.json");
+                File.WriteAllText(path, @"{
+                    ""version"": 1, ""revision"": 2, ""sequenceId"": ""campaign"", ""dayId"": ""day1"",
+                    ""recoveryEntry"": ""Morning"", ""companyScripBalance"": 0, ""runSeed"": 12345, ""randomState"": 12345,
+                    ""purchasedDeviceIds"": [9018], ""fixedDeviceIds"": [113],
+                    ""clears"": [{ ""dayId"": ""day0"", ""companyScripAwarded"": 2 }]
+                }");
+            }
+            byte[] saved = File.ReadAllBytes(path);
+            yield return LoadTestScene(controller => controller.ChapterSaveStoreOverride = new ChapterSaveStore(path));
+            var game = InTestScene<MarbleGameController>();
+            yield return Until(() => game.IsReady, "startup reads the committed morning");
+            localScene = game.PhysicsRoot.gameObject.scene;
+            Assert.That(game.Day.DayId, Is.EqualTo("day1"));
+            Assert.That(game.Day.Phase, Is.EqualTo(DayPhase.WakeUp));
+            Assert.That(game.Day.CompletedDays, Is.EqualTo(1));
+            Assert.That(game.Day.RunSeed, Is.EqualTo(12345));
+            Assert.That(game.Day.RandomState, Is.EqualTo(12345));
+            Assert.That(game.Session.CompanyScripBalance, Is.Zero);
+            Assert.That(game.GetDailyPegs().Where(peg => peg.Permitted).Select(peg => peg.DefinitionId),
+                Is.EquivalentTo(new uint[] { 9033, 9034, 113, 9018 }));
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(saved), "startup does not grant the Day 1 reward again");
+            TestContext.WriteLine($"Loaded {path}: Day 2 Morning, fixed 113, purchased 9018, Scrip 0, RNG 12345");
+            TestContext.WriteLine($"Default player save: {ChapterSaveStore.ForSequence(game.Day.SequenceId).FilePath}");
+        }
+
+        private static string NewChapterFixtureDirectory() => Path.GetFullPath(Path.Combine(
+            Environment.GetEnvironmentVariable("MARBLES_PHASE3_REPORTS") ??
+            Path.Combine(Application.dataPath, "..", ".utmp", "chapter1-phase2"), "fixtures", Guid.NewGuid().ToString("N")));
+
+        private static Button PermissionCard(Transform daily, uint id) =>
+            daily.Find($"装置目录/装置列表/视窗/卡片/装置 {id}").GetComponent<Button>();
+
+        private static string PermissionDetail(Transform daily, string label) =>
+            daily.Find("装置详情/" + label).GetComponent<TMP_Text>().text;
+
+        private static IEnumerator FireChapterMarble(MarbleGameController game)
+        {
+            int startedAt = game.Session.OriginalMarblesLaunched;
+            float previousCapture = Time.captureDeltaTime;
+            try
+            {
+                Time.captureDeltaTime = game.FixedStep * game.MaxStepsPerFrame;
+                float deadline = Time.realtimeSinceStartup + 5;
+                while (game.Session.OriginalMarblesLaunched == startedAt && Time.realtimeSinceStartup < deadline)
+                {
+                    game.FireOnce();
+                    yield return null;
+                }
+                Assert.That(game.Session.OriginalMarblesLaunched, Is.EqualTo(startedAt + 1));
+                yield return Until(() => game.Snapshot.ActiveMarbles == 0, "the real marble left the board");
+            }
+            finally { Time.captureDeltaTime = previousCapture; }
+        }
+
+        private static void AssertChapterDaySettled(MarbleGameController game, long target)
+        {
+            Assert.That(game.Session.TargetScore, Is.EqualTo(target));
+            Assert.That(game.Session.RoundScore, Is.GreaterThanOrEqualTo(target));
+            Assert.That(game.Session.OriginalMarblesLaunched, Is.EqualTo(100));
+            Assert.That(game.Snapshot.BloodSpent, Is.EqualTo(100));
+            Assert.That(game.Snapshot.Blood, Is.Zero);
+            Assert.That(game.Snapshot.ActiveMarbles, Is.Zero);
+            Assert.That(game.Day.Phase, Is.EqualTo(DayPhase.DaySettlement));
+            Assert.That(game.Day.SettledRounds, Is.EqualTo(1));
         }
 
         [UnityTest]

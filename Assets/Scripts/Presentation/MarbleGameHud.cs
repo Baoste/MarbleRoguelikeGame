@@ -55,7 +55,6 @@ namespace MarblesECS.Presentation
             GUILayout.BeginArea(new Rect(12, 12, 352, Screen.height / UiScale - 24), GUI.skin.box);
             scroll = GUILayout.BeginScrollView(scroll, false, false);
             GUILayout.Label("血珠回路 / BLOOD MARBLE", GUI.skin.GetStyle("Title"));
-            GUILayout.Label("布置钉子 · 抽血发射 · 达标提现");
             if (Controller == null || !Controller.IsReady)
                 GUILayout.Label("正在初始化……若长时间停留，请检查 Console。\nInitializing: check the Console if this persists.");
             else DrawReady();
@@ -73,7 +72,7 @@ namespace MarblesECS.Presentation
             RoundPhase phase = Controller.Snapshot.Phase;
             if (phase == RoundPhase.Playing) DrawLaunch();
             else if (phase == RoundPhase.Draining)
-                GUILayout.Label("结算中：停止发射，等待场内血珠排空后统一开奖。\n剩余 " + Controller.Snapshot.ActiveMarbles + " 颗");
+                GUILayout.Label($"等待场内血珠排空，剩余 {Controller.Snapshot.ActiveMarbles} 颗。");
             else if (phase == RoundPhase.Build) DrawBuild();
             else DrawResult();
             if (!string.IsNullOrEmpty(feedback)) GUILayout.Label(feedback);

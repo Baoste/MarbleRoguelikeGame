@@ -16,7 +16,7 @@ namespace MarblesECS.Editor
             var scene = SceneManager.CreateScene("DentalPhysics_" + Guid.NewGuid(), new CreateSceneParameters(LocalPhysicsMode.Physics3D));
             var simulation = new MarbleSimulation(Balance()); int contacts = 0;
             var bridge = new MarblePhysicsBridge(scene, null, null, hit => { if (hit.HasImpact) contacts++; simulation.EnqueueContact(hit); });
-            using var presentation = new DevicePresentation(bridge);
+            using var presentation = new DevicePresentation(bridge, simulation.Context);
             var board = new GameObject("DentalBoard"); SceneManager.MoveGameObjectToScene(board, scene); DevicePhysicsFixture view = null;
             try
             {

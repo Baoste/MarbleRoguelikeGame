@@ -96,7 +96,7 @@ namespace MarblesECS.Presentation
             view.ShowPrompt(FindNearbyInteraction(day, out _) switch
             {
                 RoomInteraction.Note => "E  Read note",
-                RoomInteraction.Shop => "E  装置选择与商店",
+                RoomInteraction.Shop => controller.UsesPermissionCatalog ? "E  装置目录与背包" : "E  装置选择与商店",
                 RoomInteraction.Machine => "E  Use marble machine",
                 _ => day.MorningPrepRemaining > 0
                     ? "Morning Prep   ·   Read the note by the machine"
@@ -152,7 +152,9 @@ namespace MarblesECS.Presentation
                 view.ShowPrompt("Day complete");
                 return;
             }
-            if (day.Phase == DayPhase.DaySettlement)
+            if (controller.ChapterProgressSaveError != null)
+                view.ShowPrompt("章节进度保存失败   E  重试保存");
+            else if (day.Phase == DayPhase.DaySettlement)
             {
                 var session = controller.Session;
                 view.ShowPrompt(day.LifecyclePending ? null : controller.CurrentDayDefinition.DailyLoadout != null
@@ -174,6 +176,8 @@ namespace MarblesECS.Presentation
             if (view == null || !controller.IsReady || controller.RequiresRestart) return false;
             var day = controller.Day;
             if (day.ShopOpen) return controller.TryCloseShop(day.Version);
+            if (controller.ChapterProgressSaveError != null)
+                return controller.TryRetryChapterProgressSave(day.Version, out _);
             if (day.Status != DayCampaignStatus.Active || day.LifecyclePending) return false;
             if (day.Phase == DayPhase.DaySettlement) return controller.TryCompleteDaySettlement(day.Version, out _);
             if (day.Phase == DayPhase.Rest) return controller.TryCompleteRest(day.Version, out _);

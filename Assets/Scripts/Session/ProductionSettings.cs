@@ -11,21 +11,26 @@ namespace MarblesECS
         public bool AllowDeviceReturn { get; }
         public bool AllowDeviceSale { get; }
         public bool ClearDevicesOnDaySettlement { get; }
+        public int OriginalMarbleQuota { get; }
+        public bool RequiresFullSupply => OriginalMarbleQuota > 0;
 
         public ProductionSettings(DeviceSupply supply, bool installDuringProduction,
-            bool destroyExhaustedDevices, bool allowDeviceReturn, bool allowDeviceSale, bool clearDevicesOnDaySettlement)
+            bool destroyExhaustedDevices, bool allowDeviceReturn, bool allowDeviceSale, bool clearDevicesOnDaySettlement,
+            int originalMarbleQuota = 0)
         {
+            if (originalMarbleQuota < 0) throw new System.ArgumentOutOfRangeException(nameof(originalMarbleQuota));
             Supply = supply;
             InstallDuringProduction = installDuringProduction;
             DestroyExhaustedDevices = destroyExhaustedDevices;
             AllowDeviceReturn = allowDeviceReturn;
             AllowDeviceSale = allowDeviceSale;
             ClearDevicesOnDaySettlement = clearDevicesOnDaySettlement;
+            OriginalMarbleQuota = originalMarbleQuota;
         }
 
         public ProductionSettings WithSupply(DeviceSupply supply) =>
             new ProductionSettings(supply, InstallDuringProduction, DestroyExhaustedDevices,
-                AllowDeviceReturn, AllowDeviceSale, ClearDevicesOnDaySettlement);
+                AllowDeviceReturn, AllowDeviceSale, ClearDevicesOnDaySettlement, OriginalMarbleQuota);
 
         internal static ProductionSettings Inventory =>
             new ProductionSettings(DeviceSupply.OwnedInventory, false, false, true, true, false);

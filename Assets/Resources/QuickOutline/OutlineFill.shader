@@ -6,6 +6,7 @@ Shader "Marbles/QuickOutline/Fill"
     {
         _OutlineColor("Outline Color", Color) = (1, 1, 1, 1)
         _OutlineWidth("Outline Width (Pixels)", Range(0, 10)) = 10
+        _OutlinePulse("Pulse (Min, Max, Hz)", Vector) = (1, 1, 0, 0)
     }
     SubShader
     {
@@ -35,21 +36,32 @@ Shader "Marbles/QuickOutline/Fill"
             CBUFFER_START(UnityPerMaterial)
                 half4 _OutlineColor;
                 float _OutlineWidth;
+                float4 _OutlinePulse;
             CBUFFER_END
 
-            float4 Vert(float3 positionOS : POSITION, float3 smoothNormal : TEXCOORD3) : SV_POSITION
+            struct Varyings
             {
+                float4 positionCS : SV_POSITION;
+                half alpha : TEXCOORD0;
+            };
+
+            Varyings Vert(float3 positionOS : POSITION, float3 smoothNormal : TEXCOORD3)
+            {
+                Varyings output;
                 float4 positionCS = TransformObjectToHClip(positionOS);
                 float3 normalWS = TransformObjectToWorldNormal(smoothNormal);
                 float3 normalVS = TransformWorldToViewDir(normalWS);
                 float2 direction = normalVS.xy * float2(1, _ProjectionParams.x);
                 positionCS.xy += direction * (2 * _OutlineWidth) * positionCS.w / GetScaledScreenParams().xy;
-                return positionCS;
+                output.positionCS = positionCS;
+                float phase = _OutlinePulse.z > 0.0 ? 0.5 - 0.5 * cos(TWO_PI * _Time.y * _OutlinePulse.z) : 1.0;
+                output.alpha = _OutlineColor.a * lerp(_OutlinePulse.x, _OutlinePulse.y, phase);
+                return output;
             }
 
-            half4 Frag() : SV_Target
+            half4 Frag(Varyings input) : SV_Target
             {
-                return _OutlineColor;
+                return half4(_OutlineColor.rgb, input.alpha);
             }
             ENDHLSL
         }

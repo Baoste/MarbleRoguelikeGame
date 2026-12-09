@@ -8,8 +8,10 @@ namespace MarblesECS.PhysX
         [Header("Daily campaign")]
         public bool StartWithDayCampaign;
         private Func<GameBalance, DayCampaignDefinition, DayCampaignDefinition> configureDayCampaign;
+        internal ChapterSaveStore ChapterSaveStoreOverride { get; set; }
         public DayProgressSnapshot Day => IsReady ? simulation.Day : default;
         public DayDefinition CurrentDayDefinition => IsReady ? simulation.CurrentDayDefinition : null;
+        public string ChapterProgressSaveError => simulation?.ChapterProgressSaveError;
         public bool ProductionCommandsAvailable => IsReady && simulation.ProductionCommandsAvailable;
         public bool HasProductionFeature(ProductionFeature feature) => IsReady && simulation.HasProductionFeature(feature);
 
@@ -25,6 +27,7 @@ namespace MarblesECS.PhysX
             if (!IsReady || !EnableCampaign)
             { error = "Start a campaign-enabled controller before starting the Day sequence."; return false; }
             DayCampaignDefinition definition;
+            bool customSetup = configureDayCampaign != null;
             try
             {
                 definition = GameDaysLoader.Load(Balance, behaviors);
@@ -32,18 +35,24 @@ namespace MarblesECS.PhysX
                 configureDayCampaign = null;
             }
             catch (ArgumentException configurationError) { error = configurationError.Message; return false; }
-            return TryStartDayCampaign(definition, out error, retryRandom: retryRandom);
+            var saveStore = definition?.DeviceUnlocks == null ? null : ChapterSaveStoreOverride;
+            if (definition?.DeviceUnlocks != null && !customSetup && saveStore == null)
+                saveStore = ChapterSaveStore.ForSequence(definition.SequenceId);
+            return TryStartDayCampaign(definition, out error, null, retryRandom, saveStore);
         }
 
         public bool TryStartDayCampaign(DayCampaignDefinition definition, out string error, uint? randomSeed = null,
-            DayRetryRandomPolicy retryRandom = null)
+            DayRetryRandomPolicy retryRandom = null) => TryStartDayCampaign(definition, out error, randomSeed, retryRandom, null);
+
+        private bool TryStartDayCampaign(DayCampaignDefinition definition, out string error, uint? randomSeed,
+            DayRetryRandomPolicy retryRandom, ChapterSaveStore saveStore)
         {
             if (!IsReady || !EnableCampaign || RequiresRestart)
             { error = "A ready campaign-enabled controller is required."; return false; }
             uint seed = randomSeed ?? (RefreshRandomSeedOnNewRun ? CreateRunRandomSeed() : Balance.Marble.RandomSeed);
-            if (!simulation.TryStartDayCampaign(definition, bridge, out error, seed, retryRandom))
+            if (!simulation.TryStartDayCampaign(definition, bridge, out error, seed, retryRandom, saveStore))
                 return false;
-            LastRunRandomSeed = seed;
+            LastRunRandomSeed = simulation.Day.RunSeed;
             PublishBloodIfChanged();
             return true;
         }
@@ -71,6 +80,12 @@ namespace MarblesECS.PhysX
             bool accepted = simulation.TryCompleteRest(version, out error);
             if (accepted) PublishBloodIfChanged();
             return accepted;
+        }
+
+        public bool TryRetryChapterProgressSave(long version, out string error)
+        {
+            if (!DayCommandsReady(out error)) return false;
+            return simulation.TryRetryChapterProgressSave(version, out error);
         }
 
         private bool DayCommandsReady(out string error)

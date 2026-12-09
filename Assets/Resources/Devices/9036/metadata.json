@@ -1,0 +1,8 @@
+{
+  "name": "重型破凝器",
+  "description": "有效撞击清空外壳。仅在实际削壳时消耗耐久。",
+  "biomassScrapPrice": 20,
+  "rarity": "common",
+  "durability": 10,
+  "type": "device"
+}

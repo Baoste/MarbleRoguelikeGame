@@ -53,7 +53,7 @@ namespace MarblesECS
             context.Round = round;
             FillBlood();
             if (context.HasProductionFeature(ProductionFeature.DevicePlacement)) DeviceScriptSystem.RoundStart(context);
-            dayFlow?.ObserveRound(before, context.Round, stepped: false);
+            dayFlow?.ObserveRound(before, context.Round, context.Campaign.TotalScore, stepped: false);
             return true;
         }
 
@@ -61,6 +61,7 @@ namespace MarblesECS
         {
             if (!CanCampaignAct(RoundPhase.Playing) || !CampaignStateUtility.CanCashOut(context)) return false;
             var before = context.Round;
+            long previousTotalScore = context.Campaign.TotalScore;
             var player = context.Player;
             player.Blood = 0;
             context.Player = player;
@@ -68,7 +69,7 @@ namespace MarblesECS
             var cashoutRound = context.Round; cashoutRound.CashoutRequested = true; context.Round = cashoutRound;
             if (!AttributeRuntime.Enabled(context)) context.RemoveAllMarbles();
             RoundFlowSystem.Execute(context);
-            dayFlow?.ObserveRound(before, context.Round, stepped: false, cashout: true);
+            dayFlow?.ObserveRound(before, context.Round, previousTotalScore, stepped: false, cashout: true);
             return true;
         }
 

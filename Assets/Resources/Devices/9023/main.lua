@@ -18,7 +18,7 @@ end
 function OnContact(api)
     if api.Impact == nil or api.LinkKey ~= 0 then return end
     local amount = bonus(api)
-    if amount <= 0 or not api:Visit(0, 0) or not api:TryUse() then return end
+    if amount <= 0 or api:BlockRewardWithShell() or not api:Visit(0, 0) or not api:TryUse() then return end
     api:MultiplyScore(1 + amount)
     status(api)
 end

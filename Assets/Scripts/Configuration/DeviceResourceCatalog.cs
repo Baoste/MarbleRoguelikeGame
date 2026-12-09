@@ -10,9 +10,14 @@ namespace MarblesECS
     {
         internal const string PlacementVolumeName = "PlacementVolume";
         private static DeviceResourceCatalog current;
-        private readonly SortedDictionary<uint, DeviceResource> resources;
+        private readonly Dictionary<uint, DeviceResource> resources;
+        private readonly uint[] ids;
 
-        private DeviceResourceCatalog(SortedDictionary<uint, DeviceResource> resources) => this.resources = resources;
+        private DeviceResourceCatalog(Dictionary<uint, DeviceResource> resources, uint[] ids)
+        {
+            this.resources = resources;
+            this.ids = ids;
+        }
 
         public static DeviceResourceCatalog Current => Application.isPlaying && current != null
             ? current
@@ -31,17 +36,19 @@ namespace MarblesECS
         internal static DeviceResourceCatalog Load(string contentJson)
         {
             var content = ConfigJson.Read(contentJson, "GameContent.json");
-            var ids = content.Array("Devices");
-            var resources = new SortedDictionary<uint, DeviceResource>();
-            for (int i = 0; i < ids.Count; i++)
+            var input = content.Array("Devices");
+            var ids = new uint[input.Count];
+            var resources = new Dictionary<uint, DeviceResource>(ids.Length);
+            for (int i = 0; i < ids.Length; i++)
             {
-                if (!(ids[i] is double value) || value < 1 || value > uint.MaxValue || value != Math.Truncate(value))
+                if (!(input[i] is double value) || value < 1 || value > uint.MaxValue || value != Math.Truncate(value))
                     throw content.Error($"Devices[{i}] (expected a positive integer ID)");
                 uint id = (uint)value;
                 if (resources.ContainsKey(id)) throw new ArgumentException($"GameContent.json contains duplicate device ID {id}.");
+                ids[i] = id;
                 resources.Add(id, ReadDevice(id));
             }
-            return new DeviceResourceCatalog(resources);
+            return new DeviceResourceCatalog(resources, ids);
         }
 
         private static DeviceResource ReadDevice(uint id)
@@ -77,7 +84,7 @@ namespace MarblesECS
             }
         }
 
-        private static T ReadEntry<T>(string folder, ConfigFields manifest, string key, string extension) where T : UnityEngine.Object
+        internal static T ReadEntry<T>(string folder, ConfigFields manifest, string key, string extension) where T : UnityEngine.Object
         {
             string file = manifest.String(key);
             if (file.Contains('/') || file.Contains('\\') || !file.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
@@ -118,9 +125,8 @@ namespace MarblesECS
 
         public DeviceDefinition[] Definitions()
         {
-            var definitions = new DeviceDefinition[resources.Count];
-            int i = 0;
-            foreach (var resource in resources.Values) definitions[i++] = resource.Definition.Copy();
+            var definitions = new DeviceDefinition[ids.Length];
+            for (int i = 0; i < ids.Length; i++) definitions[i] = resources[ids[i]].Definition.Copy();
             return definitions;
         }
 

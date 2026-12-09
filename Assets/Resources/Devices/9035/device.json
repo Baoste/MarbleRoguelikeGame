@@ -1,0 +1,9 @@
+{
+  "Id": 9035,
+  "SourceId": "DeclottingPeg",
+  "Bounce": 0.8,
+  "PurchaseQuantity": 1,
+  "Cooldown": 0,
+  "Value": 2,
+  "RotationLocked": true
+}

@@ -51,6 +51,14 @@ namespace MarblesECS
             }
             visits.Add(new DeviceVisit { Key = key, Count = 1, LastTick = tick, InheritOnCopy = inheritOnCopy }); return true;
         }
+
+        internal static bool VisitedThisStep(SimulationContext c, Entity ball, DeviceVisitKey key)
+        {
+            var visits = c.Manager.GetBuffer<DeviceVisit>(ball);
+            for (int i = 0; i < visits.Length; i++)
+                if (visits[i].Key.Equals(key)) return visits[i].LastTick == c.Round.Tick;
+            return false;
+        }
         internal static Vector3 Down(DevicePose pose)
         {
             var down = Vector3.ProjectOnPlane(Vector3.down, pose.Up);
@@ -114,7 +122,7 @@ namespace MarblesECS
             if (!features.Revive || !c.RefundedFamilies.Add(features.Family)) return;
             var player = c.Player; player.Blood = Math.Min(c.BloodCapacity, player.Blood + features.RefundBlood); c.Player = player;
             var round = c.Round;
-            if (!round.CashoutRequested && round.Phase == (byte)RoundPhase.Draining && !round.SettlementComplete)
+            if (c.CanResumeFiring(round))
             { round.Phase = (byte)RoundPhase.Playing; c.Round = round; }
         }
     }

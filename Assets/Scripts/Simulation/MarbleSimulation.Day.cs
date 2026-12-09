@@ -11,6 +11,7 @@ namespace MarblesECS
 
         public DayProgressSnapshot Day => dayFlow == null ? default : dayFlow.Snapshot;
         public DayDefinition CurrentDayDefinition => dayFlow?.Current;
+        public string ChapterProgressSaveError => dayFlow?.ProgressSaveError;
         public bool LoadoutConfirmed => dayFlow == null || dayFlow.LoadoutConfirmed;
         public bool HasProductionFeature(ProductionFeature feature) => context.HasProductionFeature(feature);
         internal bool HasDayFlow => dayFlow != null;
@@ -18,7 +19,11 @@ namespace MarblesECS
         internal bool CanSimulateProduction => ProductionCommandsAvailable && context.IsRunning;
 
         public bool TryStartDayCampaign(DayCampaignDefinition definition, IMarblePhysics physics, out string error,
-            uint? randomSeed = null, DayRetryRandomPolicy retryRandom = null)
+            uint? randomSeed = null, DayRetryRandomPolicy retryRandom = null) =>
+            TryStartDayCampaign(definition, physics, out error, randomSeed, retryRandom, null);
+
+        internal bool TryStartDayCampaign(DayCampaignDefinition definition, IMarblePhysics physics, out string error,
+            uint? randomSeed, DayRetryRandomPolicy retryRandom, ChapterSaveStore saveStore)
         {
             ThrowIfDisposed();
             if (dayFlow != null || startingDay || insidePhysicsStep)
@@ -35,12 +40,18 @@ namespace MarblesECS
             try
             {
                 ValidateRuleAttributes(definition.CampaignRules);
+                if (definition.DeviceUnlocks != null)
+                    foreach (var unlock in definition.DeviceUnlocks.Entries)
+                        if (CampaignStateUtility.Device(context, unlock.DeviceId) == null)
+                            throw new ArgumentException($"Permission catalog device {unlock.DeviceId} is missing from this balance.");
                 foreach (var day in definition.Days)
                 {
                     if (day.InitialBiomassScrap < 0 || day.InitialBiomassScrap > CampaignWalletSystem.MaxBalance)
                         throw new ArgumentException($"Day '{day.DayId}' initialBiomassScrap is outside the wallet range.");
                     if (day.Production.Supply == DeviceSupply.SelectedTypes && day.DailyLoadout == null)
                         throw new ArgumentException($"Day '{day.DayId}' needs a loadout for selected device types.");
+                    if (definition.DeviceUnlocks != null && (day.DailyLoadout == null || day.DailyLoadout.Shop != null))
+                        throw new ArgumentException($"Day '{day.DayId}' needs a catalog-compatible daily loadout.");
                     if (day.SkipMorningPrep && day.DailyLoadout is DailyLoadoutDefinition loadout &&
                         loadout.MinLoadoutTypeCount > (loadout.SelectionMode == LoadoutSelectionMode.AutoSelectAvailable
                             ? loadout.DefaultPegIds.Count : loadout.RequiredPegIds.Count))
@@ -49,6 +60,9 @@ namespace MarblesECS
                         throw new ArgumentException($"Day '{day.DayId}' targetScore exceeds this session's MaxRoundScore.");
                     if (day.BloodProgression?.Stages.Count > 0 && context.Content == null)
                         throw new ArgumentException($"Day '{day.DayId}' blood progression requires GameContent.");
+                    if (day.Production.RequiresFullSupply && (context.Content == null ||
+                        (double)(day.BloodProgression?.InitialBlood ?? context.Tuning.BloodCapacity) < day.Production.OriginalMarbleQuota))
+                        throw new ArgumentException($"Day '{day.DayId}' originalMarbleQuota requires GameContent and one starting blood per original marble.");
                     ValidateRuleAttributes(day.Rules);
                     if (day.DailyLoadout != null)
                         foreach (uint id in day.DailyLoadout.UnlockedPegIds)
@@ -65,15 +79,33 @@ namespace MarblesECS
             }
             catch (ArgumentException validationError) { error = validationError.Message; return false; }
 
+            uint runSeed = randomSeed ?? context.Tuning.RandomSeed;
+            int dayIndex = 0;
+            ChapterSaveData progress = null;
+            if (definition.DeviceUnlocks != null)
+            {
+                if (saveStore != null && !saveStore.TryLoad(definition.SequenceId, out progress, out error)) return false;
+                if (progress == null)
+                    progress = new ChapterSaveData
+                    {
+                        sequenceId = definition.SequenceId, dayId = definition.Days[0].DayId,
+                        companyScripBalance = definition.StartingCompanyScrip, runSeed = runSeed, randomState = runSeed
+                    };
+                dayIndex = definition.IndexOfDay(progress.dayId);
+                if (dayIndex < 0)
+                { error = $"存档的恢复日期 '{progress.dayId}' 在章节 '{definition.SequenceId}' 中不存在。"; return false; }
+                runSeed = progress.runSeed;
+            }
+
             startingDay = true;
             try
             {
-                uint runSeed = randomSeed ?? context.Tuning.RandomSeed;
                 BeforeDayBoardRestore();
-                var firstDay = definition.Days[0];
-                StartSessionCore(physics, runSeed, firstDay.ProductionFeatures, firstDay.Production, definition.StartingCompanyScrip);
+                var firstDay = definition.Days[dayIndex];
+                StartSessionCore(physics, progress?.randomState ?? runSeed, firstDay.ProductionFeatures, firstDay.Production,
+                    progress?.companyScripBalance ?? definition.StartingCompanyScrip);
                 dayPhysics.ResetDayPhysics();
-                dayFlow = new DayFlowSystem(this, definition, retryRandom, runSeed);
+                dayFlow = new DayFlowSystem(this, definition, retryRandom, runSeed, dayIndex, saveStore, progress);
                 dayFlow.Start();
                 error = null;
                 return true;
@@ -106,6 +138,14 @@ namespace MarblesECS
         public bool TryCompleteRest(long version, out string error) =>
             TryCompleteDayPhase(DayTransitionReason.RestCompleted, version, out error);
 
+        public bool TryRetryChapterProgressSave(long version, out string error)
+        {
+            ThrowIfDisposed();
+            if (insidePhysicsStep || startingDay || dayFlow == null)
+            { error = "章节尚未就绪。"; return false; }
+            return dayFlow.TryRetryProgressSave(version, out error);
+        }
+
         private bool TryCompleteDayPhase(DayTransitionReason reason, long version, out string error)
         {
             ThrowIfDisposed();
@@ -134,6 +174,8 @@ namespace MarblesECS
             if (!firstDay) ResetRound(context.Physics, resetRandom: false);
             if (context.Physics is IMarbleBoardLayoutPhysics boardPhysics) boardPhysics.ApplyBoardLayout(day.BoardLayout);
             context.BloodProgression = day.BloodProgression;
+            context.OriginalMarbleSupply = MarbleSupplyDefinition.Prepare(day.MarbleSupply,
+                day.Production.OriginalMarbleQuota, context.Round.RandomState);
             var campaign = context.Campaign;
             campaign.Production = day.Production;
             campaign.RepeatRounds = false;
@@ -143,6 +185,10 @@ namespace MarblesECS
             campaign.ShopRefreshCount = 0;
             context.Campaign = campaign;
             context.Manager.GetBuffer<ShopOfferData>(context.RoundEntity).Clear();
+            var benefits = context.Manager.GetBuffer<DayBenefitProgress>(context.RoundEntity);
+            benefits.Clear();
+            foreach (var requirement in day.SuccessRequirements)
+                benefits.Add(new DayBenefitProgress { Requirement = requirement });
             var round = context.Round;
             round.Phase = (byte)RoundPhase.Build;
             round.TargetScore = day.TargetScore;

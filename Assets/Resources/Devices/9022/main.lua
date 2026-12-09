@@ -20,7 +20,7 @@ end
 function OnContact(api)
     sync(api)
     if api.Impact == nil or api.LinkKey ~= 0 then return end
-    if not api:Visit(0, 0) or not api:TryUse() then return end
+    if api:BlockRewardWithShell() or not api:Visit(0, 0) or not api:TryUse() then return end
     local index = math.floor(api:RandomRange(0, #factors)) + 1
     last = factors[index]
     api:MultiplyScore(last)

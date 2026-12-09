@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -279,96 +280,652 @@ end");
         }
 
         [Test]
-        public void DayZeroRequiresItsNoteAndLoadoutAndPaysOnlyTheConfiguredScrip()
+        public void ChapterOneUsesFullSupplyAndRetainsTheExistingBoardAndBloodCurve()
         {
-            var balance = GameBalanceLoader.Load();
-            var definition = GameDaysLoader.Load(balance);
-            var day0 = definition.Days[0];
-            Assert.That(day0.DayId, Is.EqualTo("day0"));
-            Assert.That(day0.BoardLayoutFile, Is.EqualTo("Day0.json"));
-            Assert.That(day0.BoardLayout.Zones, Has.Count.EqualTo(1));
-            Assert.That(day0.ClearCompanyScripReward, Is.EqualTo(2));
-            Assert.That(day0.ProductionFeatures, Is.EqualTo(ProductionFeature.Rush | ProductionFeature.DevicePlacement));
-            Assert.That(day0.MorningPrep, Has.Count.EqualTo(1));
-            var note = day0.MorningPrep[0];
-            Assert.That(note.Text, Does.StartWith("欢迎入职"));
-            Assert.That(note.Text, Does.Contain($"今日指标为 {day0.TargetScore} 分"));
-            using var simulation = new MarbleSimulation(balance);
-            var physics = new PhysicsStub();
-            Start(simulation, definition, physics);
-            Assert.That(physics.CurrentLayout, Is.SameAs(day0.BoardLayout));
-            long wake = simulation.Day.Version;
-            Assert.That(simulation.Day.MorningPrepRemaining, Is.EqualTo(1));
-            Assert.That(simulation.TryCompleteWakeUp(wake, out string error), Is.False);
-            StringAssert.Contains("Morning Prep", error);
-            Assert.That(simulation.TryCompleteMorningPrep(note.ObjectiveId, wake - 1), Is.False);
-            Assert.That(simulation.TryCompleteMorningPrep("unknown", wake), Is.False);
-            Assert.That(simulation.TryCompleteMorningPrep(note.ObjectiveId, wake), Is.True);
-            Assert.That(simulation.TryCompleteMorningPrep(note.ObjectiveId, wake), Is.False);
-            Assert.That(simulation.TryCompleteWakeUp(wake, out error), Is.False);
-            StringAssert.Contains("loadout", error);
-            Assert.That(simulation.TryOpenShop(wake), Is.True);
-            Assert.That(simulation.TryConfirmLoadout(wake), Is.False);
-            Assert.That(simulation.TryToggleLoadoutPeg(wake, 113), Is.False);
-            Assert.That(simulation.TryToggleLoadoutPeg(wake, 9033), Is.True);
-            Assert.That(simulation.TryConfirmLoadout(wake), Is.True);
-            Assert.That(simulation.TryCloseShop(wake), Is.True);
-            Assert.That(simulation.TryCompleteWakeUp(wake, out _), Is.True);
-            Assert.That(simulation.TryInstallDevice(9034, 0, 0, .1f, 0, out _), Is.False);
-            Assert.That(simulation.TryInstallDevice(9033, 0, 0, .1f, 0, out _), Is.True);
-            long installedBalance = day0.InitialBiomassScrap - balance.Devices.Single(peg => peg.Id == 9033).InstallPrice;
-            Assert.That(simulation.BeginRound(), Is.True);
-            Assert.That(simulation.Session.BiomassScrapBalance, Is.EqualTo(installedBalance));
-            Assert.That(simulation.Session.TargetScore, Is.EqualTo(day0.TargetScore));
-
-            var player = simulation.Context.Player;
-            player.Blood = 0;
-            simulation.Context.Player = player;
-            Step(simulation, physics);
-            Assert.That(simulation.Day.Attempt, Is.EqualTo(2));
-            Assert.That(simulation.GetOwnedDevices(), Is.Empty);
-            Assert.That(simulation.DailyLoadout.Confirmed, Is.True);
-            Assert.That(simulation.Session.CompanyScripBalance, Is.Zero);
-            Assert.That(simulation.Session.BiomassScrapBalance, Is.EqualTo(day0.InitialBiomassScrap));
-            Assert.That(physics.LayoutChanges, Is.EqualTo(1), "retry keeps the generated geometry");
-            Assert.That(simulation.Day.MorningPrepRemaining, Is.EqualTo(1));
-            Assert.That(simulation.IsMorningPrepComplete(note.ObjectiveId), Is.False);
-            Assert.That(simulation.TryCompleteWakeUp(simulation.Day.Version, out _), Is.False);
-            Assert.That(simulation.TryCompleteMorningPrep(note.ObjectiveId, simulation.Day.Version), Is.True);
-            Assert.That(simulation.TryCompleteWakeUp(simulation.Day.Version, out _), Is.True);
-            Assert.That(simulation.BeginRound(), Is.True);
-            var round = simulation.Context.Round;
-            round.Score = day0.TargetScore - 1;
-            simulation.Context.Round = round;
-            Assert.That(simulation.CashOut(), Is.False);
-            round.Score = day0.TargetScore;
-            simulation.Context.Round = round;
-            player = simulation.Context.Player;
-            player.Blood = 40;
-            simulation.Context.Player = player;
-            long reward = day0.ClearCompanyScripReward;
-            Assert.That(simulation.CashOut(), Is.True);
-            Assert.That(simulation.Day.Phase, Is.EqualTo(DayPhase.DaySettlement));
-            Assert.That(simulation.Session.BiomassScrapBalance, Is.Zero);
-            Assert.That(simulation.Session.LastCompanyScripReward, Is.EqualTo(reward));
-            Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(reward));
-            Assert.That(simulation.Session.BiomassScrapBalance, Is.Zero);
-            CampaignWalletSystem.AwardClearScrip(simulation.Context, new Unity.Collections.FixedString128Bytes(day0.DayId), reward);
-            Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(reward));
-            Assert.That(simulation.CashOut(), Is.False);
-            Assert.That(simulation.TryCompleteRest(CompleteSettlement(simulation), out _), Is.True);
-            Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(reward));
-            Assert.That(simulation.Day.DayId, Is.EqualTo("day1"));
-            Assert.That(simulation.Session.TargetScore, Is.EqualTo(definition.Days[1].TargetScore));
-            Assert.That(simulation.CurrentDayDefinition.ProductionFeatures,
-                Is.EqualTo(ProductionFeature.DevicePlacement | ProductionFeature.Rush));
+            var definition = GameDaysLoader.Load(GameBalanceLoader.Load());
+            Assert.That(definition.Days.Select(day => day.Order), Is.EqualTo(Enumerable.Range(1, 7)));
+            Assert.That(definition.Days.Take(2).Select(day => day.TargetScore), Is.EqualTo(new[] { 100L, 500L }));
+            foreach (var day in definition.Days)
+            {
+                Assert.That(day.BoardLayoutFile, Is.EqualTo("Day0.json"));
+                Assert.That(day.BoardLayout.Zones, Has.Count.EqualTo(1));
+                Assert.That(day.Production.OriginalMarbleQuota, Is.EqualTo(100));
+                Assert.That(day.BloodProgression.InitialBlood, Is.EqualTo(100));
+                Assert.That(day.ProductionFeatures.HasFlag(ProductionFeature.Rush), Is.False);
+                Assert.That(day.DailyLoadout.Shop, Is.Null);
+            }
+            var first = definition.Days[0];
+            Assert.That(first.DailyLoadout.RequiredPegIds, Is.EquivalentTo(new uint[] { 9033, 9034 }));
+            Assert.That(first.SuccessRequirements.Select(rule => (rule.DeviceId, rule.Benefit, rule.MinimumCount)),
+                Is.EquivalentTo(new[] { (9033u, DeviceBenefit.BiomassScrapCredited, 1), (9034u, DeviceBenefit.MarbleValueIncreased, 1) }));
+            Assert.That(definition.Days.Skip(1).All(day => day.SuccessRequirements.Count == 0), Is.True);
         }
 
         [Test]
-        public void ThreeConfiguredDaysSeparateSelectionInstallationAndPermissionPurchases()
+        public void PermissionCatalogUsesContentOrderAndStableDayReferences()
+        {
+            var balance = GameBalanceLoader.Load();
+            string json = Resources.Load<TextAsset>("GameDays").text;
+            Array.Reverse(balance.Devices);
+            var definition = GameDaysLoader.Parse(json, balance);
+            using var simulation = new MarbleSimulation(balance);
+            Start(simulation, definition, new PhysicsStub());
+            var catalog = simulation.GetDevicePermissionCatalog();
+            Assert.That(catalog.Select(entry => entry.DeviceId), Is.EqualTo(balance.Devices.Select(device => device.Id)));
+            Assert.That(catalog.Where(entry => entry.Status == DevicePermissionStatus.Unlocked).Select(entry => entry.DeviceId),
+                Is.EquivalentTo(new uint[] { 9033, 9034 }));
+            Assert.That(catalog.Single(entry => entry.DeviceId == 113).ConditionDayId, Is.EqualTo("day0"));
+            var copy = catalog.Single(entry => entry.DeviceId == 9018);
+            Assert.That(copy.Status, Is.EqualTo(DevicePermissionStatus.CompanyScrip));
+            Assert.That(copy.ConditionDayId, Is.EqualTo("day1"));
+            Assert.That(copy.PurchaseDayReached, Is.False);
+            Assert.That(copy.CompanyScripPrice, Is.EqualTo(2));
+            Assert.That(catalog.Single(entry => entry.DeviceId == 103).CompanyScripPrice, Is.EqualTo(3));
+            Assert.Throws<ArgumentException>(() => GameDaysLoader.Parse(json.Replace("\"clearDayId\": \"day0\"",
+                "\"clearDayId\": \"unknown\""), balance));
+            Assert.Throws<ArgumentException>(() => GameDaysLoader.Parse(json.Replace("\"earliestDayId\": \"day1\"",
+                "\"earliestDayId\": \"unknown\""), balance));
+        }
+
+        [Test]
+        public void DayThreeMixedStockUsesOnlySuccessfulLaunchesAndRestoresItsOrderOnRetry()
+        {
+            var balance = GameBalanceLoader.Load();
+            balance.Marble.MaxFireIntervalSeconds = .005f;
+            var definition = GameDaysLoader.Load(balance);
+            var store = SeedChapterMorning(definition, 2);
+            var physics = new PhysicsStub { RejectSpawnNumber = 1 };
+            using var simulation = new MarbleSimulation(balance);
+            Assert.That(simulation.TryStartDayCampaign(definition, physics, out var error, 17,
+                retry => retry.CheckpointState + 29, store), Is.True, error);
+            var light = balance.Devices.Single(item => item.Id == 9035);
+            Assert.That((light.InstallPrice, light.Durability), Is.EqualTo((10L, 25)));
+            var heavy = balance.Devices.Single(item => item.Id == 9036);
+            Assert.That((heavy.InstallPrice, heavy.Durability), Is.EqualTo((20L, 10)));
+            Assert.That(simulation.CurrentDayDefinition.InitialBiomassScrap, Is.GreaterThanOrEqualTo(light.InstallPrice));
+
+            string[] first = RunAttempt(rejectFirstSpawn: true);
+            Assert.That(first.Count(type => type == "normal"), Is.EqualTo(75));
+            Assert.That(first.Count(type => type == "clotted"), Is.EqualTo(25));
+            Assert.That(simulation.Day.Attempt, Is.EqualTo(2));
+            var second = RunAttempt(rejectFirstSpawn: false);
+            Assert.That(second, Is.EqualTo(first));
+            TestContext.WriteLine($"Day 3 reproduced 75 normal and 25 clotted originals across two attempts. Order {string.Concat(first.Select(id => id[0]))}.");
+
+            string[] RunAttempt(bool rejectFirstSpawn)
+            {
+                Assert.That(simulation.Day.DayId, Is.EqualTo("day2"));
+                if (!simulation.LoadoutConfirmed) ConfirmLoadout(simulation, 9035);
+                else
+                {
+                    long version = simulation.Day.Version;
+                    foreach (var note in simulation.CurrentDayDefinition.MorningPrep)
+                        Assert.That(simulation.TryCompleteMorningPrep(note.ObjectiveId, version), Is.True);
+                    Assert.That(simulation.TryCompleteWakeUp(version, out var resumeError), Is.True, resumeError);
+                }
+                Assert.That(simulation.TryInstallDevice(9035, 0, 0, .1f, 0, out _), Is.True);
+                Assert.That(simulation.BeginRound(), Is.True);
+                if (rejectFirstSpawn)
+                {
+                    simulation.FireOnce();
+                    Step(simulation, physics);
+                    Assert.That(simulation.Session.OriginalMarblesLaunched, Is.Zero);
+                    Assert.That(simulation.Snapshot.BloodSpent, Is.Zero);
+                }
+                var order = new string[100];
+                for (int i = 0; i < order.Length; i++)
+                {
+                    simulation.FireOnce();
+                    Step(simulation, physics);
+                    Assert.That(simulation.Session.OriginalMarblesLaunched, Is.EqualTo(i + 1));
+                    Assert.That(simulation.TryGetMarble(physics.Last, out var marble), Is.True);
+                    Assert.That(marble.RemainingShell, Is.EqualTo(marble.TypeId == "clotted" ? 2 : 0));
+                    order[i] = marble.TypeId;
+                    Step(simulation, physics, SupplyScore(physics.Last, 0));
+                }
+                Assert.That(simulation.Day.Phase, Is.EqualTo(DayPhase.WakeUp));
+                return order;
+            }
+        }
+
+        [TestCase(1, 9035u)]
+        [TestCase(4, 9036u)]
+        public void DeclottingPermissionUsesTheConfiguredClearAndPersists(int clearIndex, uint device)
+        {
+            var balance = GameBalanceLoader.Load();
+            balance.Marble.MaxFireIntervalSeconds = .005f;
+            var definition = GameDaysLoader.Load(balance);
+            var store = SeedChapterMorning(definition, clearIndex);
+            var physics = new PhysicsStub();
+            long balanceBefore;
+            using (var simulation = new MarbleSimulation(balance))
+            {
+                StartSavedChapter(simulation, definition, physics, store);
+                Assert.That(simulation.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == device).Status,
+                    Is.EqualTo(DevicePermissionStatus.DayClear));
+                balanceBefore = simulation.Session.CompanyScripBalance;
+                ConfirmLoadout(simulation, 9034);
+                Assert.That(simulation.BeginRound(), Is.True);
+                for (int i = 0; i < 100; i++)
+                {
+                    simulation.FireOnce();
+                    Step(simulation, physics);
+                    Step(simulation, physics, SupplyScore(physics.Last, 10));
+                }
+                Assert.That(simulation.Day.Phase, Is.EqualTo(DayPhase.DaySettlement));
+                Assert.That(simulation.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == device).Status,
+                    Is.EqualTo(DevicePermissionStatus.Unlocked));
+            }
+
+            using var resumed = new MarbleSimulation(balance);
+            StartSavedChapter(resumed, definition, new PhysicsStub(), store);
+            Assert.That(resumed.Day.DayId, Is.EqualTo(definition.Days[clearIndex + 1].DayId));
+            Assert.That(resumed.Session.CompanyScripBalance, Is.EqualTo(balanceBefore + definition.Days[clearIndex].ClearCompanyScripReward));
+            Assert.That(resumed.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == device).Status,
+                Is.EqualTo(DevicePermissionStatus.Unlocked));
+        }
+
+        [TestCase("normal", 74, "marbleSupply")]
+        [TestCase("undefined", 75, "typeId")]
+        [TestCase("clotted", 75, "typeId")]
+        public void MaterialSupplyRejectsInvalidReferencesAndTotals(string firstType, int firstCount, string field)
+        {
+            string json = Resources.Load<TextAsset>("GameDays").text.Replace(
+                "\"typeId\": \"normal\", \"count\": 75", $"\"typeId\": \"{firstType}\", \"count\": {firstCount}");
+            StringAssert.Contains(field, Assert.Throws<ArgumentException>(() => GameDaysLoader.Parse(json, GameBalanceLoader.Load())).Message);
+        }
+
+        [Test]
+        public void HardShellPointsComeFromTheSameMaterialTypesAndItsPackageImports()
+        {
+            string json = Resources.Load<TextAsset>("GameDays").text.Replace(
+                "\"typeId\": \"clotted\", \"count\": 25", "\"typeId\": \"hardened\", \"count\": 25");
+            var definition = GameDaysLoader.Parse(json, GameBalanceLoader.Load());
+            Assert.That(definition.Days[2].MarbleSupply.Single(entry => entry.TypeId == "hardened").InitialShell, Is.EqualTo(6));
+            foreach (string id in new[] { "clotted", "hardened" })
+            {
+                var asset = MarbleShellResource.Load(id);
+                Assert.That(asset.Prefab.TryGetComponent<MarbleShellView>(out var view) && view.IsConfigured, Is.True);
+                Assert.That(asset.LuaSource, Does.Contain("OnShellBroken"));
+            }
+        }
+
+        [TestCase(2, 9035u)]
+        [TestCase(5, 9036u)]
+        public void PhaseTwoSaveKeepsItsClearAndReceivesTheNewFixedPermission(int completed, uint device)
         {
             var balance = GameBalanceLoader.Load();
             var definition = GameDaysLoader.Load(balance);
+            var store = SeedChapterMorning(definition, completed, phaseTwoPermissions: true);
+            byte[] original = File.ReadAllBytes(store.FilePath);
+            using var simulation = new MarbleSimulation(balance);
+            StartSavedChapter(simulation, definition, new PhysicsStub(), store);
+            Assert.That(simulation.Day.CompletedDays, Is.EqualTo(completed));
+            Assert.That(simulation.Session.CompanyScripBalance,
+                Is.EqualTo(definition.Days.Take(completed).Sum(day => day.ClearCompanyScripReward)));
+            Assert.That(simulation.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == device).Status,
+                Is.EqualTo(DevicePermissionStatus.Unlocked));
+            Assert.That(File.ReadAllBytes(store.FilePath), Is.EqualTo(original));
+        }
+
+        private static ChapterSaveStore SeedChapterMorning(DayCampaignDefinition definition, int completed,
+            bool phaseTwoPermissions = false)
+        {
+            string directory = Environment.GetEnvironmentVariable("MARBLES_PHASE3_REPORTS") ??
+                System.IO.Path.Combine(Application.dataPath, "..", ".utmp", "chapter1-phase3");
+            var store = new ChapterSaveStore(System.IO.Path.Combine(directory, "fixtures", Guid.NewGuid().ToString("N"), "chapter.json"));
+            var save = new ChapterSaveData
+            {
+                sequenceId = definition.SequenceId, dayId = definition.Days[0].DayId,
+                runSeed = 17, randomState = 17
+            };
+            for (int i = 0; i < completed; i++)
+            {
+                var day = definition.Days[i];
+                var next = save.WithClear(day, definition.Days[i + 1], 17,
+                    definition.DeviceUnlocks.Entries.Where(unlock => unlock.Method == DeviceUnlockMethod.DayClear &&
+                        unlock.DayId == day.DayId && (!phaseTwoPermissions || unlock.DeviceId == 113)).Select(unlock => unlock.DeviceId));
+                Assert.That(store.TryCommit(save, next, out var error), Is.True, error);
+                save = next;
+            }
+            return store;
+        }
+
+        [Test]
+        public void ChapterPurchasesAndClearsRetryFailedWritesAndSurviveProductionFailure()
+        {
+            var balance = GameBalanceLoader.Load();
+            balance.Marble.MaxFireIntervalSeconds = .005f;
+            string json = Resources.Load<TextAsset>("GameDays").text.Replace("\"startingCompanyScrip\": 0", "\"startingCompanyScrip\": 3");
+            var definition = GameDaysLoader.Parse(json, balance);
+            var store = NewChapterSaveStore();
+            var physics = new PhysicsStub();
+            uint clearRandom;
+            using (var simulation = new MarbleSimulation(balance))
+            {
+                StartSavedChapter(simulation, definition, physics, store);
+                var day = simulation.Day;
+                Assert.That(simulation.TryOpenShop(day.Version), Is.True);
+                Assert.That(simulation.TryBuyDevicePermission(day.Version, 9018, out string error), Is.False);
+                Assert.That(error, Does.Contain("尚未开放"));
+                Assert.That(simulation.TryBuyDevicePermission(day.Version, 113, out error), Is.False);
+                Assert.That(error, Does.Contain("通关后"));
+                Assert.That(simulation.TryBuyDevicePermission(day.Version, 9000, out error), Is.True, error);
+                Assert.That(simulation.Day.RandomState, Is.EqualTo(day.RandomState));
+                Assert.That(simulation.TryToggleLoadoutPeg(day.Version, 9000), Is.False, "both Day 1 slots are required");
+                ConfirmAndStartProduction(simulation);
+                byte[] beforeClear = File.ReadAllBytes(store.FilePath);
+                Assert.That(simulation.TryInstallDevice(9033, 0, 0, .1f, 0, out int economy), Is.True);
+                Assert.That(simulation.TryInstallDevice(9034, 2, 0, .1f, 0, out int value), Is.True);
+                Assert.That(simulation.BeginRound(), Is.True);
+                simulation.FireOnce();
+                Step(simulation, physics);
+                var ball = physics.Last;
+                Step(simulation, physics, DeviceHit(ball, economy), DeviceHit(ball, value), SupplyScore(ball, 100));
+
+                string blockedStage = store.FilePath + ".tmp";
+                Directory.CreateDirectory(blockedStage);
+                FinishSupply(simulation, physics);
+                day = simulation.Day;
+                Assert.That(day.Phase, Is.EqualTo(DayPhase.Production));
+                Assert.That(day.Result, Is.EqualTo(DayResult.InProgress));
+                Assert.That(day.CompletedDays, Is.Zero);
+                Assert.That(day.SettledRounds, Is.Zero);
+                Assert.That(simulation.Session.Phase, Is.EqualTo(RoundPhase.Draining));
+                Assert.That(simulation.Session.TotalScore, Is.Zero);
+                Assert.That(simulation.Snapshot.ActiveMarbles, Is.Zero);
+                Assert.That(simulation.Session.CompanyScripBalance, Is.Zero);
+                Assert.That(simulation.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 113).Status,
+                    Is.EqualTo(DevicePermissionStatus.DayClear));
+                Assert.That(simulation.ChapterProgressSaveError, Does.Contain("写入失败"));
+                Assert.That(File.ReadAllBytes(store.FilePath), Is.EqualTo(beforeClear));
+                Assert.That(simulation.TryRetryChapterProgressSave(day.Version, out _), Is.False);
+                Directory.Delete(blockedStage);
+
+                Assert.That(simulation.TryRetryChapterProgressSave(day.Version, out error), Is.True, error);
+                clearRandom = simulation.Day.RandomState;
+                Assert.That(clearRandom, Is.EqualTo(day.RandomState));
+                Assert.That(simulation.TryRetryChapterProgressSave(day.Version, out _), Is.False);
+                Assert.That(simulation.Day.SettledRounds, Is.EqualTo(1));
+                Assert.That(simulation.Day.CompletedDays, Is.EqualTo(1));
+                Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(2));
+                Assert.That(simulation.Session.LastCompanyScripReward, Is.EqualTo(2));
+                Assert.That(simulation.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 113).Status,
+                    Is.EqualTo(DevicePermissionStatus.Unlocked));
+                CompleteSettlement(simulation);
+                Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(2));
+                Assert.That(store.TryLoad(definition.SequenceId, out var clearSave, out error), Is.True, error);
+                Assert.That(clearSave.dayId, Is.EqualTo("day1"), "the next morning is durable before resting");
+                Assert.That(clearSave.clears.Select(clear => (clear.dayId, clear.companyScripAwarded)),
+                    Is.EqualTo(new[] { ("day0", 2L) }));
+            }
+
+            using (var simulation = new MarbleSimulation(balance))
+            {
+                StartSavedChapter(simulation, definition, physics, store, seed: 222);
+                var day = simulation.Day;
+                Assert.That(day.DayId, Is.EqualTo("day1"));
+                Assert.That(day.Phase, Is.EqualTo(DayPhase.WakeUp));
+                Assert.That(day.RunSeed, Is.EqualTo(17));
+                Assert.That(day.RandomState, Is.EqualTo(clearRandom));
+                Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(2));
+                Assert.That(simulation.TryCompleteDaySettlement(day.Version, out _), Is.False);
+                Assert.That(simulation.TryOpenShop(day.Version), Is.True);
+                byte[] beforePurchase = File.ReadAllBytes(store.FilePath);
+                Assert.That(simulation.TryBuyDevicePermission(day.Version, 103, out string error), Is.False);
+                Assert.That(error, Does.Contain("工票不足"));
+
+                using (new FileStream(store.FilePath + ".lock", FileMode.Open, FileAccess.Write, FileShare.None))
+                {
+                    Assert.That(simulation.TryBuyDevicePermission(day.Version, 9018, out error), Is.False);
+                    Assert.That(error, Does.Contain("写入失败"));
+                    Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(2));
+                    Assert.That(simulation.GetDailyPegs().Single(peg => peg.DefinitionId == 9018).Permitted, Is.False);
+                    Assert.That(File.ReadAllBytes(store.FilePath), Is.EqualTo(beforePurchase));
+                }
+
+                Assert.That(simulation.TryBuyDevicePermission(day.Version, 9018, out error), Is.True, error);
+                byte[] afterPurchase = File.ReadAllBytes(store.FilePath);
+                Assert.That(simulation.TryBuyDevicePermission(day.Version, 9018, out error), Is.False);
+                Assert.That(error, Does.Contain("已解锁"));
+                Assert.That(File.ReadAllBytes(store.FilePath), Is.EqualTo(afterPurchase));
+                Assert.That(simulation.Day.RandomState, Is.EqualTo(day.RandomState));
+                Assert.That(simulation.GetOwnedDevices(), Is.Empty);
+                Assert.That(simulation.TryToggleLoadoutPeg(day.Version, 9018), Is.True);
+                ConfirmAndStartProduction(simulation);
+                long scrap = simulation.Session.BiomassScrapBalance;
+                Assert.That(simulation.TryInstallDevice(9018, 0, 0, .1f, 0, out _), Is.True);
+                Assert.That(simulation.Session.BiomassScrapBalance, Is.EqualTo(scrap - 23));
+                Assert.That(simulation.Session.CompanyScripBalance, Is.Zero);
+                Assert.That(simulation.BeginRound(), Is.True);
+                FinishSupply(simulation, physics);
+                Assert.That(simulation.Day.DayId, Is.EqualTo("day1"));
+                Assert.That(simulation.Day.Attempt, Is.EqualTo(2));
+                Assert.That(simulation.Day.Phase, Is.EqualTo(DayPhase.WakeUp));
+                Assert.That(simulation.GetOwnedDevices(), Is.Empty);
+                Assert.That(simulation.GetDailyPegs().Single(peg => peg.DefinitionId == 9018).Selected, Is.True);
+                Assert.That(simulation.Session.BiomassScrapBalance, Is.EqualTo(scrap));
+                Assert.That(simulation.Session.CompanyScripBalance, Is.Zero);
+                Assert.That(File.ReadAllBytes(store.FilePath), Is.EqualTo(afterPurchase));
+            }
+
+            using var restored = new MarbleSimulation(balance);
+            StartSavedChapter(restored, definition, new PhysicsStub(), store);
+            Assert.That(restored.Day.DayId, Is.EqualTo("day1"));
+            Assert.That(restored.Session.CompanyScripBalance, Is.Zero);
+            Assert.That(restored.GetDailyPegs().Where(peg => peg.Permitted).Select(peg => peg.DefinitionId),
+                Is.EquivalentTo(new uint[] { 9033, 9034, 113, 9000, 9018 }));
+            Assert.That(restored.DailyLoadout.SelectedCount, Is.Zero, "cross-start resumes before loadout selection");
+        }
+
+        [Test]
+        public void ChapterFixedUnlockUsesStableDayIdAndRestoresFinalClearWithZeroReward()
+        {
+            const string json = @"{
+                ""schemaVersion"": 3, ""sequenceId"": ""clear-fixture"",
+                ""deviceUnlocks"": { ""defaultCompanyScripPrice"": 3, ""entries"": [
+                    { ""deviceId"": 9033, ""method"": ""Initial"" },
+                    { ""deviceId"": 9000, ""method"": ""DayClear"", ""clearDayId"": ""training-complete"" }
+                ] },
+                ""defaultProductionSettings"": { ""originalMarbleQuota"": 1 },
+                ""days"": [
+                    { ""dayId"": ""training-complete"", ""order"": 40, ""targetScore"": 1,
+                      ""initialBiomassScrap"": 0, ""clearCompanyScripReward"": 0, ""maxLoadoutTypeCount"": 1,
+                      ""requiredPegIds"": [9033], ""skipMorningPrep"": true },
+                    { ""dayId"": ""training-start"", ""order"": 10, ""targetScore"": 1,
+                      ""initialBiomassScrap"": 0, ""clearCompanyScripReward"": 1, ""maxLoadoutTypeCount"": 1,
+                      ""requiredPegIds"": [9033], ""skipMorningPrep"": true }
+                ] }";
+            var balance = GameBalanceLoader.Load();
+            var definition = GameDaysLoader.Parse(json, balance);
+            var store = NewChapterSaveStore();
+            var physics = new PhysicsStub();
+            ChapterSaveData beforeFinalClear;
+            using (var simulation = new MarbleSimulation(balance))
+            {
+                StartSavedChapter(simulation, definition, physics, store);
+                Assert.That(simulation.Day.DayId, Is.EqualTo("training-start"));
+                ScoreSingleOriginal(simulation, physics);
+                Assert.That(simulation.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 9000).Status,
+                    Is.EqualTo(DevicePermissionStatus.DayClear));
+                Assert.That(simulation.TryCompleteRest(CompleteSettlement(simulation), out _), Is.True);
+                Assert.That(simulation.Day.DayId, Is.EqualTo("training-complete"));
+                Assert.That(store.TryLoad(definition.SequenceId, out beforeFinalClear, out string fixtureError), Is.True, fixtureError);
+                ScoreSingleOriginal(simulation, physics);
+                Assert.That(simulation.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 9000).Status,
+                    Is.EqualTo(DevicePermissionStatus.Unlocked));
+                Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(1));
+            }
+
+            Assert.That(store.TryLoad(definition.SequenceId, out var saved, out string error), Is.True, error);
+            Assert.That(saved.fixedDeviceIds, Is.EqualTo(new uint[] { 9000 }));
+            Assert.That(saved.recoveryEntry, Is.EqualTo(ChapterSaveData.Completed));
+            Assert.That(saved.clears.Select(clear => (clear.dayId, clear.companyScripAwarded)),
+                Is.EqualTo(new[] { ("training-start", 1L), ("training-complete", 0L) }));
+            Assert.That(store.TryCommit(beforeFinalClear, beforeFinalClear.WithPurchase(9018, 1), out error), Is.False,
+                "stale revisions cannot replace the save");
+
+            using var restored = new MarbleSimulation(balance);
+            StartSavedChapter(restored, definition, new PhysicsStub(), store);
+            Assert.That(restored.Day.Status, Is.EqualTo(DayCampaignStatus.Completed));
+            Assert.That(restored.Day.DayId, Is.EqualTo("training-complete"));
+            Assert.That(restored.Day.CompletedDays, Is.EqualTo(2));
+            Assert.That(restored.Session.CompanyScripBalance, Is.EqualTo(1));
+            Assert.That(restored.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 9000).Status,
+                Is.EqualTo(DevicePermissionStatus.Unlocked));
+            Assert.That(restored.TryCompleteDaySettlement(restored.Day.Version, out _), Is.False);
+        }
+
+        private static ChapterSaveStore NewChapterSaveStore() => new ChapterSaveStore(Path.Combine(
+            Environment.GetEnvironmentVariable("MARBLES_PHASE3_REPORTS") ?? Path.Combine(Application.dataPath, "..", ".utmp", "chapter1-phase2"),
+            "fixtures", Guid.NewGuid().ToString("N"), "chapter-campaign.json"));
+
+        private static void StartSavedChapter(MarbleSimulation simulation, DayCampaignDefinition definition, PhysicsStub physics,
+            ChapterSaveStore store, uint seed = 17) =>
+            Assert.That(simulation.TryStartDayCampaign(definition, physics, out var error, seed, null, store), Is.True, error);
+
+        private static void ConfirmAndStartProduction(MarbleSimulation simulation)
+        {
+            long version = simulation.Day.Version;
+            Assert.That(simulation.TryConfirmLoadout(version), Is.True);
+            Assert.That(simulation.TryCloseShop(version), Is.True);
+            foreach (var objective in simulation.CurrentDayDefinition.MorningPrep)
+                Assert.That(simulation.TryCompleteMorningPrep(objective.ObjectiveId, version), Is.True);
+            Assert.That(simulation.TryCompleteWakeUp(version, out string error), Is.True, error);
+        }
+
+        private static void ScoreSingleOriginal(MarbleSimulation simulation, PhysicsStub physics)
+        {
+            Assert.That(simulation.BeginRound(), Is.True);
+            simulation.FireOnce();
+            simulation.BeforePhysics(.01f, physics, Vector3.zero, Quaternion.identity);
+            simulation.EnqueueContact(SupplyScore(physics.Last, 1));
+            simulation.AfterPhysics(physics);
+            Assert.That(simulation.Day.Phase, Is.EqualTo(DayPhase.DaySettlement));
+        }
+
+        [TestCase(9033u)]
+        [TestCase(9034u)]
+        public void DayOneRetriesWhenEitherTeachingBenefitDidNotActuallyChangeAnything(uint cappedDevice)
+        {
+            var balance = GameBalanceLoader.Load();
+            balance.Marble.MaxFireIntervalSeconds = .005f;
+            var definition = GameDaysLoader.Load(balance);
+            var first = definition.Days[0];
+            var note = first.MorningPrep.Single();
+            using var simulation = new MarbleSimulation(balance);
+            var physics = new PhysicsStub();
+            Start(simulation, definition, physics);
+
+            long wake = simulation.Day.Version;
+            Assert.That(simulation.TryCompleteWakeUp(wake, out _), Is.False);
+            Assert.That(simulation.TryOpenShop(wake), Is.True);
+            Assert.That(simulation.TryToggleLoadoutPeg(wake, 9033), Is.False, "required types are already selected");
+            Assert.That(simulation.TryConfirmLoadout(wake), Is.True);
+            Assert.That(simulation.TryCloseShop(wake), Is.True);
+            Assert.That(simulation.TryCompleteWakeUp(wake, out _), Is.False, "the note still needs to be read");
+            Assert.That(simulation.TryCompleteMorningPrep(note.ObjectiveId, wake - 1), Is.False);
+            Assert.That(simulation.TryCompleteMorningPrep(note.ObjectiveId, wake), Is.True);
+            Assert.That(simulation.TryCompleteWakeUp(wake, out _), Is.True);
+            Assert.That(simulation.TryInstallDevice(9033, 0, 0, .1f, 0, out int economy), Is.True);
+            Assert.That(simulation.TryInstallDevice(9034, 2, 0, .1f, 0, out int value), Is.True);
+            Assert.That(simulation.BeginRound(), Is.True);
+
+            simulation.FireOnce();
+            Step(simulation, physics);
+            var ball = physics.Last;
+            if (cappedDevice == 9033)
+                CampaignWalletSystem.Set(simulation.Context, GameCurrency.BiomassScrap, CampaignWalletSystem.MaxBalance);
+            Step(simulation, physics, DeviceHit(ball, economy));
+            if (cappedDevice == 9034)
+            {
+                double cap = balance.Content.Definition(GameAttribute.BALL_BASE_VALUE).MaxValue;
+                Assert.That(simulation.ApplyAttribute(ball, 123, GameAttribute.BALL_BASE_VALUE, AttributeOperation.Set, cap), Is.True);
+            }
+            Step(simulation, physics, DeviceHit(ball, value));
+            var progress = simulation.Context.Manager.GetBuffer<DayBenefitProgress>(simulation.Context.RoundEntity);
+            foreach (var item in progress)
+                Assert.That(item.Count, Is.EqualTo(item.Requirement.DeviceId == cappedDevice ? 0 : 1));
+            Step(simulation, physics, SupplyScore(ball, first.TargetScore));
+            Assert.That(simulation.Session.RoundScore, Is.GreaterThanOrEqualTo(first.TargetScore));
+            Assert.That(simulation.CashOut(), Is.False);
+            FinishSupply(simulation, physics);
+
+            Assert.That(simulation.Day.DayId, Is.EqualTo(first.DayId));
+            Assert.That(simulation.Day.Attempt, Is.EqualTo(2));
+            Assert.That(simulation.Day.Phase, Is.EqualTo(DayPhase.WakeUp));
+            Assert.That(simulation.Day.SettledRounds, Is.Zero);
+            Assert.That(simulation.Session.RoundScore, Is.Zero);
+            Assert.That(simulation.Session.OriginalMarblesLaunched, Is.Zero);
+            Assert.That(simulation.Snapshot.Blood, Is.EqualTo(100));
+            Assert.That(simulation.Snapshot.BloodSpent, Is.Zero);
+            Assert.That(simulation.GetOwnedDevices(), Is.Empty);
+            Assert.That(simulation.LoadoutConfirmed, Is.True);
+            Assert.That(simulation.Session.CompanyScripBalance, Is.Zero);
+            Assert.That(simulation.Session.BiomassScrapBalance, Is.EqualTo(first.InitialBiomassScrap));
+            Assert.That(physics.LayoutChanges, Is.EqualTo(1), "retry keeps the generated geometry");
+            foreach (var item in simulation.Context.Manager.GetBuffer<DayBenefitProgress>(simulation.Context.RoundEntity))
+                Assert.That(item.Count, Is.Zero);
+            Assert.That(simulation.IsMorningPrepComplete(note.ObjectiveId), Is.False);
+            Assert.That(simulation.TryCompleteMorningPrep(note.ObjectiveId, simulation.Day.Version), Is.True);
+            Assert.That(simulation.TryCompleteWakeUp(simulation.Day.Version, out _), Is.True);
+            Assert.That(simulation.TryInstallDevice(9033, 0, 0, .1f, 0, out economy), Is.True);
+            Assert.That(simulation.TryInstallDevice(9034, 2, 0, .1f, 0, out value), Is.True);
+            Assert.That(simulation.BeginRound(), Is.True);
+            simulation.FireOnce();
+            Step(simulation, physics);
+            ball = physics.Last;
+            Step(simulation, physics, DeviceHit(ball, economy), DeviceHit(ball, value), SupplyScore(ball, first.TargetScore));
+            FinishSupply(simulation, physics);
+
+            Assert.That(simulation.Day.Phase, Is.EqualTo(DayPhase.DaySettlement));
+            Assert.That(simulation.Day.SettledRounds, Is.EqualTo(1));
+            Assert.That(simulation.Session.OriginalMarblesLaunched, Is.EqualTo(100));
+            Assert.That(simulation.Snapshot.BloodSpent, Is.EqualTo(100));
+            Assert.That(simulation.Session.BiomassScrapBalance, Is.Zero);
+            Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(first.ClearCompanyScripReward));
+            Assert.That(simulation.CashOut(), Is.False);
+            Assert.That(simulation.TryCompleteRest(CompleteSettlement(simulation), out _), Is.True);
+            Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(first.ClearCompanyScripReward));
+            Assert.That(simulation.Day.DayId, Is.EqualTo("day1"));
+            Assert.That(simulation.Session.TargetScore, Is.EqualTo(500));
+            Assert.That(simulation.Session.OriginalMarblesLaunched, Is.Zero);
+        }
+
+        private static void FinishSupply(MarbleSimulation simulation, PhysicsStub physics)
+        {
+            int quota = simulation.Session.Production.OriginalMarbleQuota;
+            for (int launched = simulation.Session.OriginalMarblesLaunched; launched < quota; launched++)
+            {
+                simulation.FireOnce();
+                simulation.BeforePhysics(.01f, physics, Vector3.zero, Quaternion.identity);
+                Assert.That(simulation.Session.OriginalMarblesLaunched, Is.EqualTo(launched + 1));
+                simulation.EnqueueContact(SupplyScore(physics.Last, 0));
+                simulation.AfterPhysics(physics);
+            }
+        }
+
+        private static MarbleContact SupplyScore(MarbleKey ball, long flatScore) => new MarbleContact
+        {
+            Key = ball, TargetId = 1, Kind = MarbleContactKind.Score, Multiplier = 1, FlatScore = flatScore
+        };
+
+        [TestCase(9018u, 2)]
+        [TestCase(9015u, 3)]
+        public void FullSupplyCommitsOnlySuccessfulOriginalsAndWaitsForTheLastChild(uint device, int remainingBalls)
+        {
+            var balance = GameBalanceLoader.Load();
+            balance.Marble.MaxFireIntervalSeconds = .005f;
+            var definition = GameDaysLoader.Parse($@"{{
+                ""schemaVersion"":3,""sequenceId"":""supply-test"",
+                ""defaultProductionSettings"":{{""originalMarbleQuota"":3}},
+                ""defaultBloodProgression"":{{""initialBlood"":3}},
+                ""days"":[{{""dayId"":""first"",""order"":1,""targetScore"":10,""initialBiomassScrap"":100,
+                    ""clearCompanyScripReward"":2,""unlockedPegIds"":[{device}],""defaultPegIds"":[{device}],""maxLoadoutTypeCount"":1}}]
+            }}", balance);
+            using var simulation = new MarbleSimulation(balance);
+            var physics = new PhysicsStub { RejectSpawnNumber = 3 };
+            Start(simulation, definition, physics);
+            ConfirmLoadout(simulation, device);
+            Assert.That(simulation.TryInstallDevice(device, 0, 0, .1f, 0, out int installed), Is.True);
+            Assert.That(simulation.BeginRound(), Is.True);
+            simulation.SetFlow(1);
+            Assert.That(simulation.ApplyGlobalAttribute(123, GameAttribute.BALL_SPAWN_COUNT, AttributeOperation.Set, 2), Is.True);
+            Assert.That(simulation.QuoteShot(1).Cost, Is.EqualTo(1));
+            Assert.That(simulation.QuoteShot(1).BaseValue, Is.EqualTo(simulation.QuoteShot(0).BaseValue));
+
+            for (int launched = 0; launched < 2; launched++)
+            {
+                simulation.FireOnce();
+                Step(simulation, physics);
+                Assert.That(simulation.Snapshot.ActiveMarbles, Is.EqualTo(1));
+                Step(simulation, physics, SupplyScore(physics.Last, 10));
+            }
+            Assert.That(simulation.Session.RoundScore, Is.GreaterThanOrEqualTo(definition.Days[0].TargetScore));
+            Assert.That(simulation.Session.CanCashOut, Is.False);
+            Assert.That(simulation.CashOut(), Is.False);
+            simulation.EndFiring();
+            Assert.That(simulation.Session.Phase, Is.EqualTo(RoundPhase.Playing));
+            Assert.That(simulation.Day.SettledRounds, Is.Zero);
+
+            simulation.FireOnce();
+            Step(simulation, physics);
+            Assert.That(simulation.Session.OriginalMarblesLaunched, Is.EqualTo(2), "the last failed spawn does not consume the quota");
+            Assert.That(simulation.Snapshot.BloodSpent, Is.EqualTo(2));
+            Assert.That(simulation.Snapshot.Blood, Is.EqualTo(1));
+            Assert.That(simulation.Snapshot.ActiveMarbles, Is.Zero);
+            Assert.That(simulation.Session.Phase, Is.EqualTo(RoundPhase.Playing));
+
+            simulation.FireOnce();
+            Step(simulation, physics);
+            Assert.That(simulation.Session.OriginalMarblesLaunched, Is.EqualTo(3));
+            Assert.That(simulation.Snapshot.Blood, Is.Zero);
+            Assert.That(simulation.Session.Phase, Is.EqualTo(RoundPhase.Draining));
+            var parent = physics.Last;
+            var hit = DeviceHit(parent, installed, impact: device == 9018);
+            hit.IncomingVelocity = Vector3.right * 3;
+            hit.Normal = Vector3.left;
+            Step(simulation, physics, hit);
+            Assert.That(simulation.Snapshot.ActiveMarbles, Is.EqualTo(remainingBalls));
+            Assert.That(simulation.Session.OriginalMarblesLaunched, Is.EqualTo(3));
+            var child = physics.Last;
+            Assert.That(child, Is.Not.EqualTo(parent));
+            Step(simulation, physics, simulation.Context.Marbles.Keys.Where(key => !key.Equals(child))
+                .Select(key => SupplyScore(key, 0)).ToArray());
+            Assert.That(simulation.Context.Marbles.Keys, Is.EqualTo(new[] { child }));
+            Assert.That(PlayerBloodSystem.Restore(simulation.Context, 1), Is.EqualTo(1));
+            simulation.FireOnce();
+            for (int i = 0; i < 30; i++) Step(simulation, physics);
+            Assert.That(simulation.Session.Phase, Is.EqualTo(RoundPhase.Draining));
+            Assert.That(simulation.Session.OriginalMarblesLaunched, Is.EqualTo(3));
+            Assert.That(simulation.Day.SettledRounds, Is.Zero);
+            Assert.That(simulation.Session.CompanyScripBalance, Is.Zero);
+
+            long beforeLast = simulation.Session.RoundScore;
+            if (device == 9018)
+                Step(simulation, physics, SupplyScore(child, 7));
+            else
+            {
+                physics.Remove(child);
+                Step(simulation, physics);
+            }
+            Assert.That(simulation.Day.Phase, Is.EqualTo(DayPhase.DaySettlement));
+            Assert.That(simulation.Day.SettledRounds, Is.EqualTo(1));
+            Assert.That(simulation.Session.RoundScore, Is.EqualTo(beforeLast + (device == 9018 ? 7 : 0)));
+            Assert.That(simulation.Snapshot.ActiveMarbles, Is.Zero);
+            Assert.That(simulation.Snapshot.BloodSpent, Is.EqualTo(3));
+            Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(2));
+            Assert.That(simulation.CashOut(), Is.False);
+            simulation.PumpDayLifecycle();
+            Assert.That(simulation.Day.SettledRounds, Is.EqualTo(1));
+            Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(2));
+        }
+
+        [TestCase(-1, 100)]
+        [TestCase(100, 99)]
+        public void InvalidOriginalQuotaNamesTheConfigurationField(int quota, int blood)
+        {
+            var balance = GameBalanceLoader.Load();
+            string json = $@"{{""schemaVersion"":2,""sequenceId"":""supply-test"",
+                ""defaultProductionSettings"":{{""originalMarbleQuota"":{quota}}},
+                ""defaultBloodProgression"":{{""initialBlood"":{blood}}},
+                ""days"":[{{""dayId"":""first"",""order"":1,""targetScore"":1}}]}}";
+            Assert.That(Assert.Throws<ArgumentException>(() => GameDaysLoader.Parse(json, balance)).Message,
+                Does.Contain("originalMarbleQuota"));
+        }
+
+        [Test]
+        public void LegacyDaysSeparateSelectionInstallationAndPermissionPurchases()
+        {
+            var balance = GameBalanceLoader.Load();
+            var definition = GameDaysLoader.Parse(@"{""schemaVersion"":3,""sequenceId"":""legacy-loadouts"",""days"":[
+                {""dayId"":""day0"",""order"":1,""targetScore"":200,""initialBiomassScrap"":8,""clearCompanyScripReward"":2,
+                 ""unlockedPegIds"":[9033,9034],""defaultPegIds"":[9033,9034],""maxLoadoutTypeCount"":2},
+                {""dayId"":""day1"",""order"":2,""targetScore"":500,""initialBiomassScrap"":8,""clearCompanyScripReward"":4,
+                 ""unlockedPegIds"":[9033,9034,113,9018],""defaultPegIds"":[9033,9034,113,9018],""maxLoadoutTypeCount"":3},
+                {""dayId"":""day2"",""order"":3,""targetScore"":1000,""initialBiomassScrap"":8,""clearCompanyScripReward"":6,
+                 ""unlockedPegIds"":[9033,9034,113,9018],""defaultPegIds"":[9033],""maxLoadoutTypeCount"":3,
+                 ""shopEnabled"":true,""shopDrawCost"":2,""shopOfferCount"":3,""shopSelectionLimit"":4}]}", balance);
             using var simulation = new MarbleSimulation(balance);
             var physics = new PhysicsStub();
             Start(simulation, definition, physics);

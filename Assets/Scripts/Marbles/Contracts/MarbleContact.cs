@@ -12,6 +12,8 @@ namespace MarblesECS
         // Numeric ID used for contact ordering and score events. Visit identity also includes the source.
         public int TargetId;
         public int Priority;
+        // Positive for reports collected by a substepping physics bridge. Zero is an unstamped report.
+        public int PhysicsSubstep;
         public double Multiplier;
         public double RushChanceAdd;
         public bool RushDisabled;

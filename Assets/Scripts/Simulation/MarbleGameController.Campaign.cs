@@ -59,6 +59,7 @@ namespace MarblesECS.PhysX
         public bool BuyOffer(int index, uint expectedId = 0) => simulation != null && simulation.BuyOffer(index, expectedId);
         public bool RefreshShop() => simulation != null && simulation.RefreshShop();
         public bool CanRefreshDailyShop => IsReady && simulation.CanRefreshDailyShop;
+        public bool UsesPermissionCatalog => IsReady && simulation.UsesPermissionCatalog;
         public bool ShopOpen => IsReady && simulation.ShopOpen;
         public bool ShopCommandsAvailable => IsReady && simulation.ShopCommandsAvailable;
         public bool TryOpenShop(long version) => IsReady && !RequiresRestart && simulation.TryOpenShop(version);
@@ -66,6 +67,13 @@ namespace MarblesECS.PhysX
         public bool TryToggleLoadoutPeg(long version, uint id) => IsReady && simulation.TryToggleLoadoutPeg(version, id);
         public bool TryConfirmLoadout(long version) => IsReady && simulation.TryConfirmLoadout(version);
         public DailyPegSnapshot[] GetDailyPegs() => simulation?.GetDailyPegs() ?? Array.Empty<DailyPegSnapshot>();
+        public DevicePermissionSnapshot[] GetDevicePermissionCatalog() =>
+            simulation?.GetDevicePermissionCatalog() ?? Array.Empty<DevicePermissionSnapshot>();
+        public bool TryBuyDevicePermission(long version, uint deviceId, out string error)
+        {
+            if (!DayCommandsReady(out error)) return false;
+            return simulation.TryBuyDevicePermission(version, deviceId, out error);
+        }
         public bool SellDevice(int id) => simulation != null && simulation.SellDevice(id);
         public bool CanOfferDevice(int offeredId, int targetId) => IsReady && !Paused && simulation.CanOfferDevice(offeredId, targetId);
         public bool TryOfferDevice(int offeredId, int targetId) => IsReady && !Paused && simulation.TryOfferDevice(offeredId, targetId);
@@ -106,6 +114,11 @@ namespace MarblesECS.PhysX
         public bool RotateDevice(int id, float degrees) => simulation != null && simulation.RotateDevice(id, degrees, PlacementClearance);
         public ShotQuote QuoteShot(float flow) => simulation != null ? simulation.QuoteShot(flow) : default;
         public OwnedDeviceSnapshot[] GetOwnedDevices() => simulation?.GetOwnedDevices() ?? Array.Empty<OwnedDeviceSnapshot>();
+        internal bool TryGetOwnedDevice(int id, out OwnedDeviceSnapshot device)
+        {
+            device = default;
+            return IsReady && simulation.TryGetOwnedDevice(id, out device);
+        }
         public ShopOfferSnapshot[] GetShopOffers() => simulation?.GetShopOffers() ?? Array.Empty<ShopOfferSnapshot>();
 
         public void SetLauncherPosition(float x)

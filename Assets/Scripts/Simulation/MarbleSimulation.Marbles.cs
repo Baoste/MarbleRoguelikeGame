@@ -11,10 +11,12 @@ namespace MarblesECS
             if (!context.TryGetFlying(key, out var entity)) return false;
             var score = context.Manager.GetComponentData<MarbleScore>(entity);
             var rush = context.Manager.GetComponentData<MarbleRush>(entity);
+            var shell = context.Manager.GetComponentData<MarbleShell>(entity);
             snapshot = new MarbleStateSnapshot
             {
                 Key = key, StableId = context.Manager.GetComponentData<StableIdentity>(entity).StableId,
                 DefinitionId = context.Manager.GetComponentData<DefinitionRef>(entity).DefinitionId,
+                TypeId = shell.TypeId, InitialShell = shell.InitialPoints, RemainingShell = shell.RemainingPoints,
                 BloodInvestment = context.Manager.GetComponentData<ShotOrigin>(entity).BloodInvestment,
                 BaseScore = AttributeRuntime.Enabled(context) ? AttributeRuntime.Get(context, entity, GameAttribute.BALL_BASE_VALUE) : score.BaseScore,
                 ScoreBonus = score.ScoreBonus, ScoreMultiplier = context.BoardScores.Multiplier(context, score),

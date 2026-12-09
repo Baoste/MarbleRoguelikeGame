@@ -56,7 +56,7 @@ namespace MarblesECS
         {
             DeviceRoundState.Write(C, target, roundId, values);
             DeviceInstanceState.Write(C, target, instanceValues);
-            C.Manager.SetComponentData(target, device);
+            DeviceDurabilitySystem.Write(C, target, device);
             if (status != null) C.DeviceScripts.SetStatus(instanceId, roundId, status);
         }
         internal void Close() { c = null; }

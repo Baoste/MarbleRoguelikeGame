@@ -142,6 +142,7 @@ namespace MarblesECS
             RequirePhysics(physics);
             if (!insidePhysicsStep) throw new InvalidOperationException("BeforePhysics must precede AfterPhysics.");
             var before = dayFlow != null ? context.Round : default;
+            long previousTotalScore = dayFlow != null ? context.Campaign.TotalScore : 0;
             try
             {
                 if (!context.IsRunning) return;
@@ -163,7 +164,7 @@ namespace MarblesECS
             }
             try
             {
-                dayFlow?.ObserveRound(before, context.Round, stepped: true);
+                dayFlow?.ObserveRound(before, context.Round, previousTotalScore, stepped: true);
                 foreach (var broken in brokenDevices) DeviceBroken?.Invoke(broken);
             }
             finally { brokenDevices.Clear(); }

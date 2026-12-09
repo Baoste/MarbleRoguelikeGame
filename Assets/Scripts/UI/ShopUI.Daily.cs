@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using MarblesECS;
 using TMPro;
 using UnityEngine;
@@ -13,11 +14,17 @@ public sealed partial class ShopUI
     private static readonly Color TerminalPanel = new Color(.095f, .12f, .12f);
     private static readonly Color TerminalButton = new Color(.16f, .21f, .21f);
     private static readonly Color TerminalSelected = new Color(.18f, .31f, .26f);
+    private static readonly Color TerminalLocked = new Color(.19f, .2f, .2f);
+    private static readonly Color TerminalLockedSelected = new Color(.32f, .33f, .33f);
     private RectTransform dailyRoot;
-    private DailyCards backpackCards, availableCards, shopCards;
+    private DailyCards backpackCards, availableCards, shopCards, permissionCards;
     private TMP_Text dayTitle, ticketBalance, backpackTitle, shopTitle, dailyFeedback, refreshLabel;
+    private TMP_Text permissionName, permissionDescription, permissionCondition, permissionActionLabel;
     private Button confirmLoadout, refreshStock;
-    private (long dayVersion, int loadoutRevision, int refresh, bool commands) lastDailyView;
+    private Button permissionActionButton;
+    private Action permissionAction;
+    private uint selectedPermissionId;
+    private (long dayVersion, int loadoutRevision, int refresh, bool commands, uint permissionId) lastDailyView;
     private bool dailyWasOpen;
 
     private void RefreshDailyView(bool open)
@@ -32,36 +39,39 @@ public sealed partial class ShopUI
         var day = Controller.Day;
         var loadout = Controller.DailyLoadout;
         var session = Controller.Session;
-        var current = (day.Version, loadout.Revision, session.ShopRefreshCount, Controller.ShopCommandsAvailable);
+        var current = (day.Version, loadout.Revision, session.ShopRefreshCount, Controller.ShopCommandsAvailable, selectedPermissionId);
         if (!dailyWasOpen || !lastDailyView.Equals(current))
         {
             if (!dailyWasOpen) dailyFeedback.text = string.Empty;
             lastDailyView = current;
             dailyWasOpen = true;
-            dayTitle.text = $"DAY {day.DayIndex}   装置选择";
-            ticketBalance.text = $"公司工票  {session.CompanyScripBalance}\n用于抽取装置使用权限";
+            dayTitle.text = $"DAY {Controller.CurrentDayDefinition.Order}   装置选择";
+            ticketBalance.text = $"公司工票  {session.CompanyScripBalance}";
+            if (!Controller.UsesPermissionCatalog) ticketBalance.text += "\n用于抽取装置使用权限";
             backpackTitle.text = $"今日背包  {loadout.SelectedCount} / {loadout.Capacity}";
             confirmLoadout.interactable = loadout.CanConfirm;
             var config = Controller.CurrentDayDefinition.DailyLoadout.Shop;
             RefreshDailyCards(day.Version, loadout, session.CompanyScripBalance, config);
         }
         backpackCards.Resize();
-        availableCards.Resize();
-        shopCards.Resize();
+        availableCards?.Resize();
+        shopCards?.Resize();
+        permissionCards?.Resize();
     }
 
     private void RefreshDailyCards(long version, DailyLoadoutSnapshot loadout, long scrip, DailyShopDefinition shop)
     {
         int backpack = 0;
         int available = 0;
-        foreach (var peg in Controller.GetDailyPegs())
+        var pegs = Controller.GetDailyPegs();
+        foreach (var peg in pegs)
         {
             string durability = peg.Durability < 0 ? "无限耐久" : $"耐久 {peg.Durability}";
             string detail = $"安装 {peg.InstallPrice} 血肉残料 · {durability}\n{peg.Description}";
             if (peg.Selected)
                 backpackCards.Bind(backpack++, peg.DefinitionId, peg.Name, detail, peg.Required ? "必选" : "点击移除",
                     true, peg.Required ? (Action)null : () => ToggleDailyPeg(version, peg.DefinitionId));
-            if (peg.Permitted)
+            if (availableCards != null && peg.Permitted)
             {
                 bool canSelect = !peg.Required && (peg.Selected || loadout.SelectedCount < loadout.Capacity);
                 availableCards.Bind(available++, peg.DefinitionId, peg.Name, detail,
@@ -70,8 +80,17 @@ public sealed partial class ShopUI
             }
         }
         backpackCards.Trim(backpack);
+        if (Controller.UsesPermissionCatalog)
+        {
+            RefreshPermissions(version, loadout, scrip, pegs);
+            return;
+        }
         availableCards.Trim(available);
+        RefreshOffers(version, loadout, scrip, shop);
+    }
 
+    private void RefreshOffers(long version, DailyLoadoutSnapshot loadout, long scrip, DailyShopDefinition shop)
+    {
         int count = 0;
         if (shop != null)
             foreach (var offer in Controller.GetShopOffers())
@@ -90,6 +109,87 @@ public sealed partial class ShopUI
         refreshStock.gameObject.SetActive(shop?.RefreshCost != null);
         refreshStock.interactable = Controller.CanRefreshDailyShop;
         refreshLabel.text = shop?.RefreshCost == null ? string.Empty : $"刷新 · {shop.RefreshCost.Value} 工票";
+    }
+
+    private void RefreshPermissions(long version, DailyLoadoutSnapshot loadout, long scrip, DailyPegSnapshot[] pegs)
+    {
+        var catalog = Controller.GetDevicePermissionCatalog();
+        if (selectedPermissionId == 0 && catalog.Length > 0) selectedPermissionId = catalog[0].DeviceId;
+        for (int i = 0; i < catalog.Length; i++)
+        {
+            var entry = catalog[i];
+            string status = entry.Status switch
+            {
+                DevicePermissionStatus.Unlocked => "已解锁",
+                DevicePermissionStatus.CompanyScrip => $"工票购买 · {entry.CompanyScripPrice} 张",
+                _ => "通关解锁"
+            };
+            permissionCards.Bind(i, entry.DeviceId, entry.Name, entry.Description, status, selectedPermissionId == entry.DeviceId,
+                () => SelectPermission(entry.DeviceId), locked: entry.Status != DevicePermissionStatus.Unlocked);
+        }
+        permissionCards.Trim(catalog.Length);
+        RefreshPermissionDetails(version, loadout, scrip, pegs, catalog.FirstOrDefault(entry => entry.DeviceId == selectedPermissionId));
+    }
+
+    private void SelectPermission(uint id)
+    {
+        selectedPermissionId = id;
+        dailyFeedback.text = string.Empty;
+        RefreshDailyView(Controller.ShopOpen);
+    }
+
+    private void RefreshPermissionDetails(long version, DailyLoadoutSnapshot loadout, long scrip, DailyPegSnapshot[] pegs,
+        DevicePermissionSnapshot entry)
+    {
+        permissionName.text = entry.Name;
+        permissionDescription.text = entry.Description;
+        permissionCondition.text = string.Empty;
+        permissionAction = null;
+        permissionActionButton.gameObject.SetActive(false);
+        if (entry.DeviceId == 0) return;
+
+        string day = entry.ConditionDayOrder.HasValue ? $"Day {entry.ConditionDayOrder.Value}" : entry.ConditionDayId;
+        switch (entry.Status)
+        {
+            case DevicePermissionStatus.DayClear:
+                permissionCondition.text = $"通关 {day} 后自动解锁";
+                break;
+            case DevicePermissionStatus.CompanyScrip:
+                permissionCondition.text = $"权限价格  {entry.CompanyScripPrice} 张工票";
+                if (day != null) permissionCondition.text += $"\n{day} 起可购买";
+                if (scrip < entry.CompanyScripPrice) permissionCondition.text += "\n工票不足";
+                ShowPermissionAction("购买权限", entry.PurchaseDayReached && scrip >= entry.CompanyScripPrice
+                    ? (Action)(() => BuyPermission(version, entry)) : null);
+                break;
+            case DevicePermissionStatus.Unlocked:
+                if (!entry.EligibleForLoadout)
+                {
+                    permissionCondition.text = "已解锁 · 今日不可携带";
+                    break;
+                }
+                var peg = pegs.First(item => item.DefinitionId == entry.DeviceId);
+                permissionCondition.text = $"已解锁\n安装 {peg.InstallPrice} 血肉残料";
+                bool hasRoom = loadout.SelectedCount < loadout.Capacity;
+                if (peg.Required) permissionCondition.text += "\n今日必选";
+                else ShowPermissionAction(peg.Selected ? "从背包移除" : hasRoom ? "加入背包" : "背包已满",
+                    peg.Selected || hasRoom ? (Action)(() => ToggleDailyPeg(version, peg.DefinitionId)) : null);
+                break;
+        }
+    }
+
+    private void ShowPermissionAction(string label, Action action)
+    {
+        permissionAction = action;
+        permissionActionLabel.text = label;
+        permissionActionButton.gameObject.SetActive(true);
+        permissionActionButton.interactable = action != null;
+    }
+
+    private void BuyPermission(long version, DevicePermissionSnapshot entry)
+    {
+        dailyFeedback.text = Controller.TryBuyDevicePermission(version, entry.DeviceId, out string error)
+            ? $"已解锁「{entry.Name}」。" : error;
+        RefreshDailyView(Controller.ShopOpen);
     }
 
     private void ToggleDailyPeg(long version, uint id)
@@ -116,19 +216,11 @@ public sealed partial class ShopUI
         Panel("票面戳记", ticket, new Rect(.64f, .26f, .07f, .48f), TicketColor);
         ticketBalance = Label(dailyRoot, "公司工票", new Rect(.692f, .886f, .28f, .085f), 26, TicketColor);
         var backpack = Panel("今日背包", dailyRoot, new Rect(.023f, .107f, .295f, .754f), TerminalPanel);
-        var options = Panel("可选装置", dailyRoot, new Rect(.334f, .49f, .642f, .371f), TerminalPanel);
-        var shop = Panel("商店抽取", dailyRoot, new Rect(.334f, .107f, .642f, .368f), TerminalPanel);
         backpackTitle = Label(backpack, "容量", new Rect(.055f, .899f, .89f, .085f), 32, TerminalInk);
-        Label(options, "标题", new Rect(.025f, .83f, .94f, .14f), 30, TerminalInk).text = "可选装置";
-        shopTitle = Label(shop, "标题", new Rect(.025f, .83f, .66f, .14f), 30, TerminalInk);
         backpackCards = new DailyCards(this, backpack, new Rect(.05f, .03f, .9f, .862f), 1);
-        availableCards = new DailyCards(this, options, new Rect(.024f, .045f, .952f, .772f), 2);
-        shopCards = new DailyCards(this, shop, new Rect(.024f, .045f, .952f, .772f), 2);
-        refreshStock = DailyButton(shop, "刷新", new Rect(.746f, .835f, .23f, .128f), "", () =>
-        {
-            if (Controller.RefreshShop()) dailyFeedback.text = "商品已刷新。";
-            RefreshDailyView(Controller.ShopOpen);
-        }, out refreshLabel);
+        if (Controller.UsesPermissionCatalog) BuildPermissionCatalog();
+        else BuildOfferShelves();
+
         dailyFeedback = Label(dailyRoot, "反馈", new Rect(.025f, .022f, .64f, .057f), 23, TicketColor);
         DailyButton(dailyRoot, "返回房间", new Rect(.671f, .022f, .128f, .056f), "返回房间", HandleCloseClicked, out _);
         confirmLoadout = DailyButton(dailyRoot, "确认背包", new Rect(.811f, .022f, .164f, .056f), "确认背包", () =>
@@ -137,6 +229,35 @@ public sealed partial class ShopUI
             if (Controller.TryConfirmLoadout(version)) HandleCloseClicked();
         }, out _);
         confirmLoadout.targetGraphic.color = TerminalSelected;
+    }
+
+    private void BuildPermissionCatalog()
+    {
+        var catalog = Panel("装置目录", dailyRoot, new Rect(.334f, .107f, .394f, .754f), TerminalPanel);
+        Label(catalog, "标题", new Rect(.045f, .899f, .91f, .085f), 32, TerminalInk).text = "装置目录";
+        permissionCards = new DailyCards(this, catalog, new Rect(.043f, .03f, .914f, .862f), 2);
+        var detail = Panel("装置详情", dailyRoot, new Rect(.744f, .107f, .232f, .754f), TerminalPanel);
+        permissionName = Label(detail, "名称", new Rect(.07f, .833f, .86f, .13f), 32, TerminalInk);
+        permissionDescription = Label(detail, "说明", new Rect(.07f, .49f, .86f, .31f), 26, TerminalMuted);
+        permissionDescription.alignment = TextAlignmentOptions.TopLeft;
+        permissionCondition = Label(detail, "权限条件", new Rect(.07f, .19f, .86f, .27f), 25, TicketColor);
+        permissionActionButton = DailyButton(detail, "装置操作", new Rect(.07f, .055f, .86f, .098f), "",
+            () => permissionAction?.Invoke(), out permissionActionLabel);
+    }
+
+    private void BuildOfferShelves()
+    {
+        var options = Panel("可选装置", dailyRoot, new Rect(.334f, .49f, .642f, .371f), TerminalPanel);
+        var shop = Panel("商店抽取", dailyRoot, new Rect(.334f, .107f, .642f, .368f), TerminalPanel);
+        Label(options, "标题", new Rect(.025f, .83f, .94f, .14f), 30, TerminalInk).text = "可选装置";
+        shopTitle = Label(shop, "标题", new Rect(.025f, .83f, .66f, .14f), 30, TerminalInk);
+        availableCards = new DailyCards(this, options, new Rect(.024f, .045f, .952f, .772f), 2);
+        shopCards = new DailyCards(this, shop, new Rect(.024f, .045f, .952f, .772f), 2);
+        refreshStock = DailyButton(shop, "刷新", new Rect(.746f, .835f, .23f, .128f), "", () =>
+        {
+            if (Controller.RefreshShop()) dailyFeedback.text = "商品已刷新。";
+            RefreshDailyView(Controller.ShopOpen);
+        }, out refreshLabel);
     }
 
     private static RectTransform Area(string name, Transform parent, Rect anchors)
@@ -221,19 +342,23 @@ public sealed partial class ShopUI
             if (grid.cellSize != desired) grid.cellSize = desired;
         }
 
-        internal void Bind(int index, uint id, string title, string description, string state, bool selected, Action action)
+        internal void Bind(int index, uint id, string title, string description, string state, bool selected, Action action,
+            bool locked = false)
         {
             while (cards.Count <= index) cards.Add(new Card(owner, content));
             var card = cards[index];
+            card.Button.gameObject.name = $"装置 {id}";
             card.Button.gameObject.SetActive(true);
             card.Click = action;
             card.Button.interactable = action != null;
-            card.Button.targetGraphic.color = selected ? TerminalSelected : TerminalButton;
+            card.Button.targetGraphic.color = locked ? (selected ? TerminalLockedSelected : TerminalLocked)
+                : selected ? TerminalSelected : TerminalButton;
             card.Title.text = title;
             card.Description.text = description;
             card.State.text = state;
             var icon = DeviceResourceCatalog.Current.Get(id).Icon;
             card.Icon.texture = icon;
+            card.Icon.color = locked ? TerminalMuted : Color.white;
             card.Icon.enabled = icon;
             card.Fallback.enabled = !icon;
         }

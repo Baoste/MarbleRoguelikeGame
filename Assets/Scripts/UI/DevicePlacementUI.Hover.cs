@@ -1,19 +1,16 @@
-using System;
 using MarblesECS;
 using MarblesECS.Presentation;
 using UnityEngine;
 
 public sealed partial class DevicePlacementUI
 {
-    private sealed class PlacedDeviceView : IDisposable
+    private sealed class PlacedDeviceView
     {
         internal OwnedDeviceSnapshot Device;
-        internal QuickOutline Outline;
-        internal GameObject OutlinedModel;
-        public void Dispose() => Outline?.Dispose();
     }
 
     private PlacedDeviceView hoveredView;
+    private DeviceAppearance hoveredAppearance;
     private OwnedDeviceSnapshot hoveredDevice;
     private float nextHoverRefresh;
 
@@ -54,22 +51,21 @@ public sealed partial class DevicePlacementUI
             nextHoverRefresh = Time.unscaledTime + .1f;
         }
 
-        var model = GetPlacedDeviceRoot(view.Device.InstanceId);
-        if (view.OutlinedModel != model)
+        var appearance = Controller.GetDeviceView(view.Device.InstanceId)?.Appearance;
+        if (hoveredAppearance != appearance)
         {
-            view.Outline?.Dispose();
-            view.OutlinedModel = model;
-            view.Outline = model != null ? new QuickOutline(model) : null;
-            view.Outline?.SetColor(QuickOutline.HoverColor);
+            if (hoveredAppearance != null) hoveredAppearance.SetOutline(DeviceOutlineReason.Hover, false);
+            hoveredAppearance = appearance;
+            if (hoveredAppearance != null) hoveredAppearance.SetOutline(DeviceOutlineReason.Hover, true);
         }
-        view.Outline?.SetVisible(true);
         device = hoveredDevice;
         return true;
     }
 
     internal void ClearPlacedDeviceHover()
     {
-        hoveredView?.Outline?.SetVisible(false);
+        if (hoveredAppearance != null) hoveredAppearance.SetOutline(DeviceOutlineReason.Hover, false);
+        hoveredAppearance = null;
         hoveredView = null;
         hoveredDevice = default;
         nextHoverRefresh = 0f;

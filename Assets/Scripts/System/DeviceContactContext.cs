@@ -17,14 +17,16 @@ namespace MarblesECS
         private readonly DeviceDefinition definition;
         private readonly DeviceHoldInfo hold;
         private readonly DeviceImpactInfo impact;
+        private readonly bool shellContact;
         private bool triggered;
         private bool usageGranted;
         private bool rushGranted, allowRushContribution;
         internal DeviceContactContext(SimulationContext c, Entity ball, Entity device, MarbleContact contact, DevicePose pose,
-            HeldMotion? completedHold = null, bool allowRushContribution = true)
+            HeldMotion? completedHold = null, bool allowRushContribution = true, bool shellContact = false)
         {
             this.c = c; this.ball = ball; deviceEntity = device; this.contact = contact; this.pose = pose;
             this.allowRushContribution = allowRushContribution && !completedHold.HasValue;
+            this.shellContact = shellContact;
             var owned = c.Manager.GetComponentData<OwnedDeviceData>(device);
             definition = CampaignStateUtility.Device(c, owned.DefinitionId);
             sourceId = owned.InstanceId;
@@ -170,6 +172,37 @@ namespace MarblesECS
         public float Radius => (float)Get("BALL_RADIUS");
         public float Range { get { _ = C; return definition.Range; } }
         public int RemainingDurability => DeviceDurabilitySystem.Remaining(C, Device);
+        public int ShellRemaining => C.Manager.GetComponentData<MarbleShell>(ball).RemainingPoints;
+
+        // Run after the device's contact eligibility checks and before its ordinary visit or reward.
+        public bool BlockRewardWithShell()
+        {
+            if (ShellRemaining <= 0)
+                return shellContact && BallInteractionSystem.VisitedThisStep(C, ball, DeviceVisitKey.ForShellContact(sourceId));
+            TryDamageShell(1);
+            return true;
+        }
+
+        /// <summary>Commits at most one shell hit for this device, ball and simulation step.</summary>
+        public int TryDamageShell(int points)
+        {
+            var context = C;
+            if (!shellContact || points <= 0 || usageGranted || !context.TryGetFlying(contact.Key, out var current) ||
+                current != ball || !context.IsDeviceEntity(deviceEntity) || RemainingDurability == 0 ||
+                Device.NextTriggerAt > Time) return 0;
+            var shell = context.Manager.GetComponentData<MarbleShell>(ball);
+            if (shell.RemainingPoints == 0 || !BallInteractionSystem.MarkVisit(context, ball,
+                DeviceVisitKey.ForShellContact(sourceId), 0) || !DeviceDurabilitySystem.TryUse(context, deviceEntity)) return 0;
+
+            int before = shell.RemainingPoints;
+            int removed = Math.Min(points, before);
+            shell.RemainingPoints -= removed;
+            context.Manager.SetComponentData(ball, shell);
+            usageGranted = true;
+            MarbleAppearanceSystem.ShellChanged(context, contact.Key, shell, before);
+            return removed;
+        }
+
         public int HeldCount => HeldMotionSystem.Count(C, Device.InstanceId);
         public bool CanUseOnce(string key) => DeviceDurabilitySystem.CanUseOnce(C, deviceEntity, key);
         public bool TryUseOnce(string key)
@@ -210,7 +243,7 @@ namespace MarblesECS
             AttributeRuntime.SetBase(context, ball, id, value);
             double after = AttributeRuntime.Get(context, ball, id);
             if (after != before) MarkTriggered();
-            EmitAttributeChange(context, id, before, after);
+            RecordAttributeChange(context, id, before, after);
         }
         /// <summary>Adds to the stored base attribute, then evaluates current modifiers once.</summary>
         public void AddBase(string attribute, double amount)
@@ -223,7 +256,7 @@ namespace MarblesECS
             AttributeRuntime.SetBase(context, ball, id, value);
             double after = AttributeRuntime.Get(context, ball, id);
             if (after != before) MarkTriggered();
-            EmitAttributeChange(context, id, before, after);
+            RecordAttributeChange(context, id, before, after);
         }
         private static GameAttribute Parse(string name) => (GameAttribute)Enum.Parse(typeof(GameAttribute), name, false);
         /// <summary>Replace this attribute's current value and basis, removing its existing per-ball modifiers.</summary>
@@ -239,13 +272,17 @@ namespace MarblesECS
                 if (effects[i].Effect.Attribute == id) { effects.RemoveAt(i); removed = true; }
             AttributeRuntime.SetBase(context, ball, id, replacement);
             if (removed || replacement != before) MarkTriggered();
-            EmitAttributeChange(context, id, before, replacement);
+            RecordAttributeChange(context, id, before, replacement);
         }
 
-        private void EmitAttributeChange(SimulationContext context, GameAttribute id, double before, double after)
+        private void RecordAttributeChange(SimulationContext context, GameAttribute id, double before, double after)
         {
-            if (context.FloatingText == null || before == after) return;
-            if (id == GameAttribute.BALL_BASE_VALUE) EmitNumber(context, FloatingTextType.Additive, after - before);
+            if (before == after) return;
+            if (id == GameAttribute.BALL_BASE_VALUE)
+            {
+                if (after > before) CampaignSettlementSystem.RecordDeviceBenefit(context, DefinitionId, DeviceBenefit.MarbleValueIncreased);
+                EmitNumber(context, FloatingTextType.Additive, after - before);
+            }
             else if (id == GameAttribute.MACHINE_MULT) EmitNumber(context, FloatingTextType.Multiplier, after);
         }
         /// <summary>Per-ball visit tracking without a device-wide cooldown.</summary>
@@ -315,6 +352,7 @@ namespace MarblesECS
             if (amount == 0) return 0;
             long credited = CampaignWalletSystem.Credit(context, GameCurrency.BiomassScrap, amount);
             if (credited == 0) return 0;
+            CampaignSettlementSystem.RecordDeviceBenefit(context, DefinitionId, DeviceBenefit.BiomassScrapCredited);
             MarkTriggered();
             context.FloatingText?.Enqueue(FloatingTextEvent.FromInteger(TextPosition, FloatingTextSource.Device, sourceId,
                 FloatingTextType.Currency, credited, contact.Key));

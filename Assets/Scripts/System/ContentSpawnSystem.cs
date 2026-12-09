@@ -12,6 +12,8 @@ namespace MarblesECS
             var round = c.Round;
             var launcher = c.Launcher;
             if (round.Phase != (byte)RoundPhase.Playing) return;
+            var production = c.Campaign.Production;
+            if (production.RequiresFullSupply && round.OriginalMarblesLaunched >= production.OriginalMarbleQuota) return;
             var spawn = AttributeRuntime.Prepare(c, launcher.Flow);
             double cost = RushSystem.ShotCost(c, spawn.Count * spawn.Quote.Cost);
             if (round.ActiveMarbleCount + spawn.Count > c.Tuning.MaxActiveMarbles || c.Player.Blood < cost) return;
@@ -21,14 +23,23 @@ namespace MarblesECS
             {
                 for (int i = 0; i < spawn.Count; i++)
                 {
+                    if (c.OriginalMarbleSupply.Length != 0)
+                        spawn.Shell = c.OriginalMarbleSupply[round.OriginalMarblesLaunched + i];
                     Vector3 offset = rotation * Vector3.right * ((i - (spawn.Count - 1) * .5f) * (spawn.Quote.Radius * 2 + .01f));
                     Vector3 velocity = rotation * Vector3.down * (float)spawn.Values[(int)GameAttribute.BALL_LAUNCH_SPEED];
                     if (!Create(c, spawn, position + offset, rotation, velocity, out var entity)) return;
                     created.Add(entity);
                 }
                 PlayerBloodSystem.SpendOnLaunch(c, cost);
+                if (production.RequiresFullSupply)
+                {
+                    round = c.Round;
+                    round.OriginalMarblesLaunched += spawn.Count;
+                    c.Round = round;
+                }
                 LauncherFireSystem.RecordShot(c);
                 committed = true;
+                foreach (var entity in created) MarbleAppearanceSystem.Spawn(c, entity);
             }
             finally { if (!committed) foreach (var entity in created) Rollback(c, entity); }
         }
@@ -51,6 +62,7 @@ namespace MarblesECS
                 var features = spawn.Features;
                 if (features.Family == 0) { features.Family = key.Sequence; features.RefundBlood = (float)RushSystem.ShotCost(c, spawn.Quote.Cost); features.BirthTick = c.Round.Tick; }
                 c.Manager.AddComponentData(candidate, features);
+                c.Manager.SetComponentData(candidate, spawn.Shell);
                 c.Manager.AddBuffer<DeviceVisit>(candidate);
                 c.Manager.AddBuffer<DeviceSplitSource>(candidate);
                 c.Manager.AddBuffer<DeviceCopySource>(candidate);
@@ -100,8 +112,9 @@ namespace MarblesECS
         internal static bool Children(SimulationContext c, Entity parent, int count, bool replace, Vector3 direction, Vector3 normal)
         {
             var features = c.Manager.GetComponentData<BallFeatures>(parent);
+            var shell = c.Manager.GetComponentData<MarbleShell>(parent);
             if (count < 1 || c.Round.ActiveMarbleCount + count > c.Tuning.MaxActiveMarbles ||
-                (replace && features.Generation >= c.Content.MaxSplitGeneration)) return false;
+                shell.RemainingPoints > 0 || (replace && features.Generation >= c.Content.MaxSplitGeneration)) return false;
             var attributes = c.Manager.GetBuffer<AttributeValue>(parent);
             var values = new double[attributes.Length];
             for (int i = 0; i < values.Length; i++) values[i] = attributes[i].Current;
@@ -120,7 +133,8 @@ namespace MarblesECS
             var origin = c.Manager.GetComponentData<ShotOrigin>(parent);
             var quote = new ShotQuote(origin.BloodInvestment, 0, radius, (float)values[(int)GameAttribute.BALL_MASS],
                 values[(int)GameAttribute.BALL_BASE_VALUE], c.Manager.GetComponentData<MarbleScore>(parent).ScoreMultiplier);
-            var spawn = new AttributeRuntime.Spawn { Values = values, Features = features, Quote = quote, Count = 1 };
+            var spawn = new AttributeRuntime.Spawn { Values = values, Features = features, Quote = quote,
+                Shell = shell.WithoutShell(), Count = 1 };
             var children = new List<Entity>();
             var visits = c.Manager.GetBuffer<DeviceVisit>(parent).ToNativeArray(Unity.Collections.Allocator.Temp);
             var splitSources = c.Manager.GetBuffer<DeviceSplitSource>(parent).ToNativeArray(Unity.Collections.Allocator.Temp);
@@ -163,6 +177,7 @@ namespace MarblesECS
                 }
                 success = true;
                 if (replace) BallInteractionSystem.Consume(c, parent, false);
+                foreach (var child in children) MarbleAppearanceSystem.Spawn(c, child);
                 return true;
             }
             finally

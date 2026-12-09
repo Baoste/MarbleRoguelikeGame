@@ -61,7 +61,13 @@ namespace MarblesECS
                 if (reward.DayId.Equals(dayId)) return;
             paid.Add(new DayScripReward { DayId = dayId });
             long credited = Credit(context, GameCurrency.CompanyScrip, amount);
+            ApplyClearScrip(context, Balance(context, GameCurrency.CompanyScrip), credited);
+        }
+
+        internal static void ApplyClearScrip(SimulationContext context, long balance, long credited)
+        {
             var campaign = context.Campaign;
+            campaign.CompanyScripBalance = balance;
             campaign.LastCompanyScripReward = credited;
             context.Campaign = campaign;
         }

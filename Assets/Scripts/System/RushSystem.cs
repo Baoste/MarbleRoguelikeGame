@@ -21,7 +21,8 @@ namespace MarblesECS
                 : c.Manager.GetComponentData<MarbleScore>(ball).BaseScore) + (Active(c) ? ValueBonus : 0);
         internal static double FireInterval(SimulationContext c, double baseInterval) => Active(c)
             ? 1 / (1 / baseInterval + ExtraShotsPerSecond) : baseInterval;
-        internal static double ShotCost(SimulationContext c, double cost) => Active(c) ? 0 : cost;
+        internal static double ShotCost(SimulationContext c, double cost) =>
+            Active(c) && !c.Campaign.Production.RequiresFullSupply ? 0 : cost;
         internal static void Tick(SimulationContext c)
         {
             var round = c.Round;
@@ -89,7 +90,7 @@ namespace MarblesECS
                 round.RushMeter = 0;
                 round.RushRemaining = Duration + rush.DurationBonus;
                 round.RushDuration = round.RushRemaining;
-                if (round.Phase == (byte)RoundPhase.Draining && !round.CashoutRequested)
+                if (c.CanResumeFiring(round))
                 { round.Phase = (byte)RoundPhase.Playing; round.DrainStartedAt = 0; }
             }
             c.Round = round;

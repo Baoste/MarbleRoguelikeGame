@@ -56,6 +56,27 @@ namespace MarblesECS
             return false;
         }
 
+        internal static bool HasPermanentPermission(SimulationContext context, uint id)
+        {
+            foreach (var permission in context.Manager.GetBuffer<PegPermissionData>(context.RoundEntity))
+                if (permission.Id == id && permission.Scope == PegPermissionScope.CampaignPermanent) return true;
+            return false;
+        }
+
+        internal static void ApplyChapterPermissions(SimulationContext context, ChapterSaveData save, DeviceUnlockCatalog catalog)
+        {
+            var permissions = context.Manager.GetBuffer<PegPermissionData>(context.RoundEntity);
+            permissions.Clear();
+            // Saved clear records also grant devices that were added to the catalog after that save.
+            var earned = catalog.Entries.Where(unlock => unlock.Method == DeviceUnlockMethod.DayClear &&
+                save.clears.Any(clear => clear.dayId == unlock.DayId)).Select(unlock => unlock.DeviceId);
+            foreach (uint id in save.purchasedDeviceIds.Concat(save.fixedDeviceIds).Union(earned))
+                permissions.Add(new PegPermissionData { Id = id, Scope = PegPermissionScope.CampaignPermanent });
+            var state = State(context);
+            state.Revision++;
+            context.Manager.SetComponentData(context.RoundEntity, state);
+        }
+
         internal static bool IsSelected(SimulationContext context, uint id)
         {
             foreach (var type in context.Manager.GetBuffer<SelectedPegType>(context.RoundEntity))

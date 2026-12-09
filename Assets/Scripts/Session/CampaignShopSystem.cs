@@ -5,6 +5,41 @@ namespace MarblesECS
 {
     internal static class CampaignShopSystem
     {
+        internal static DevicePermissionSnapshot[] GetPermissionCatalog(SimulationContext context, DayCampaignDefinition campaign,
+            DayDefinition day)
+        {
+            return campaign.DeviceUnlocks.Entries.Select(unlock =>
+            {
+                int? conditionOrder = ConditionDayOrder(campaign, unlock);
+                return new DevicePermissionSnapshot(CampaignStateUtility.Device(context, unlock.DeviceId), unlock,
+                    IsUnlocked(context, day.DailyLoadout, unlock), conditionOrder,
+                    PurchaseDayReached(day, unlock, conditionOrder), day.DailyLoadout.UnlockedPegIds.Contains(unlock.DeviceId));
+            }).ToArray();
+        }
+
+        internal static bool TryPlanPermissionPurchase(SimulationContext context, DayCampaignDefinition campaign, DayDefinition day,
+            uint deviceId, long balance, out DeviceUnlockDefinition unlock, out string error)
+        {
+            if (!campaign.DeviceUnlocks.TryGet(deviceId, out unlock)) { error = "装置不在目录中。"; return false; }
+            if (IsUnlocked(context, day.DailyLoadout, unlock)) { error = "该装置已解锁。"; return false; }
+            if (unlock.Method != DeviceUnlockMethod.CompanyScrip) { error = "该装置将在指定日期通关后解锁。"; return false; }
+            if (!PurchaseDayReached(day, unlock, ConditionDayOrder(campaign, unlock)))
+            { error = "该装置尚未开放工票购买。"; return false; }
+            if (balance < unlock.CompanyScripPrice) { error = "工票不足。"; return false; }
+            error = null;
+            return true;
+        }
+
+        private static bool IsUnlocked(SimulationContext context, DailyLoadoutDefinition loadout, DeviceUnlockDefinition unlock) =>
+            unlock.Method == DeviceUnlockMethod.Initial || loadout.DefaultPegIds.Contains(unlock.DeviceId) ||
+            DailyLoadoutSystem.HasPermanentPermission(context, unlock.DeviceId);
+
+        private static int? ConditionDayOrder(DayCampaignDefinition campaign, DeviceUnlockDefinition unlock) =>
+            campaign.Days.FirstOrDefault(day => day.DayId == unlock.DayId)?.Order;
+
+        private static bool PurchaseDayReached(DayDefinition day, DeviceUnlockDefinition unlock, int? earliestOrder) =>
+            unlock.Method == DeviceUnlockMethod.CompanyScrip && (unlock.DayId == null || day.Order >= earliestOrder);
+
         internal static void Generate(SimulationContext context, DailyLoadoutDefinition loadout)
         {
             var offers = context.Manager.GetBuffer<ShopOfferData>(context.RoundEntity);

@@ -8,18 +8,26 @@ namespace MarblesECS.Presentation
     internal sealed class DevicePresentation : IDisposable
     {
         private readonly MarblePhysicsBridge bridge;
+        private readonly SimulationContext context;
         private readonly Dictionary<int, (DeviceBody Body, DeviceViewHandle Model)> models =
             new Dictionary<int, (DeviceBody, DeviceViewHandle)>();
         private readonly Dictionary<int, DeviceViewHandle> transients = new Dictionary<int, DeviceViewHandle>();
         private readonly List<int> removed = new List<int>();
+        private readonly HashSet<int> changedDurability = new HashSet<int>();
         private int revision = -1;
+        private int round = -1;
 
-        internal DevicePresentation(MarblePhysicsBridge bridge) => this.bridge = bridge;
+        internal DevicePresentation(MarblePhysicsBridge bridge, SimulationContext context)
+        {
+            this.bridge = bridge;
+            this.context = context;
+            context.ChangedDeviceDurability = changedDurability;
+        }
 
-        internal GameObject GetModel(int id) =>
-            models.TryGetValue(id, out var entry) ? entry.Model?.Root : null;
+        internal DeviceViewHandle GetView(int id) => models.TryGetValue(id, out var entry) ? entry.Model : null;
+        internal GameObject GetModel(int id) => GetView(id)?.Root;
 
-        internal void Sync(SimulationContext context)
+        internal void Sync()
         {
             SyncModels();
             var active = context.Transients;
@@ -47,7 +55,22 @@ namespace MarblesECS.Presentation
 
         internal void SyncModels()
         {
-            if (revision == bridge.DeviceRevision) return;
+            if (revision != bridge.DeviceRevision) SyncLayout();
+            int currentRound = context.Round.RoundId;
+            if (round != currentRound)
+            {
+                round = currentRound;
+                foreach (var entry in models) SyncDurability(entry.Key, entry.Value.Model);
+            }
+            else
+            {
+                foreach (int id in changedDurability) SyncDurability(id, GetView(id));
+            }
+            changedDurability.Clear();
+        }
+
+        private void SyncLayout()
+        {
             removed.Clear();
             foreach (var pair in models)
                 if (!bridge.TryGetDeviceBody(pair.Key, out var body) || body != pair.Value.Body)
@@ -63,6 +86,12 @@ namespace MarblesECS.Presentation
             revision = bridge.DeviceRevision;
         }
 
+        private void SyncDurability(int id, DeviceViewHandle view)
+        {
+            if (view?.Appearance == null || !context.TryGetDevice(id, out _, out var device, pruneStale: false) || !device.Placed) return;
+            view.Appearance.SetDurability(DeviceDurabilitySystem.Limit(context, device), DeviceDurabilitySystem.Remaining(context, device));
+        }
+
         private DeviceViewHandle CreateModel(DeviceBody body)
         {
             DeviceViewHandle view = null;
@@ -72,6 +101,9 @@ namespace MarblesECS.Presentation
                 body.Script?.AttachPresentation(body.gameObject, view.Root.transform);
                 if (!string.IsNullOrEmpty(body.LinkGroup))
                     view.Root.AddComponent<DeviceLinkView>().Initialize(body, bridge.PlacedDeviceBodies, GetModel);
+                view.InitializeAppearance(body.Resource.Prefab);
+                SyncDurability(body.InstanceId, view);
+                changedDurability.Remove(body.InstanceId);
                 view.Root.SetActive(true);
                 return view;
             }
@@ -117,6 +149,8 @@ namespace MarblesECS.Presentation
 
         public void Dispose()
         {
+            if (ReferenceEquals(context.ChangedDeviceDurability, changedDurability)) context.ChangedDeviceDurability = null;
+            changedDurability.Clear();
             foreach (var view in transients.Values) view?.Dispose();
             foreach (var entry in models.Values) ReleaseModel(entry);
             transients.Clear();

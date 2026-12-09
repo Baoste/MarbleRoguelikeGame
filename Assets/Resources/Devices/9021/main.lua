@@ -20,7 +20,7 @@ function OnContact(api)
     sync(api)
     if api.LinkKey ~= 0 or api.Impact == nil or api.RemainingDurability == 0 then return end
     if api:HasCopiedFrom(api.InstanceId) or api.Parameter <= 0 or api.Strength <= 0 then return end
-    if first == api.BallId or not api:Visit(0, 0) then return end
+    if first == api.BallId or api:BlockRewardWithShell() or not api:Visit(0, 0) then return end
     if first == nil then
         first, value, multiplier = api.BallId, api.Value, api.DeviceScoreMultiplier
         deadline = api.Time + api.Parameter

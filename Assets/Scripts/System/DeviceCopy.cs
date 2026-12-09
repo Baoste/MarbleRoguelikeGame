@@ -36,6 +36,7 @@ namespace MarblesECS
                 var c = context();
                 return !submitted && c.IsRunning && c.Manager.Exists(parent) && !c.Manager.HasComponent<HeldMotion>(parent) &&
                     !c.Manager.GetComponentData<SettlementState>(parent).IsSettled && !c.Manager.GetComponentData<DespawnState>(parent).PendingDespawn &&
+                    c.Manager.GetComponentData<MarbleShell>(parent).RemainingPoints == 0 &&
                     c.Manager.GetComponentData<BallFeatures>(parent).ReplicationGeneration < c.Content.MaxSplitGeneration &&
                     BallInteractionSystem.Finite(c.StepSeconds) && c.StepSeconds > 0 &&
                     c.Round.ActiveMarbleCount <= c.Tuning.MaxActiveMarbles - count &&
@@ -97,7 +98,8 @@ namespace MarblesECS
             var features = c.Manager.GetComponentData<BallFeatures>(parent);
             features.ReplicationGeneration++; features.SpawnSourceId = sourceId; features.MovedTick = c.Round.Tick;
             var quote = new ShotQuote(0, 0, Radius, (float)values[(int)GameAttribute.BALL_MASS], score.BaseScore, score.BaseMultiplier);
-            var spawn = new AttributeRuntime.Spawn { Values = values, Features = features, Quote = quote, Count = 1 };
+            var spawn = new AttributeRuntime.Spawn { Values = values, Features = features, Quote = quote, Count = 1,
+                Shell = c.Manager.GetComponentData<MarbleShell>(parent).WithoutShell() };
             var rotation = c.Manager.GetComponentData<Transform3D>(parent).Rotation;
             var created = new List<Entity>(count);
             bool committed = false;
@@ -139,7 +141,9 @@ namespace MarblesECS
                 }
                 BallInteractionSystem.RecordDeviceEffect(c, parent, sourceId);
                 RushSystem.RecordSpawn(c, parent, created, sourceId, registerRush);
-                committed = true; return true;
+                committed = true;
+                foreach (var child in created) MarbleAppearanceSystem.Spawn(c, child);
+                return true;
             }
             finally { if (!committed) foreach (var child in created) ContentSpawnSystem.Rollback(c, child); }
         }

@@ -9,7 +9,7 @@ namespace MarblesECS
             var manager = context.Manager;
             var entity = manager.CreateEntity(typeof(MarbleTag), typeof(StableIdentity), typeof(ShotOrigin),
                 typeof(Owner), typeof(OnBoard), typeof(DefinitionRef), typeof(MarbleScore), typeof(MarbleRush),
-                typeof(SettlementState), typeof(DespawnState), typeof(Lifetime),
+                typeof(SettlementState), typeof(DespawnState), typeof(Lifetime), typeof(MarbleShell),
                 typeof(Transform3D), typeof(Motion3D), typeof(PhysicsHandle), typeof(MarblePhysicsProperties));
             try
             {

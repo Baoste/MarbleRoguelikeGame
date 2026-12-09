@@ -28,7 +28,7 @@ namespace MarblesECS
     internal readonly struct DeviceVisitKey : IEquatable<DeviceVisitKey>
     {
         // Lua and link keys need their full 64 bits, so store their namespace separately.
-        private enum Scope : byte { Contact, SharedLua, Pair, Link }
+        private enum Scope : byte { Contact, SharedLua, Pair, Link, ShellContact }
         private readonly long value;
         private readonly Scope scope;
 
@@ -37,6 +37,7 @@ namespace MarblesECS
         internal static DeviceVisitKey ForTarget(ContactTargetKey target) => new DeviceVisitKey(Scope.Contact, target.Value);
         internal static DeviceVisitKey ForDevice(int instanceId) => ForTarget(ContactTargetKey.ForDevice(instanceId));
         internal static DeviceVisitKey ForSharedLua(long key) => new DeviceVisitKey(Scope.SharedLua, key);
+        internal static DeviceVisitKey ForShellContact(int instanceId) => new DeviceVisitKey(Scope.ShellContact, instanceId);
 
         internal static DeviceVisitKey FromLuaArgument(long key, int instanceId, int pairId, long linkKey)
         {

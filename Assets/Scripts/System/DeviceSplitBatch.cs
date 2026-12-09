@@ -50,6 +50,7 @@ namespace MarblesECS
                 var c = context();
                 if (submitted || !c.IsRunning || !c.Manager.Exists(parent) || c.Manager.HasComponent<HeldMotion>(parent) ||
                     c.Manager.GetComponentData<SettlementState>(parent).IsSettled || c.Manager.GetComponentData<DespawnState>(parent).PendingDespawn ||
+                    c.Manager.GetComponentData<MarbleShell>(parent).RemainingPoints > 0 ||
                     c.Manager.GetComponentData<BallFeatures>(parent).Generation >= c.Content.MaxSplitGeneration ||
                     !BallInteractionSystem.Finite(c.StepSeconds) || c.StepSeconds <= 0 ||
                     c.Round.ActiveMarbleCount - ContentSpawnSystem.PendingCount(c) - 1 + targetCount > c.Tuning.MaxActiveMarbles ||
@@ -90,7 +91,8 @@ namespace MarblesECS
             score.BaseScore = Value; score.ScoreBonus /= targetCount;
             var rush = c.Manager.GetComponentData<MarbleRush>(parent);
             var quote = new ShotQuote(0, 0, radius, Mass, Value, score.BaseMultiplier);
-            var spawn = new AttributeRuntime.Spawn { Values = values, Features = features, Quote = quote, Count = 1 };
+            var spawn = new AttributeRuntime.Spawn { Values = values, Features = features, Quote = quote, Count = 1,
+                Shell = c.Manager.GetComponentData<MarbleShell>(parent).WithoutShell() };
             using var visits = c.Manager.GetBuffer<DeviceVisit>(parent).ToNativeArray(Allocator.Temp);
             using var sources = c.Manager.GetBuffer<DeviceSplitSource>(parent).ToNativeArray(Allocator.Temp);
             using var copies = c.Manager.GetBuffer<DeviceCopySource>(parent).ToNativeArray(Allocator.Temp);
@@ -133,7 +135,9 @@ namespace MarblesECS
                 // Keep the parent until every child exists. Normal end-of-step cleanup removes it without a refund.
                 RushSystem.RecordSpawn(c, parent, created, sourceId, registerRush);
                 BallInteractionSystem.Consume(c, parent, false);
-                committed = true; return true;
+                committed = true;
+                foreach (var child in created) MarbleAppearanceSystem.Spawn(c, child);
+                return true;
             }
             finally { if (!committed) foreach (var child in created) ContentSpawnSystem.Rollback(c, child); }
         }

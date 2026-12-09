@@ -49,7 +49,7 @@ function OnContact(api)
     sync(api)
     if api.LinkKey ~= 0 or api.Impact ~= nil or api.RemainingDurability == 0 then return end
     if api:GetRoundValue("endsAt") > 0 then return end -- All lamps stay on; contacts never stack or refresh the aura.
-    if not api:Visit(0, 0) then return end
+    if api:BlockRewardWithShell() or not api:Visit(0, 0) then return end
     api:SetRoundValue("lit", api:GetRoundValue("lit") == 1 and 0 or 1)
     api:MarkTriggered()
     local total = api:CountPlacedDevicesOfDefinition(api.DefinitionId)

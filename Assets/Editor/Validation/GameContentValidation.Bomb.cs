@@ -136,7 +136,7 @@ function Verify() assert(calls==2); assert(not pcall(function() return saved.Tim
             {
                 var scene = SceneManager.CreateScene("BombPhysics_" + Guid.NewGuid(), new CreateSceneParameters(LocalPhysicsMode.Physics3D));
                 var simulation = new MarbleSimulation(Balance()); var bridge = new MarblePhysicsBridge(scene, null, null, simulation.EnqueueContact);
-                using var presentation = new DevicePresentation(bridge);
+                using var presentation = new DevicePresentation(bridge, simulation.Context);
                 var board = new GameObject("BombBoard"); SceneManager.MoveGameObjectToScene(board, scene); DevicePhysicsFixture view = null;
                 try
                 {
@@ -147,11 +147,11 @@ function Verify() assert(calls==2); assert(not pcall(function() return saved.Tim
                     var data = c.Manager.GetComponentData<OwnedDeviceData>(e); data.Placed = true; c.Manager.SetComponentData(e, data);
                     board.transform.SetPositionAndRotation(new Vector3(0, 8, 0), Quaternion.Euler(-63, 121, 0));
                     view = DevicePhysicsFixture.Place(simulation, owned, board.transform, c.DeviceScripts.Get(owned.InstanceId, def.Id)); view.Root.SetActive(true); Physics.SyncTransforms();
-                    presentation.Sync(c);
+                    presentation.Sync();
                     var model = presentation.GetModel(owned.InstanceId).transform;
                     Check(!model.Find("BombTemplate").gameObject.activeSelf && !model.Find("BlastTemplate").gameObject.activeSelf, "templates hidden on original launcher");
                     var spawn = board.transform.TransformPoint(new Vector3(0, .12f, -2));
-                    void Step() { simulation.BeforePhysics(dt, bridge, spawn, Quaternion.identity); bridge.Simulate(dt); simulation.AfterPhysics(bridge); presentation.Sync(c); }
+                    void Step() { simulation.BeforePhysics(dt, bridge, spawn, Quaternion.identity); bridge.Simulate(dt); simulation.AfterPhysics(bridge); presentation.Sync(); }
                     simulation.FireOnce(); simulation.BeforePhysics(dt, bridge, spawn, Quaternion.identity); simulation.AfterPhysics(bridge);
                     var key = c.Marbles.Keys.Single(); bridge.TryMove(key, spawn, Vector3.zero);
                     while (c.Transients.Count == 0 && c.Round.Time < 5 + dt * 3) Step();

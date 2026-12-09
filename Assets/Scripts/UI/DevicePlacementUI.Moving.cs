@@ -5,9 +5,6 @@ using UnityEngine.EventSystems;
 
 public sealed partial class DevicePlacementUI
 {
-    private static readonly Color ValidOutline = new Color(0.2f, 1f, 0.35f);
-    private static readonly Color InvalidOutline = new Color(1f, 0.15f, 0.12f);
-
     public bool IsMovingPlacedDevice { get; private set; }
     public bool CanEdit => isActiveAndEnabled && Controller != null && Controller.IsReady &&
         BoardRoot != null && (CanMovePlaced || Controller.CanInstallDevices);
@@ -28,7 +25,11 @@ public sealed partial class DevicePlacementUI
         var definition = Controller.InstallableDefinition(id);
         if (definition == null) return false;
         CancelPlacement();
-        BeginDrag(new OwnedDeviceSnapshot { DefinitionId = id, Name = definition.Name, RotationLocked = definition.RotationLocked });
+        BeginDrag(new OwnedDeviceSnapshot
+        {
+            DefinitionId = id, Name = definition.Name, RotationLocked = definition.RotationLocked,
+            Durability = definition.Durability, RemainingDurability = definition.Durability
+        });
         SelectedDefinitionId = id;
         installByClick = click;
         UpdateInventoryDrag(pointer);
@@ -128,8 +129,7 @@ public sealed partial class DevicePlacementUI
             LastFeedback = InstallFailure;
         if (previewObject)
         {
-            previewOutline ??= new QuickOutline(previewObject);
-            previewOutline.SetColor(canPlace || drop == DropTarget.Offer ? ValidOutline : InvalidOutline);
+            if (preview.Appearance != null) preview.Appearance.SetPlacementOutline(canPlace || drop == DropTarget.Offer);
             previewObject.SetActive(true);
         }
     }

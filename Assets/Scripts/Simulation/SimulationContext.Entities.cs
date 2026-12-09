@@ -22,7 +22,7 @@ namespace MarblesECS
         private readonly EntityQueryMask deviceQueryMask;
         private int deviceIndexVersion, marbleMembershipVersion;
 
-        internal bool TryGetDevice(int instanceId, out Entity entity, out OwnedDeviceData device)
+        internal bool TryGetDevice(int instanceId, out Entity entity, out OwnedDeviceData device, bool pruneStale = true)
         {
             if (World.IsCreated && deviceIndex.TryGetValue(instanceId, out entity))
             {
@@ -37,8 +37,11 @@ namespace MarblesECS
                     device = default;
                     return false; // Disabled entities retain their IDs.
                 }
-                ForgetDevice(instanceId);
-                DeviceScripts.Remove(instanceId);
+                if (pruneStale)
+                {
+                    ForgetDevice(instanceId);
+                    DeviceScripts.Remove(instanceId);
+                }
             }
             entity = Entity.Null;
             device = default;

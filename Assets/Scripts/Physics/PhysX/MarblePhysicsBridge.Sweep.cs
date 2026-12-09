@@ -20,14 +20,18 @@ namespace MarblesECS.PhysX
                     subdivisions = Mathf.Max(subdivisions, view.Body.velocity.magnitude * seconds /
                         Mathf.Max(0.025f, view.Radius * 0.75f));
             int steps = Mathf.Clamp(Mathf.CeilToInt(subdivisions), 1, 32);
-            for (int i = 0; i < steps; i++)
+            try
             {
-                CaptureBeforeStep();
-                BeforeContentSubstep(seconds / steps);
-                physicsScene.Simulate(seconds / steps);
-                ReportSweptZones();
-                AfterContentSubstep();
+                for (physicsSubstep = 1; physicsSubstep <= steps; physicsSubstep++)
+                {
+                    CaptureBeforeStep();
+                    BeforeContentSubstep(seconds / steps);
+                    physicsScene.Simulate(seconds / steps);
+                    ReportSweptZones();
+                    AfterContentSubstep();
+                }
             }
+            finally { physicsSubstep = 0; }
         }
 
         public void CaptureBeforeStep()

@@ -24,7 +24,7 @@ namespace MarblesECS
             if (restored <= 0) return 0;
             c.Player = player;
             var round = c.Round;
-            if (round.Phase == (byte)RoundPhase.Draining && !round.CashoutRequested)
+            if (c.CanResumeFiring(round))
             {
                 var cheapest = AttributeRuntime.Enabled(c) ? AttributeRuntime.Prepare(c, 0) : null;
                 double cost = cheapest == null ? MarbleRules.Quote(c.Tuning, 0).Cost : cheapest.Quote.Cost * cheapest.Count;

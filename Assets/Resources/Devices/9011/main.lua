@@ -36,7 +36,7 @@ function OnContact(api)
     checkCancelled(api)
     if activeBall ~= nil or api.HeldCount > 0 or api.LinkKey ~= 0 or api.RemainingDurability == 0 then return end
     if api.Parameter <= 0 or api.Parameter > 60 or api.Strength < 0 or api.Range < 0 then return end
-    if not api:Visit(0, 0) then return end
+    if api:BlockRewardWithShell() or not api:Visit(0, 0) then return end
     if api.Motion:TryHold(api.Parameter) then
         api.Motion:TrySetHeldVisible(false)
         trip, activeBall, endsAt = trip + 1, api.BallId, api.Time + api.Parameter

@@ -15,6 +15,7 @@ function OnContact(api)
     if incoming.sqrMagnitude < 0.000000000001 or normal.sqrMagnitude < 0.000000000001 then return end
     normal = vectors:Normalize(normal)
     if vectors:Dot(incoming, normal) >= 0 then return end
+    if api:BlockRewardWithShell() then return end
     local direction = vectors:Normalize(vectors:Reflect(incoming, normal))
     local copy = api:CreateCopy()
     if not copy.CanCopy or not copy:TrySetValue(0) then return end

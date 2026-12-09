@@ -27,7 +27,7 @@ function OnContact(api)
     sync(api)
     if api.Impact == nil or api.LinkKey ~= 0 then return end
     local amount = multiplier(api)
-    if amount <= 1 or not api:Visit(0, 0) or not api:TryUse() then return end
+    if amount <= 1 or api:BlockRewardWithShell() or not api:Visit(0, 0) or not api:TryUse() then return end
     api:MultiplyScore(amount)
     uses = uses + 1
     status(api)

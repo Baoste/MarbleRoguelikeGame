@@ -14,7 +14,7 @@ namespace MarblesECS.Editor
             var scene = SceneManager.CreateScene("StarLampPhysics_" + Guid.NewGuid(), new CreateSceneParameters(LocalPhysicsMode.Physics3D));
             var simulation = new MarbleSimulation(Balance()); int contacts = 0;
             var bridge = new MarblePhysicsBridge(scene, null, null, contact => { contacts++; simulation.EnqueueContact(contact); });
-            using var presentation = new DevicePresentation(bridge);
+            using var presentation = new DevicePresentation(bridge, simulation.Context);
             var board = new GameObject("StarLampBoard"); SceneManager.MoveGameObjectToScene(board, scene);
             var views = new DevicePhysicsFixture[3];
             try

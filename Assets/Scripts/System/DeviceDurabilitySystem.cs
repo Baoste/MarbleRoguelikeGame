@@ -20,9 +20,14 @@ namespace MarblesECS
         internal static void Refresh(SimulationContext c)
         { if (c.Physics is IMarbleDeviceUsageSink sink) sink.RefreshDeviceAvailability(); }
         internal static void SetLimit(SimulationContext c, Entity entity, int maximum)
-        { c.Manager.SetComponentData(entity, WithLimit(c.Manager.GetComponentData<OwnedDeviceData>(entity), maximum)); Refresh(c); }
+        { Write(c, entity, WithLimit(c.Manager.GetComponentData<OwnedDeviceData>(entity), maximum)); Refresh(c); }
         internal static void Restore(SimulationContext c, Entity entity)
-        { c.Manager.SetComponentData(entity, Restored(c, c.Manager.GetComponentData<OwnedDeviceData>(entity))); Refresh(c); }
+        { Write(c, entity, Restored(c, c.Manager.GetComponentData<OwnedDeviceData>(entity))); Refresh(c); }
+        internal static void Write(SimulationContext c, Entity entity, OwnedDeviceData device)
+        {
+            c.Manager.SetComponentData(entity, device);
+            if (device.Placed) c.ChangedDeviceDurability?.Add(device.InstanceId);
+        }
         internal static int Remaining(SimulationContext c, OwnedDeviceData device)
         {
             int limit = Limit(c, device);
@@ -87,7 +92,7 @@ namespace MarblesECS
             if (Remaining(c, device) == -1) return true;
             if (device.DurabilityRound != c.Round.RoundId) { device.DurabilityRound = c.Round.RoundId; device.UsesThisRound = 0; }
             device.UsesThisRound++;
-            c.Manager.SetComponentData(entity, device);
+            Write(c, entity, device);
             if (Remaining(c, device) == 0 && c.Physics is IMarbleDeviceUsageSink sink) sink.RefreshDeviceAvailability();
             return true; // The final accepted operation is allowed to finish.
         }

@@ -330,7 +330,7 @@ namespace MarblesECS.Tests
             var scene = CreateScene();
             using var simulation = new MarbleSimulation(balance);
             using var bridge = new MarblePhysicsBridge(scene, null, null, simulation.EnqueueContact, createVisuals: false);
-            using var presentation = withPresentation ? new DevicePresentation(bridge) : null;
+            using var presentation = withPresentation ? new DevicePresentation(bridge, simulation.Context) : null;
             simulation.StartSession(bridge, 42);
             var context = simulation.Context;
             if (missingTemplate)
@@ -344,7 +344,7 @@ namespace MarblesECS.Tests
             for (int i = 0; i < 30 && !context.Transients.Items.Any(); i++)
                 Step(simulation, bridge, launch);
             var flight = context.Transients.Items.Single();
-            presentation?.Sync(context);
+            presentation?.Sync();
             Assert.That(bridge.TryGetDeviceBody(id, out var body), Is.True);
             Assert.That(body.transform.Find("TransientVisual " + flight.Id) != null, Is.EqualTo(withPresentation && !missingTemplate));
             if (removeDuringFlight) presentation.Dispose();
@@ -352,7 +352,7 @@ namespace MarblesECS.Tests
             for (int i = 0; i < 65 && context.Marbles.ContainsKey(key); i++)
             {
                 Step(simulation, bridge, launch);
-                if (!removeDuringFlight) presentation?.Sync(context);
+                if (!removeDuringFlight) presentation?.Sync();
             }
             Assert.That(context.Marbles.ContainsKey(key), Is.False);
             Assert.That(bridge.ActiveBodyCount, Is.EqualTo(8));

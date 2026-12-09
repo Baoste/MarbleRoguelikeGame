@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "metadata": "metadata.json",
+  "prefab": "prefab.prefab",
+  "lua": "main.lua"
+}

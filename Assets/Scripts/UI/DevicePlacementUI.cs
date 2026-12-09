@@ -24,7 +24,6 @@ public sealed partial class DevicePlacementUI : MonoBehaviour
 
     private readonly Dictionary<int, PlacedDeviceView> placedObjects = new Dictionary<int, PlacedDeviceView>();
     private DeviceViewHandle preview;
-    private QuickOutline previewOutline;
     private GameObject previewObject => preview?.Root;
     private int displayedRevision = -1;
     private int displayedRoundId = -1;
@@ -38,8 +37,6 @@ public sealed partial class DevicePlacementUI : MonoBehaviour
         installByClick = false;
         preview?.Dispose();
         preview = null;
-        previewOutline?.Dispose();
-        previewOutline = null;
     }
 
     private void Update()
@@ -137,7 +134,6 @@ public sealed partial class DevicePlacementUI : MonoBehaviour
         {
             var view = placedObjects[id];
             if (view == hoveredView) ClearPlacedDeviceHover();
-            view.Dispose();
             placedObjects.Remove(id);
         }
         HideSelectedView();
@@ -152,15 +148,8 @@ public sealed partial class DevicePlacementUI : MonoBehaviour
 
     private bool TryGetDevice(int instanceId, out OwnedDeviceSnapshot result)
     {
-        if (Controller != null && Controller.IsReady)
-            foreach (OwnedDeviceSnapshot device in Controller.GetOwnedDevices())
-                if (device.InstanceId == instanceId)
-                {
-                    result = device;
-                    return true;
-                }
         result = default;
-        return false;
+        return Controller != null && Controller.TryGetOwnedDevice(instanceId, out result);
     }
 
     private void OnDisable()
@@ -172,7 +161,6 @@ public sealed partial class DevicePlacementUI : MonoBehaviour
     private void ClearPlacedObjects()
     {
         ClearPlacedDeviceHover();
-        foreach (var item in placedObjects.Values) item.Dispose();
         hiddenPlacedObject = null;
         placedObjects.Clear();
     }

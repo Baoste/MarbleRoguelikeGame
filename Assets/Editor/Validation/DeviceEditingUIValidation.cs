@@ -95,16 +95,26 @@ namespace MarblesECS.Editor
         private static Vector2 Point(OwnedDeviceSnapshot device) => rig.ViewCamera.WorldToScreenPoint(
             placement.BoardRoot.TransformPoint(new Vector3(device.X, placement.DevicePlaneDistance, device.Z)));
 
+        internal static IEnumerable<MeshRenderer> VisibleOutlines(GameObject root) =>
+            root.GetComponentsInChildren<MeshRenderer>().Where(renderer => renderer.enabled && renderer.name == QuickOutline.NodeName);
+
+        internal static Color OutlineColor(MeshRenderer renderer)
+        {
+            var block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block, 1);
+            return block.GetColor("_OutlineColor");
+        }
+
+        private static IEnumerable<Color> OutlineColors(GameObject root) => VisibleOutlines(root).Select(OutlineColor);
+
         private static Vector2 CheckPlacedHover(int id, string phase)
         {
             var snapshot = Device(id);
             var root = placement.GetPlacedDeviceRoot(id);
             Vector2 pointer = rig.ViewCamera.WorldToScreenPoint(root.GetComponentInParent<DeviceBody>().PlacementCenter);
             rig.UpdateTooltip(pointer);
-            var fill = root.GetComponentsInChildren<MeshRenderer>().Where(renderer => renderer.enabled)
-                .SelectMany(renderer => renderer.sharedMaterials)
-                .FirstOrDefault(material => material && material.shader.name == "Marbles/QuickOutline/Fill");
-            Check(fill && fill.GetColor("_OutlineColor") == QuickOutline.HoverColor, phase + " shows the placed device's blue outline");
+            Check(OutlineColors(root).Any(color => Vector4.Distance(color, QuickOutline.HoverColor) < .002f),
+                phase + " shows the placed device's blue outline");
             Check(rig.Tooltip.gameObject.activeSelf &&
                 rig.TooltipText.text.Contains(snapshot.Name) &&
                 rig.TooltipText.text.Contains(snapshot.Description) &&
@@ -139,10 +149,7 @@ namespace MarblesECS.Editor
                     Vector2 pointer = rig.ViewCamera.WorldToScreenPoint(placement.BoardRoot.TransformPoint(new Vector3(x, placement.DevicePlaneDistance, z)));
                     placement.UpdatePlacementPointer(pointer);
                     if (!string.IsNullOrEmpty(placement.LastFeedback)) continue;
-                    var outline = placement.BoardRoot.GetComponentsInChildren<MeshRenderer>()
-                        .SelectMany(renderer => renderer.sharedMaterials)
-                        .FirstOrDefault(material => material && material.shader.name == "Marbles/QuickOutline/Fill");
-                    if (outline && outline.GetColor("_OutlineColor").g > outline.GetColor("_OutlineColor").r)
+                    if (OutlineColors(placement.BoardRoot.gameObject).Any(color => color.g > color.r && color.g > color.b))
                         return pointer;
                 }
             throw new Exception("No free device position found.");
@@ -333,9 +340,7 @@ namespace MarblesECS.Editor
                 Check(placement.HandleBoardPointerDown(pickup) && placement.SelectedInstanceId == food, "pick up placed food for the receiver");
                 placement.UpdatePlacementPointer(receiver);
                 rig.UpdateTooltip(receiver);
-                var outline = placement.BoardRoot.GetComponentsInChildren<MeshRenderer>()
-                    .SelectMany(r => r.sharedMaterials).FirstOrDefault(m => m && m.shader.name == "Marbles/QuickOutline/Fill");
-                Check(outline && outline.GetColor("_OutlineColor").g > outline.GetColor("_OutlineColor").r &&
+                Check(OutlineColors(placement.BoardRoot.gameObject).Any(color => color.g > color.r && color.g > color.b) &&
                     rig.TooltipText.text.Contains("松开投入「大胃袋」") && rig.TooltipText.text.Contains("整对装置"),
                     "eligible drop shows the green preview and pair consumption hint");
                 Check(Device(food).Placed && game.Session.LayoutRevision == offerRevision, "hovering over the receiver preserves the food's placement");

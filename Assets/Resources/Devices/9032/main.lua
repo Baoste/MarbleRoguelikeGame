@@ -3,7 +3,7 @@ function OnContact(api)
     if api.Impact == nil or api.LinkKey ~= 0 then return end
     if api.Parameter < 0 or api.Parameter > 1 or api.Strength <= 0 then return end
     local remaining = api.Value * api.Parameter
-    if not api:Visit(0, 0) or not api:TryUse() then return end
+    if api:BlockRewardWithShell() or not api:Visit(0, 0) or not api:TryUse() then return end
     -- 转换基础价值时保留小数。临时 RUSH 加成由结算读取。
     api:SetCurrent("BALL_BASE_VALUE", remaining)
     api:AddRushContribution(api.Strength)

@@ -17,7 +17,7 @@ function OnContact(api)
     if api.Impact == nil or api.LinkKey ~= 0 then return end
     local factor = multiplier(api)
     if factor <= 1 then return end
-    if not api:Visit(0, 0) or not api:TryUse() then return end
+    if api:BlockRewardWithShell() or not api:Visit(0, 0) or not api:TryUse() then return end
     api:MultiplyScore(factor)
     status(api)
 end

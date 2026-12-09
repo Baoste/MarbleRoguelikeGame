@@ -1,4 +1,5 @@
 using System;
+using MarblesECS.Presentation;
 using UnityEngine;
 
 namespace MarblesECS.PhysX
@@ -7,14 +8,16 @@ namespace MarblesECS.PhysX
     {
         private void UpdateDevicePresentation()
         {
-            if (EnsureDevicePresentation()) devicePresentation.Sync(simulation.Context);
+            if (EnsureDevicePresentation()) devicePresentation.Sync();
         }
 
-        internal GameObject GetDeviceModel(int id)
+        internal GameObject GetDeviceModel(int id) => GetDeviceView(id)?.Root;
+
+        internal DeviceViewHandle GetDeviceView(int id)
         {
             if (!EnsureDevicePresentation()) return null;
             devicePresentation.SyncModels();
-            return devicePresentation.GetModel(id);
+            return devicePresentation.GetView(id);
         }
 
         private bool EnsureDevicePresentation()
@@ -25,7 +28,7 @@ namespace MarblesECS.PhysX
                 devicePresentation = null;
                 return false;
             }
-            devicePresentation ??= new MarblesECS.Presentation.DevicePresentation(bridge);
+            devicePresentation ??= new DevicePresentation(bridge, simulation.Context);
             return true;
         }
 

@@ -26,7 +26,7 @@
 
 ```lua
 function OnContact(api)
-    if not api:Trigger() then return end
+    if api:BlockRewardWithShell() or not api:Visit(0, 1) or not api:TryUse() then return end
     api:MultiplyScore(api.ScoreMultiplier)
 end
 ```
@@ -339,6 +339,7 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 | `Impact` | [DeviceImpactInfo?](#deviceimpactinfo) | 只读 | 仅带真实碰撞几何的接触非空；逐球更新、范围查询、Trigger 和滞留完成为 nil。 |
 | `BallId` | `string` | 只读 | 稳定 ID，格式为“回合:出生序号”；避免 64 位序号转换为 Lua 浮点数。 |
 | `Value` | `number` | 只读 | 当前 `BALL_BASE_VALUE`，含属性修正，不含 RUSH 临时加值。 |
+| `ShellRemaining` | `integer` | 只读 | 当前剩余外壳点数。普通珠和已破壳珠为 0。 |
 | `EffectiveValue` | `number` | 只读 | 当前基础价值加 RUSH 临时加值。 |
 | `DeviceScoreMultiplier` | `number` | 只读 | 球持有的装置倍率乘积，读取范围为 0–1000。 |
 | `EffectiveDeviceScoreMultiplier` | `number` | 只读 | 球持有的装置倍率乘以当前有效的全盘倍率，读取范围为 0–1000。 |
@@ -360,6 +361,8 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 
 | 方法 | 返回值 | 用途 |
 | --- | --- | --- |
+| [BlockRewardWithShell()](#blockrewardwithshell) | `boolean` | 在有效接触中让外壳吸收一次常规收益。 |
+| [TryDamageShell(points)](#trydamageshell) | `integer` | 按给定点数削壳，返回实际削减量。 |
 | [Trigger(visitKey = 0)](#trigger) | `boolean` | 检查访问和冷却，登记耐久及通用修正。 |
 | [TryPrepareTrigger(visitKey = 0)](#trypreparetrigger) | `boolean` | 同类触发准备，不扣耐久。 |
 | [Visit(visitKey, maximum, inheritOnCopy = false)](#visit) | `boolean` | 访问去重，不使用公共冷却。 |
@@ -380,6 +383,20 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 | [CreateSplitBatch(count, inheritVisits = true)](#createsplitbatch) | `DeviceSplitBatch` | 等分请求。 |
 | [HasCopiedFrom(instanceId)](#hascopiedfrom) / [HasSplitFrom(instanceId)](#hassplitfrom) | `boolean` | 查询生成祖先。 |
 | [BreakPinsOnCross()](#breakpinsoncross) / [RemoveDevice()](#removedevice) | `void` | 移除普通钉 / 当前装置。 |
+
+<a id="blockrewardwithshell"></a>
+
+### BlockRewardWithShell() → boolean
+
+收益装置先检查自己的接触条件，再调用此方法。返回 `true` 时应立即结束该次收益回调，哪怕这次接触刚好将外壳打到 0。带壳接触尝试削减 1 点外壳，同球同实例同固定步中已经削壳的接触也返回 `true`。后续有效接触可走原有 `Visit`、`Trigger` 或 `TryUse`。
+
+<a id="trydamageshell"></a>
+
+### TryDamageShell(points) → integer
+
+`points` 是正整数。削减 `min(points, ShellRemaining)`，成功时从当前实例扣 1 耐久并同步外壳。回调限于实体碰撞或触发区域的 `OnContact`，以球、装置实例与固定步去重。方法跳过正在公共冷却的装置。削壳访问使用独立记录，无需预先调用 `Visit`、`Trigger` 或 `TryUse`。零壳、无耐久、参数非正、连线接触、逐球更新及延时回调返回 0。扣到最后一次耐久时，本次削壳先完成，实例随后进入原有的耗尽清理。
+
+削壳保留球的运动和价值。耐久登记直接走底层扣除，避开通用倍率、RUSH 和普通收益访问。破凝钉用 `api:TryDamageShell(2)`，全部破壳可用 `api:TryDamageShell(api.ShellRemaining)`。复制、分出和等分请求在父球仍带壳时拒绝提交，成功生成的子珠继承父珠类型，出生壳值为 0。PhysX 接触在同一固定步内按子步顺序处理，同子步沿用优先级和目标 ID 排序。出口仍在当步的装置效果处理完成后结算。
 
 <a id="trigger"></a>
 

@@ -3,19 +3,31 @@ namespace MarblesECS
     public sealed partial class MarbleSimulation
     {
         public bool ShopOpen => dayFlow != null && dayFlow.ShopOpen;
+        public bool UsesPermissionCatalog => dayFlow != null && dayFlow.UsesPermissionCatalog;
         public bool ShopCommandsAvailable => CanChangeShop && dayFlow.AllowsShopping;
         private bool CanChangeShop => !insidePhysicsStep && !startingDay && dayFlow != null;
 
         public bool TryOpenShop(long version) => CanChangeShop && dayFlow.TryOpenShop(version);
         public bool TryCloseShop(long version) => CanChangeShop && dayFlow.TryCloseShop(version);
 
+        public DevicePermissionSnapshot[] GetDevicePermissionCatalog() =>
+            dayFlow?.GetPermissionCatalog() ?? System.Array.Empty<DevicePermissionSnapshot>();
+
+        public bool TryBuyDevicePermission(long version, uint deviceId, out string error)
+        {
+            ThrowIfDisposed();
+            if (!CanChangeShop) { error = "晨间终端尚未就绪。"; return false; }
+            return dayFlow.TryBuyDevicePermission(version, deviceId, out error);
+        }
+
         public bool BuyOffer(int index, uint expectedId = 0)
         {
             ThrowIfDisposed();
-            return ShopCommandsAvailable && CampaignShopSystem.Buy(context, index, CurrentDayDefinition.DailyLoadout, expectedId);
+            return !UsesPermissionCatalog && ShopCommandsAvailable &&
+                CampaignShopSystem.Buy(context, index, CurrentDayDefinition.DailyLoadout, expectedId);
         }
 
-        public bool CanRefreshDailyShop => ShopCommandsAvailable && CurrentDayDefinition.DailyLoadout != null &&
+        public bool CanRefreshDailyShop => !UsesPermissionCatalog && ShopCommandsAvailable && CurrentDayDefinition.DailyLoadout != null &&
             CampaignShopSystem.CanRefresh(context, CurrentDayDefinition.DailyLoadout);
 
         public bool RefreshShop()

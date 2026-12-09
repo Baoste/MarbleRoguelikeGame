@@ -35,6 +35,7 @@ function OnContact(api)
     if api.LinkKey ~= 0 or api.Impact ~= nil or api.RemainingDurability == 0 or api.HeldCount > 0 then return end
     if api:HasSplitFrom(api.InstanceId) or api.Value < 1 or api.Parameter <= 0 or api.Parameter > 60 or api.Strength <= 0 then return end
     if api.Range < 1 or api.Range > 90 then return end
+    if api:BlockRewardWithShell() then return end
     local part = api:CreatePortion(1)
     if not part:TrySetSize(radius, mass) or not part.CanSplit or not api:Visit(0, 0) then return end
     if api.Motion:TryHold(api.Parameter) then
