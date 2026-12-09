@@ -13,6 +13,7 @@ namespace MarblesECS.Presentation
         private readonly RectTransform prompt;
         private readonly TextMeshProUGUI promptText;
         private readonly RectTransform reader;
+        private readonly RectTransform noteCard;
         private readonly TextMeshProUGUI noteText;
         private readonly UnityEngine.UI.Image fade;
         private readonly TMP_FontAsset font;
@@ -41,6 +42,7 @@ namespace MarblesECS.Presentation
             Stretch(reader, Vector2.zero);
             Image(reader, new Color(0, 0, 0, .68f));
             var card = Rect("Note Card", reader);
+            noteCard = card;
             card.anchorMin = card.anchorMax = new Vector2(.5f, .5f);
             card.sizeDelta = new Vector2(650, 230);
             Image(card, Paper);
@@ -78,10 +80,12 @@ namespace MarblesECS.Presentation
             promptText.text = value ?? string.Empty;
         }
 
-        internal void ShowNote(string value)
+        internal void ShowNote(string value, int supplyRows = 0)
         {
             reader.gameObject.SetActive(value != null);
             noteText.text = value ?? string.Empty;
+            noteCard.sizeDelta = supplyRows > 1 ? new Vector2(1000, 450)
+                : supplyRows == 1 ? new Vector2(740, 320) : new Vector2(650, 230);
         }
 
         internal Transform PlaceNote(Transform anchor, string content)

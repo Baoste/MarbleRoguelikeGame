@@ -17,6 +17,7 @@ namespace MarblesECS
         private readonly LauncherMovementState movementState;
         private readonly LauncherMovementInput movementInput;
         private readonly ShopOfferData[] offers;
+        private readonly TrainingStockData[] trainingStock;
         private readonly AttributeValue[] playerValues;
         private readonly AttributeModifierData[] playerModifiers;
         private readonly DayBenefitProgress[] benefits;
@@ -43,6 +44,7 @@ namespace MarblesECS
             movementState = manager.GetComponentData<LauncherMovementState>(context.LauncherEntity);
             movementInput = manager.GetComponentData<LauncherMovementInput>(context.LauncherEntity);
             if (!preserveMorningProgress) offers = CopyBuffer<ShopOfferData>(manager, context.RoundEntity);
+            trainingStock = CopyBuffer<TrainingStockData>(manager, context.RoundEntity);
             playerValues = CopyBuffer<AttributeValue>(manager, context.PlayerEntity);
             playerModifiers = CopyBuffer<AttributeModifierData>(manager, context.PlayerEntity);
             benefits = CopyBuffer<DayBenefitProgress>(manager, context.RoundEntity);
@@ -125,6 +127,7 @@ namespace MarblesECS
             if (!preserveMorningProgress) context.NextStableId = stableId;
             context.StepSeconds = stepSeconds;
             WriteBuffer(manager, context.RoundEntity, offers);
+            WriteBuffer(manager, context.RoundEntity, trainingStock);
             WriteBuffer(manager, context.PlayerEntity, playerValues);
             WriteBuffer(manager, context.PlayerEntity, playerModifiers);
             WriteBuffer(manager, context.RoundEntity, benefits);

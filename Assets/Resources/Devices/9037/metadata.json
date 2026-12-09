@@ -1,0 +1,8 @@
+{
+  "name": "强弹器",
+  "description": "沿盘面反射撞来的血珠并提高出射速度。可作用于带壳血珠，实际改速时消耗耐久。",
+  "biomassScrapPrice": 12,
+  "rarity": "common",
+  "durability": 30,
+  "type": "device"
+}

@@ -86,6 +86,7 @@ namespace MarblesECS
             features.Generation++; features.SplitConsumed = true; features.SpawnSourceId = sourceId; features.MovedTick = c.Round.Tick;
             var spawn = new AttributeRuntime.Spawn { Values = values, Features = features, Count = 1,
                 Shell = c.Manager.GetComponentData<MarbleShell>(parent).WithoutShell(),
+                PassiveBounce = TimedPassiveBounceSystem.Get(c, parent),
                 Quote = new ShotQuote(0, 0, radius, mass, value, childScore.BaseMultiplier) };
             bool last = total == value;
             if (!ContentSpawnSystem.Create(c, spawn, position, c.Manager.GetComponentData<Transform3D>(parent).Rotation,

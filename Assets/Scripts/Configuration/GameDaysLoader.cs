@@ -80,6 +80,12 @@ namespace MarblesECS
                         ? ReadInteger(entry, "clearCompanyScripReward", 0, CampaignWalletSystem.MaxBalance) : 0;
                     var production = entry.Has("productionSettings")
                         ? ReadProductionSettings(entry.Object("productionSettings"), defaultProduction) : defaultProduction;
+                    var trainingStock = ReadTrainingStock(entry, devices, loadout, production);
+                    var morningPrep = ReadMorningPrep(entry);
+                    bool skipMorningPrep = entry.Bool("skipMorningPrep", false);
+                    bool requireBriefing = entry.Bool("requireMorningPrepBeforeLoadout", false);
+                    if (requireBriefing && (skipMorningPrep || morningPrep.Length == 0 || loadout == null))
+                        throw entry.Error("requireMorningPrepBeforeLoadout (requires morningPrep and a daily loadout)");
                     if (production.RequiresFullSupply)
                     {
                         if (balance.Content == null) throw entry.Error("productionSettings.originalMarbleQuota (requires GameContent)");
@@ -87,12 +93,16 @@ namespace MarblesECS
                             throw entry.Error("productionSettings.originalMarbleQuota (one blood per original marble must be available at the start)");
                     }
                     var successRequirements = ReadSuccessRequirements(entry, devices, loadout);
-                    var marbleSupply = ReadMarbleSupply(entry, marbleTypes, production.OriginalMarbleQuota);
+                    var materialBatches = ReadMaterialBatches(entry, marbleTypes, production.OriginalMarbleQuota);
+                    var marbleSupply = entry.Has("marbleSupply")
+                        ? ReadMarbleSupply(entry, "marbleSupply", marbleTypes, production.OriginalMarbleQuota)
+                        : Array.Empty<MarbleSupplyEntry>();
                     if (successRequirements.Length != 0 && balance.Content == null)
                         throw entry.Error("successRequirements (requires GameContent)");
                     return new DayDefinition(id, order, targetScore, features, boardLayoutFile,
-                        boardLayout, ReadMorningPrep(entry), ReadRefs(entry, "eventIds", events), dayRules, loadout, blood,
-                        scrap, clearScrip, entry.Bool("skipMorningPrep", false), production, successRequirements, marbleSupply);
+                        boardLayout, morningPrep, ReadRefs(entry, "eventIds", events), dayRules, loadout, blood,
+                        scrap, clearScrip, skipMorningPrep, production, successRequirements, marbleSupply, trainingStock, requireBriefing,
+                        materialBatches, entry.Bool("employeeQualificationOnClear", false));
                 }, required: true);
                 var ordered = new List<DayDefinition>(days.Values);
                 ordered.Sort((a, b) => a.Order.CompareTo(b.Order));
@@ -111,9 +121,9 @@ namespace MarblesECS
             }
         }
 
-        private static Dictionary<string, int> ReadMarbleTypes(ConfigFields input)
+        private static Dictionary<string, (int shell, float passiveBounceScale)> ReadMarbleTypes(ConfigFields input)
         {
-            var types = new Dictionary<string, int>(StringComparer.Ordinal) { { MarbleShell.NormalTypeId, 0 } };
+            var types = new Dictionary<string, (int, float)>(StringComparer.Ordinal) { { MarbleShell.NormalTypeId, (0, 1) } };
             var rows = input.Array("marbleTypes", optional: true);
             for (int i = 0; i < rows.Count; i++)
             {
@@ -122,30 +132,54 @@ namespace MarblesECS
                 if (id.Length == 0 || id.Length > 60 || id.Any(c => !(c >= 'a' && c <= 'z' ||
                     c >= '0' && c <= '9' || c == '-' || c == '_')) || types.ContainsKey(id))
                     throw row.Error("typeId (expected a unique lowercase resource folder name)");
-                types.Add(id, (int)ReadInteger(row, "initialShell", 0, int.MaxValue));
+                double scale = row.Number("passiveBounceScale", 1, optional: true);
+                if (!MarbleRules.IsFinite(scale) || scale < 0 || scale > 1) throw row.Error("passiveBounceScale (expected 0–1)");
+                int shell = (int)ReadInteger(row, "initialShell", 0, int.MaxValue);
+                types.Add(id, (shell, (float)scale));
             }
             return types;
         }
 
-        private static MarbleSupplyEntry[] ReadMarbleSupply(ConfigFields day, Dictionary<string, int> types, int quota)
+        private static MarbleSupplyBatch[] ReadMaterialBatches(ConfigFields day,
+            Dictionary<string, (int shell, float passiveBounceScale)> types, int quota)
         {
-            if (!day.Has("marbleSupply")) return Array.Empty<MarbleSupplyEntry>();
-            if (quota <= 0) throw day.Error("marbleSupply (requires originalMarbleQuota)");
-            var rows = day.Array("marbleSupply");
+            if (!day.Has("materialBatches")) return Array.Empty<MarbleSupplyBatch>();
+            if (day.Has("marbleSupply")) throw day.Error("materialBatches (specify only one of materialBatches and marbleSupply)");
+            if (quota <= 0) throw day.Error("materialBatches (requires originalMarbleQuota)");
+
+            var rows = day.Array("materialBatches");
+            var batches = new MarbleSupplyBatch[rows.Count];
+            long total = 0;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var batch = ConfigFields.From(rows[i], $"{day.Context}/materialBatches[{i}]");
+                int count = (int)ReadInteger(batch, "count", 1, quota);
+                batches[i] = new MarbleSupplyBatch(count, ReadMarbleSupply(batch, "marbles", types, count));
+                total += count;
+            }
+            if (total != quota) throw day.Error("materialBatches (batch sizes must sum to originalMarbleQuota)");
+            return batches;
+        }
+
+        private static MarbleSupplyEntry[] ReadMarbleSupply(ConfigFields source, string field,
+            Dictionary<string, (int shell, float passiveBounceScale)> types, int countRequired)
+        {
+            if (countRequired <= 0) throw source.Error($"{field} (requires originalMarbleQuota)");
+            var rows = source.Array(field);
             var supply = new MarbleSupplyEntry[rows.Count];
             var seen = new HashSet<string>(StringComparer.Ordinal);
             long total = 0;
             for (int i = 0; i < rows.Count; i++)
             {
-                var row = ConfigFields.From(rows[i], $"{day.Context}/marbleSupply[{i}]");
+                var row = ConfigFields.From(rows[i], $"{source.Context}/{field}[{i}]");
                 string id = row.String("typeId");
-                if (!types.TryGetValue(id, out int points) || !seen.Add(id))
+                if (!types.TryGetValue(id, out var type) || !seen.Add(id))
                     throw row.Error("typeId (expected a unique, configured marble type)");
-                int count = (int)ReadInteger(row, "count", 1, quota);
-                supply[i] = new MarbleSupplyEntry(id, count, points);
+                int count = (int)ReadInteger(row, "count", 1, countRequired);
+                supply[i] = new MarbleSupplyEntry(id, count, type.shell, type.passiveBounceScale);
                 total += count;
             }
-            if (total != quota) throw day.Error("marbleSupply (counts must sum to originalMarbleQuota)");
+            if (total != countRequired) throw source.Error($"{field} (counts must sum to {countRequired})");
             return supply;
         }
 
@@ -182,6 +216,31 @@ namespace MarblesECS
                 requirements[i] = new DaySuccessRequirement(id, benefit, count);
             }
             return requirements;
+        }
+
+        private static TrainingStockEntry[] ReadTrainingStock(ConfigFields day, Dictionary<uint, DeviceDefinition> devices,
+            DailyLoadoutDefinition loadout, ProductionSettings production)
+        {
+            var array = day.Array("trainingStock", optional: true);
+            if (!production.UsesTrainingStock)
+            {
+                if (day.Has("trainingStock")) throw day.Error("trainingStock (requires deviceSupply TrainingStock)");
+                return Array.Empty<TrainingStockEntry>();
+            }
+            if (array.Count == 0 || loadout == null || loadout.Shop != null)
+                throw day.Error("trainingStock (requires stock entries and a daily loadout without shop draws)");
+            var result = new TrainingStockEntry[array.Count];
+            var ids = new HashSet<uint>();
+            for (int i = 0; i < array.Count; i++)
+            {
+                var entry = ConfigFields.From(array[i], $"{day.Context}/trainingStock[{i}]");
+                uint id = (uint)ReadInteger(entry, "deviceId", 1, uint.MaxValue);
+                if (!loadout.UnlockedPegIds.Contains(id) || devices[id].PurchaseQuantity != 1 || !ids.Add(id))
+                    throw entry.Error("deviceId (expected a unique, installable single-instance device)");
+                int count = (int)ReadInteger(entry, "count", 1, int.MaxValue);
+                result[i] = new TrainingStockEntry(id, count, entry.Bool("requiresPermanentPermission", false));
+            }
+            return result;
         }
 
         private static BloodProgressionDefinition ReadBloodProgression(ConfigFields fields, GameBalance balance,

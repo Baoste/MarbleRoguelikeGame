@@ -9,6 +9,8 @@
       { "deviceId": 9034, "method": "Initial" },
       { "deviceId": 113, "method": "DayClear", "clearDayId": "day0" },
       { "deviceId": 9035, "method": "DayClear", "clearDayId": "day1" },
+      { "deviceId": 9037, "method": "DayClear", "clearDayId": "day2" },
+      { "deviceId": 9038, "method": "DayClear", "clearDayId": "day3" },
       { "deviceId": 9036, "method": "DayClear", "clearDayId": "day4" },
       { "deviceId": 9018, "method": "CompanyScrip", "companyScripPrice": 2, "earliestDayId": "day1" }
     ]
@@ -16,7 +18,8 @@
   "defaultProductionFeatures": [],
   "marbleTypes": [
     { "typeId": "clotted", "initialShell": 2 },
-    { "typeId": "hardened", "initialShell": 6 }
+    { "typeId": "hardened", "initialShell": 6 },
+    { "typeId": "slipstream", "initialShell": 0, "passiveBounceScale": 0.12 }
   ],
   "defaultProductionSettings": {
     "deviceSupply": "SelectedTypes",
@@ -65,7 +68,7 @@
       "order": 2,
       "targetScore": 500,
       "clearCompanyScripReward": 4,
-      "initialBiomassScrap": 64,
+      "initialBiomassScrap": 12,
       "maxLoadoutTypeCount": 3,
       "loadoutSelectionMode": "Manual",
       "boardLayout": "Day0.json",
@@ -83,7 +86,7 @@
       "order": 3,
       "targetScore": 500,
       "clearCompanyScripReward": 6,
-      "initialBiomassScrap": 74,
+      "initialBiomassScrap": 12,
       "maxLoadoutTypeCount": 3,
       "loadoutSelectionMode": "Manual",
       "boardLayout": "Day0.json",
@@ -105,36 +108,122 @@
       "order": 4,
       "targetScore": 600,
       "clearCompanyScripReward": 0,
-      "initialBiomassScrap": 8,
+      "initialBiomassScrap": 12,
       "maxLoadoutTypeCount": 3,
-      "boardLayout": "Day0.json"
+      "boardLayout": "Day0.json",
+      "marbleSupply": [
+        { "typeId": "normal", "count": 60 },
+        { "typeId": "clotted", "count": 15 },
+        { "typeId": "slipstream", "count": 25 }
+      ],
+      "morningPrep": [
+        {
+          "objectiveId": "read-slipstream-supply",
+          "type": "ReadNote",
+          "anchorId": "desk",
+          "text": "今天有 25 颗带青白高光的滑流血珠。它们反弹较弱，容易快速穿过盘面。用新解锁的强弹器，把滑流血珠弹向下游的收益装置。\n\n今日指标为 600 分。发完 100 颗原珠，盘面排空后自动结算。"
+        }
+      ]
     },
     {
       "dayId": "day4",
       "order": 5,
       "targetScore": 600,
       "clearCompanyScripReward": 0,
-      "initialBiomassScrap": 8,
+      "initialBiomassScrap": 0,
       "maxLoadoutTypeCount": 3,
-      "boardLayout": "Day0.json"
+      "boardLayout": "Day0.json",
+      "productionSettings": { "deviceSupply": "TrainingStock" },
+      "trainingStock": [
+        { "deviceId": 9033, "count": 2 },
+        { "deviceId": 9034, "count": 3 },
+        { "deviceId": 113, "count": 2 },
+        { "deviceId": 9035, "count": 3 },
+        { "deviceId": 9037, "count": 2 },
+        { "deviceId": 9038, "count": 2 },
+        { "deviceId": 9018, "count": 1, "requiresPermanentPermission": true }
+      ],
+      "marbleSupply": [
+        { "typeId": "normal", "count": 40 },
+        { "typeId": "clotted", "count": 30 },
+        { "typeId": "slipstream", "count": 30 }
+      ],
+      "morningPrep": [
+        {
+          "objectiveId": "read-training-stock",
+          "type": "ReadNote",
+          "anchorId": "desk",
+          "text": "今天使用公司发放的实训装置。在终端确认清单，从机台卡片免费安装。装置耗尽后，可用同型剩余件数补装。"
+        }
+      ]
     },
     {
       "dayId": "day5",
       "order": 6,
       "targetScore": 800,
       "clearCompanyScripReward": 0,
-      "initialBiomassScrap": 8,
-      "maxLoadoutTypeCount": 3,
-      "boardLayout": "Day0.json"
+      "initialBiomassScrap": 50,
+      "maxLoadoutTypeCount": 5,
+      "loadoutSelectionMode": "Manual",
+      "boardLayout": "Day0.json",
+      "requireMorningPrepBeforeLoadout": true,
+      "marbleSupply": [
+        { "typeId": "normal", "count": 45 },
+        { "typeId": "clotted", "count": 20 },
+        { "typeId": "slipstream", "count": 15 },
+        { "typeId": "hardened", "count": 20 }
+      ],
+      "morningPrep": [
+        {
+          "objectiveId": "read-hardened-supply",
+          "type": "ReadNote",
+          "anchorId": "desk",
+          "text": "硬化珠有 6 点外壳。可用重型破凝器，或用破凝钉配合运动装置。\n在终端选择最多 5 种已解锁装置。"
+        }
+      ]
     },
     {
       "dayId": "day6",
       "order": 7,
       "targetScore": 1000,
       "clearCompanyScripReward": 0,
-      "initialBiomassScrap": 8,
-      "maxLoadoutTypeCount": 3,
-      "boardLayout": "Day0.json"
+      "initialBiomassScrap": 50,
+      "maxLoadoutTypeCount": 5,
+      "loadoutSelectionMode": "Manual",
+      "boardLayout": "Day0.json",
+      "requireMorningPrepBeforeLoadout": true,
+      "employeeQualificationOnClear": true,
+      "materialBatches": [
+        { "count": 25, "marbles": [
+          { "typeId": "normal", "count": 20 },
+          { "typeId": "clotted", "count": 5 }
+        ] },
+        { "count": 25, "marbles": [
+          { "typeId": "normal", "count": 8 },
+          { "typeId": "clotted", "count": 15 },
+          { "typeId": "slipstream", "count": 2 }
+        ] },
+        { "count": 25, "marbles": [
+          { "typeId": "normal", "count": 5 },
+          { "typeId": "clotted", "count": 3 },
+          { "typeId": "slipstream", "count": 15 },
+          { "typeId": "hardened", "count": 2 }
+        ] },
+        { "count": 25, "marbles": [
+          { "typeId": "normal", "count": 2 },
+          { "typeId": "clotted", "count": 2 },
+          { "typeId": "slipstream", "count": 3 },
+          { "typeId": "hardened", "count": 18 }
+        ] }
+      ],
+      "morningPrep": [
+        {
+          "objectiveId": "read-employee-exam",
+          "type": "ReadNote",
+          "anchorId": "desk",
+          "text": "正式员工考核"
+        }
+      ]
     }
   ],
   "events": [],

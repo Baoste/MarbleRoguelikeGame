@@ -87,6 +87,10 @@ namespace MarblesECS
             owner.RecordEffect(TimedGravitySystem.Set(Context, ball, source.InstanceId, scale, seconds, resetOnOtherDevice));
         /// <summary>Removes the temporary scale, retaining current base gravity and unrelated modifiers.</summary>
         public bool TryClearGravityScale() => owner.RecordEffect(TimedGravitySystem.Clear(Context, ball));
+        public float BasePassiveBounceScale => Context.Manager.GetComponentData<MarbleShell>(ball).PassiveBounceScale;
+        /// <summary>Temporarily overrides the scale applied to combined passive bounce.</summary>
+        public bool TrySetPassiveBounceScale(float scale, float seconds) =>
+            owner.RecordEffect(TimedPassiveBounceSystem.Set(Context, ball, source.InstanceId, scale, seconds));
         private bool Owns(DeviceEndpoint endpoint) => endpoint != null && ReferenceEquals(endpoint.Owner, this);
     }
 

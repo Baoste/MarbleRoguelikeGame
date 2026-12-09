@@ -790,6 +790,7 @@ Build 阶段的一次库存提交上下文。源码：[DeviceOfferContext.cs](..
 | `Position` | `Vector3` | 只读 | 当前球世界中心。 |
 | `Velocity` | `Vector3` | 只读 | 当前世界线速度，可能已包含碰撞反弹。 |
 | `Speed` | `number` | 只读 | Velocity 的长度。 |
+| `BasePassiveBounceScale` | `number` | 只读 | 珠型的被动反弹系数。未配置的珠型取 1。 |
 | `Source` | [DeviceEndpoint](#deviceendpoint) | 只读 | 当前来源装置的出口快照。 |
 
 ### 方法索引
@@ -809,6 +810,7 @@ Build 阶段的一次库存提交上下文。源码：[DeviceOfferContext.cs](..
 | [TrySetHeldVisible(visible)](#devicemotionapi-trysetheldvisible) | `boolean` | 设置本装置滞留球的显示。 |
 | [TrySetGravityScale(scale, seconds, resetOnOtherDevice)](#devicemotionapi-trysetgravityscale) | `boolean` | 设置临时重力倍率。 |
 | [TryClearGravityScale()](#devicemotionapi-trycleargravityscale) | `boolean` | 移除临时重力倍率。 |
+| [TrySetPassiveBounceScale(scale, seconds)](#devicemotionapi-trysetpassivebouncescale) | `boolean` | 限时替换被动反弹系数。 |
 
 <a id="devicemotionapi-finddevice"></a>
 
@@ -928,7 +930,22 @@ destination.Position
 
 无参数。有临时效果时移除并返回 true；没有时返回 false。保留当前基础属性及其他修正。
 
-上述运动接口不隐式扣耐久。成功的运动/滞留/重力操作登记作用历史；成功即时运动还使本逻辑步后续交互跳过该球，避免使用旧接触位置重复处理。
+<a id="devicemotionapi-trysetpassivebouncescale"></a>
+
+### TrySetPassiveBounceScale(scale, seconds) → boolean
+
+| 参数 | 类型 | 限制 |
+| --- | --- | --- |
+| `scale` | `number` | 有限 `[0, 1]`。 |
+| `seconds` | `number` | 有限 `(0, 60]`。 |
+
+把系数应用在 `max(BALL_BOUNCE, 碰撞面反弹值)` 上，影响球与静态或运动学碰撞面的后续被动反弹。当前速度、主动出射、切向速度和重力各自按原运动指令处理。重复调用替换系数、来源和截止时间。非法参数、来源未放置或球无法运动时返回 false。
+
+时长使用模拟时间。到期恢复珠型系数。已提交的效果在装置自然耗尽后持续到期。主动移除或收回来源时立即恢复。派生珠继承父珠剩余的时效，回收球或结束回合时清理对应球状态。
+
+上述运动接口不隐式扣耐久。成功的运动、滞留或限时修正会登记作用历史。成功即时运动会让本逻辑步后续逐球更新跳过该球。需要按有效作用计费时，可先用 `TryPrepareTrigger()` 验证触发条件，运动成功后用 `TryUse()` 登记一次使用。强弹器和减速器都使用这条路径。
+
+滑流表现包从已经提交的效果收到 `OnPassiveBounceChanged(typeId, remainingSeconds)`。表现 Lua 返回尾迹保留秒数和缩短效果的播放秒数，播放最多持续到模拟效果结束。`OnSpawn(typeId)` 返回常规尾迹保留秒数及开始发射尾迹所需的最低速度。
 
 <a id="deviceendpoint"></a>
 

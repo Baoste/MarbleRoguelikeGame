@@ -18,7 +18,7 @@ using Object = UnityEngine.Object;
 
 namespace MarblesECS.Tests
 {
-    public sealed class DaySceneTests
+    public sealed partial class DaySceneTests
     {
         private Scene testScene, localScene;
         private GameObject machine, board;
@@ -31,6 +31,38 @@ namespace MarblesECS.Tests
             if (board) Object.Destroy(board);
             if (testScene.IsValid() && testScene.isLoaded) yield return SceneManager.UnloadSceneAsync(testScene);
             if (localScene.IsValid()) yield return Until(() => !localScene.isLoaded, "local physics scene unload");
+        }
+
+        [UnityTest]
+        public IEnumerator PermissionCatalogSortsUnlockedDevicesFirstAndMovesNewPurchase()
+        {
+            const uint seed = 12345;
+            var campaign = GameDaysLoader.Load(GameBalanceLoader.Load());
+            var store = new ChapterSaveStore(Path.Combine(NewChapterFixtureDirectory(), "chapter-campaign.json"));
+            var firstDay = new ChapterSaveData
+            {
+                sequenceId = campaign.SequenceId, dayId = campaign.Days[0].DayId, runSeed = seed, randomState = seed
+            };
+            var secondDay = firstDay.WithClear(campaign.Days[0], campaign.Days[1], seed, new[] { 113u });
+            Assert.That(store.TryCommit(firstDay, secondDay, out string error), Is.True, error);
+
+            yield return LoadTestScene(controller => controller.ChapterSaveStoreOverride = store);
+            var game = InTestScene<MarbleGameController>();
+            yield return Until(() => game.IsReady, "Day 2 machine loads");
+            localScene = game.PhysicsRoot.gameObject.scene;
+            Assert.That(game.TryOpenShop(game.Day.Version), Is.True);
+            var shop = InTestScene<ShopUI>();
+            yield return Until(() => shop.ShopCanvasGroup.interactable, "permission catalog opens");
+            var daily = shop.ShopCanvasGroup.transform.Find("Daily Loadout");
+            AssertPermissionOrder(daily, game.Balance, 113, 9033, 9034);
+
+            PermissionCard(daily, 9018).onClick.Invoke();
+            var action = daily.Find("装置详情/装置操作").GetComponent<Button>();
+            Assert.That(action.IsInteractable(), Is.True);
+            action.onClick.Invoke();
+            AssertPermissionOrder(daily, game.Balance, 113, 9018, 9033, 9034);
+            Assert.That(PermissionDetail(daily, "名称"), Is.EqualTo("复制体"));
+            Assert.That(action.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("加入背包"));
         }
 
         [UnityTest]
@@ -179,6 +211,7 @@ namespace MarblesECS.Tests
             {
                 controller.RefreshRandomSeedOnNewRun = false;
                 controller.ChapterSaveStoreOverride = store;
+                controller.ConfigureDayCampaign(WithChapterRegressionBudgets);
             }
             yield return LoadTestScene(ConfigureChapter);
             var game = InTestScene<MarbleGameController>();
@@ -517,7 +550,7 @@ namespace MarblesECS.Tests
             Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(64));
             Assert.That(game.BeginRound(), Is.True);
             game.AutoMoveLauncher = false;
-            var supply = MarbleSupplyDefinition.Prepare(game.CurrentDayDefinition.MarbleSupply, 100, game.Day.RandomState);
+            var supply = MarbleSupplyDefinition.Prepare(game.CurrentDayDefinition, game.Day.RunSeed, game.Day.RandomState);
             valuePeg = multiplierPeg = 0;
             int lightWear = 25;
             for (int launched = 0; launched < 100; launched++)
@@ -579,8 +612,29 @@ namespace MarblesECS.Tests
             Environment.GetEnvironmentVariable("MARBLES_PHASE3_REPORTS") ??
             Path.Combine(Application.dataPath, "..", ".utmp", "chapter1-phase2"), "fixtures", Guid.NewGuid().ToString("N")));
 
+        private static DayCampaignDefinition WithChapterRegressionBudgets(GameBalance _, DayCampaignDefinition campaign)
+        {
+            // Replay the recorded Phase 2–4 routes with their original budgets independently of the current content balance.
+            var days = campaign.Days.ToArray();
+            long[] budgets = { 64, 74, 98 };
+            for (int i = 0; i < budgets.Length; i++)
+            {
+                var day = days[i + 1];
+                days[i + 1] = day.WithSetup(day.BoardLayoutFile, day.BoardLayout, budgets[i], day.DailyLoadout, day.SkipMorningPrep);
+            }
+            return campaign.WithDays(days);
+        }
+
         private static Button PermissionCard(Transform daily, uint id) =>
             daily.Find($"装置目录/装置列表/视窗/卡片/装置 {id}").GetComponent<Button>();
+
+        private static void AssertPermissionOrder(Transform daily, GameBalance balance, params uint[] unlockedIds)
+        {
+            var lockedIds = balance.Devices.Select(device => device.Id).Except(unlockedIds).OrderBy(id => id);
+            var expected = unlockedIds.Concat(lockedIds).Select(id => $"装置 {id}");
+            var cards = daily.Find("装置目录").GetComponentsInChildren<Button>();
+            Assert.That(cards.Select(card => card.name), Is.EqualTo(expected));
+        }
 
         private static string PermissionDetail(Transform daily, string label) =>
             daily.Find("装置详情/" + label).GetComponent<TMP_Text>().text;

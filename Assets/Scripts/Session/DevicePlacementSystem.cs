@@ -74,10 +74,12 @@ namespace MarblesECS
             return true;
         }
 
-        internal static void RemovePhysicsPlacement(SimulationContext context, int id)
+        internal static void RemovePhysicsPlacement(SimulationContext context, int id, bool exhausted = false)
         {
             (context.Physics as IMarbleDevicePhysics)?.RemoveDevice(id);
             context.Transients.RemoveSource(id);
+            // The marble owns any interval already committed by a naturally exhausted device.
+            if (!exhausted) TimedPassiveBounceSystem.RemoveSource(context, id);
         }
 
         internal static void MarkLayoutChanged(SimulationContext context)

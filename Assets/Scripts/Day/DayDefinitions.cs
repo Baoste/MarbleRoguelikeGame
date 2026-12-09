@@ -45,6 +45,8 @@ namespace MarblesECS
         internal DayCampaignDefinition(int schemaVersion, string id, long startingCompanyScrip,
             DayDefinition[] days, DayRuleDefinition[] campaignRules, DeviceUnlockCatalog deviceUnlocks = null)
         {
+            if (days.Any(day => day.EmployeeQualificationOnClear && (deviceUnlocks == null || day != days[days.Length - 1])))
+                throw new ArgumentException("employeeQualificationOnClear requires the final day of a chapter with saved device permissions.");
             SchemaVersion = schemaVersion;
             SequenceId = id;
             StartingCompanyScrip = startingCompanyScrip;
@@ -73,10 +75,14 @@ namespace MarblesECS
         public long InitialBiomassScrap { get; }
         public long ClearCompanyScripReward { get; }
         public bool SkipMorningPrep { get; }
+        public bool RequireMorningPrepBeforeLoadout { get; }
         public ProductionSettings Production { get; }
         public DailyLoadoutDefinition DailyLoadout { get; }
         public BloodProgressionDefinition BloodProgression { get; }
         public IReadOnlyList<MarbleSupplyEntry> MarbleSupply { get; }
+        public IReadOnlyList<MarbleSupplyBatch> MaterialBatches { get; }
+        internal bool EmployeeQualificationOnClear { get; }
+        public IReadOnlyList<TrainingStockEntry> TrainingStock { get; }
         public ProductionFeature ProductionFeatures { get; }
         public string BoardLayoutFile { get; }
         public BoardLayoutDefinition BoardLayout { get; }
@@ -90,7 +96,9 @@ namespace MarblesECS
             DayEventDefinition[] events, DayRuleDefinition[] rules, DailyLoadoutDefinition dailyLoadout,
             BloodProgressionDefinition bloodProgression, long initialBiomassScrap, long clearCompanyScripReward, bool skipMorningPrep,
             ProductionSettings production, DaySuccessRequirement[] successRequirements = null,
-            MarbleSupplyEntry[] marbleSupply = null)
+            MarbleSupplyEntry[] marbleSupply = null, TrainingStockEntry[] trainingStock = null,
+            bool requireMorningPrepBeforeLoadout = false,
+            MarbleSupplyBatch[] materialBatches = null, bool employeeQualificationOnClear = false)
         {
             DayId = id;
             Order = order;
@@ -98,10 +106,18 @@ namespace MarblesECS
             InitialBiomassScrap = initialBiomassScrap;
             ClearCompanyScripReward = clearCompanyScripReward;
             SkipMorningPrep = skipMorningPrep;
+            RequireMorningPrepBeforeLoadout = requireMorningPrepBeforeLoadout;
             Production = production;
             DailyLoadout = dailyLoadout;
             BloodProgression = bloodProgression;
-            MarbleSupply = Array.AsReadOnly(marbleSupply ?? Array.Empty<MarbleSupplyEntry>());
+            MaterialBatches = Array.AsReadOnly(materialBatches ?? Array.Empty<MarbleSupplyBatch>());
+            MarbleSupply = Array.AsReadOnly(MaterialBatches.Count == 0
+                ? marbleSupply ?? Array.Empty<MarbleSupplyEntry>()
+                : MaterialBatches.SelectMany(batch => batch.Entries).GroupBy(entry => entry.TypeId, StringComparer.Ordinal)
+                    .Select(group => new MarbleSupplyEntry(group.Key, group.Sum(entry => entry.Count),
+                        group.First().InitialShell, group.First().PassiveBounceScale)).ToArray());
+            EmployeeQualificationOnClear = employeeQualificationOnClear;
+            TrainingStock = Array.AsReadOnly(trainingStock ?? Array.Empty<TrainingStockEntry>());
             ProductionFeatures = features;
             BoardLayoutFile = boardLayoutFile;
             BoardLayout = boardLayout;
@@ -117,9 +133,12 @@ namespace MarblesECS
             var settings = production ?? Production;
             if (MarbleSupply.Count > 0 && settings.OriginalMarbleQuota != Production.OriginalMarbleQuota)
                 throw new ArgumentException("A configured marble supply must match originalMarbleQuota.", nameof(production));
+            if (settings.UsesTrainingStock != (TrainingStock.Count > 0))
+                throw new ArgumentException("Training stock must match the production supply mode.", nameof(production));
             return new DayDefinition(DayId, Order, TargetScore, ProductionFeatures, boardLayoutFile, boardLayout,
                 MorningPrep.ToArray(), Events.ToArray(), Rules.ToArray(), loadout, BloodProgression, initialBiomassScrap, ClearCompanyScripReward,
-                skipMorningPrep, settings, SuccessRequirements.ToArray(), MarbleSupply.ToArray());
+                skipMorningPrep, settings, SuccessRequirements.ToArray(), MarbleSupply.ToArray(), TrainingStock.ToArray(),
+                RequireMorningPrepBeforeLoadout && !skipMorningPrep, MaterialBatches.ToArray(), EmployeeQualificationOnClear);
         }
     }
 

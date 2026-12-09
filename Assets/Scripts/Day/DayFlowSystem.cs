@@ -41,7 +41,7 @@ namespace MarblesECS
                 return state.Phase == DayPhase.Production && state.Result == DayResult.InProgress;
             }
         }
-        internal DayProgressSnapshot Snapshot => new DayProgressSnapshot(State, definition.Days.Count, context.Round.RandomState, Busy);
+        internal DayProgressSnapshot Snapshot => new DayProgressSnapshot(State, definition.Days.Count, context.Round.RandomState, Busy, progress);
         internal bool ShopOpen => State.ShopOpen;
         internal bool AllowsShopping => ShopOpen && !Busy;
         internal bool UsesPermissionCatalog => progress != null;
@@ -65,6 +65,7 @@ namespace MarblesECS
                 });
             context.Manager.AddBuffer<MorningPrepProgress>(context.RoundEntity);
             context.Manager.AddBuffer<DayScripReward>(context.RoundEntity);
+            context.Manager.AddBuffer<TrainingStockData>(context.RoundEntity);
             if (definition.Days.Any(day => day.DailyLoadout != null)) DailyLoadoutSystem.Initialize(context);
             if (progress != null) DailyLoadoutSystem.ApplyChapterPermissions(context, progress, definition.DeviceUnlocks);
             rules = new DayRuleSystem(context);
@@ -84,13 +85,14 @@ namespace MarblesECS
 
         private void RestoreCompletedChapter()
         {
-            simulation.PrepareDayProduction(Current, true);
+            var state = State;
+            simulation.PrepareDayProduction(Current, true, state.RunSeed);
             CampaignWalletSystem.Set(context, GameCurrency.BiomassScrap, 0);
+            context.Manager.GetBuffer<TrainingStockData>(context.RoundEntity).Clear();
             var round = context.Round;
             round.Phase = (byte)RoundPhase.Won;
             round.SettlementComplete = true;
             context.Round = round;
-            var state = State;
             state.Status = DayCampaignStatus.Completed;
             state.DayId = new FixedString128Bytes(Current.DayId);
             state.Phase = DayPhase.Rest;
@@ -157,6 +159,7 @@ namespace MarblesECS
             var state = State;
             if (state.Version != version || state.Status != DayCampaignStatus.Active || state.Phase != DayPhase.WakeUp ||
                 state.ShopOpen || Busy || Current.DailyLoadout == null) return false;
+            if (Current.RequireMorningPrepBeforeLoadout && state.MorningPrepRemaining > 0) return false;
 
             if (!UsesPermissionCatalog && !state.ShopStockReady)
             {
@@ -175,6 +178,8 @@ namespace MarblesECS
 
         internal bool TryBuyDevicePermission(long version, uint deviceId, out string error)
         {
+            if (Current.Production.UsesTrainingStock)
+            { error = "实训期间暂停采购。"; return false; }
             if (!UsesPermissionCatalog || !CanEditLoadout(version))
             { error = "请在晨间终端打开装置目录后购买。"; return false; }
             if (!CampaignShopSystem.TryPlanPermissionPurchase(context, definition, Current, deviceId,
@@ -196,7 +201,8 @@ namespace MarblesECS
         }
 
         internal bool TryTogglePeg(long version, uint id) =>
-            CanEditLoadout(version) && DailyLoadoutSystem.Toggle(context, Current.DailyLoadout, id);
+            CanEditLoadout(version) && !Current.Production.UsesTrainingStock &&
+            DailyLoadoutSystem.Toggle(context, Current.DailyLoadout, id);
 
         internal bool TryConfirmLoadout(long version) =>
             CanEditLoadout(version) && DailyLoadoutSystem.Confirm(context, Current.DailyLoadout);
@@ -443,7 +449,7 @@ namespace MarblesECS
         {
             var day = definition.Days[state.DayIndex];
             if (!first) simulation.BeforeDayBoardRestore();
-            simulation.PrepareDayProduction(day, first);
+            simulation.PrepareDayProduction(day, first, state.RunSeed);
             state.DayId = new FixedString128Bytes(day.DayId);
             state.Attempt = 1;
             InitializeWakeUp(ref state, day);

@@ -213,6 +213,7 @@ public sealed partial class DevicePlacementUI
         return installed;
     }
 
-    private const string InstallFailure = "此处不可安装，或血肉残料不足。";
+    private string InstallFailure => Controller.Session.Production.UsesTrainingStock
+        ? "此处不可安装，或同型实训库存不足。" : "此处不可安装，或血肉残料不足。";
 
 }

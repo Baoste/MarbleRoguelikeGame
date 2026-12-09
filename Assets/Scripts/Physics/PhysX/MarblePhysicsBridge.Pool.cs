@@ -24,6 +24,8 @@ namespace MarblesECS.PhysX
                 if (pin != null) Physics.IgnoreCollision(view.GetComponent<SphereCollider>(), pin, false);
             view.IgnoredPins.Clear(); view.PierceAttempts.Clear(); view.InsideDevices.Clear(); view.StepDevices.Clear();
             view.ActiveFields.Clear(); view.StepFields.Clear();
+            view.Settings = default;
+            view.HasSettings = false;
             view.Bridge = null;
             view.Key = default;
 

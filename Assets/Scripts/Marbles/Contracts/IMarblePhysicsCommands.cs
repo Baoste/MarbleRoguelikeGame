@@ -59,6 +59,13 @@ namespace MarblesECS
         public float Radius, Mass, Bounce, Friction, Gravity, MaxSpeed, MagnetResponse, PierceChance, MagneticRadius;
         public int PierceCount;
         public bool Magnetic;
+        private float passiveBounceReduction;
+        /// <summary>Scale applied after combining marble and surface bounce. Defaults to 1.</summary>
+        public float PassiveBounceScale
+        {
+            get => 1 - passiveBounceReduction;
+            set => passiveBounceReduction = 1 - value;
+        }
     }
     public struct DevicePose
     {

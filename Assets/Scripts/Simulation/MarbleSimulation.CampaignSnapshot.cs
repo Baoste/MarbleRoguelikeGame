@@ -19,6 +19,8 @@ namespace MarblesECS
                     TotalScore = campaign.TotalScore, ConfirmedScore = round.Score,
                     RoundScore = round.Score, TargetScore = round.TargetScore,
                     OriginalMarblesLaunched = round.OriginalMarblesLaunched,
+                    MarbleBatch = MarbleBatchProgress.For(CurrentDayDefinition, round.OriginalMarblesLaunched,
+                        campaign.Production.OriginalMarbleQuota),
                     ShellMarblesExited = round.ShellMarblesExited,
                     UnbrokenShellMarblesExited = round.UnbrokenShellMarblesExited,
                     Production = campaign.Production, CompanyScripBalance = campaign.CompanyScripBalance,

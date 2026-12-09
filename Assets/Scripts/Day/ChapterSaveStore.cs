@@ -12,7 +12,7 @@ namespace MarblesECS
     [Serializable]
     internal sealed class ChapterSaveData
     {
-        internal const int CurrentVersion = 1;
+        internal const int CurrentVersion = 2;
         internal const string Morning = "Morning";
         internal const string Completed = "ChapterCompleted";
 
@@ -31,6 +31,8 @@ namespace MarblesECS
         public long companyScripBalance;
         public uint runSeed;
         public uint randomState;
+        public bool formalEmployee;
+        public bool chapterTwoUnlocked;
         public uint[] purchasedDeviceIds = Array.Empty<uint>();
         public uint[] fixedDeviceIds = Array.Empty<uint>();
         // Each record is both a clear and its claimed reward, including zero-value rewards.
@@ -58,6 +60,8 @@ namespace MarblesECS
             updated.fixedDeviceIds = fixedDeviceIds.Union(fixedUnlocks.Except(purchasedDeviceIds)).ToArray();
             updated.dayId = nextDay?.DayId ?? day.DayId;
             updated.recoveryEntry = nextDay == null ? Completed : Morning;
+            if (nextDay == null && day.EmployeeQualificationOnClear)
+                updated.formalEmployee = updated.chapterTwoUnlocked = true;
             updated.randomState = random;
             return updated;
         }
@@ -65,6 +69,7 @@ namespace MarblesECS
         private ChapterSaveData NextRevision()
         {
             var updated = (ChapterSaveData)MemberwiseClone();
+            updated.version = CurrentVersion;
             updated.revision = checked(revision + 1);
             return updated;
         }
@@ -73,9 +78,10 @@ namespace MarblesECS
         {
             var record = ConfigJson.Read(json, path);
             int version = record.Int("version");
-            if (version != CurrentVersion) throw record.Error($"version {version} (expected {CurrentVersion})");
+            if (version != 1 && version != CurrentVersion) throw record.Error($"version {version} (expected 1 or {CurrentVersion})");
             var save = new ChapterSaveData
             {
+                version = version,
                 revision = record.Int("revision"),
                 sequenceId = record.String("sequenceId"),
                 dayId = record.String("dayId"),
@@ -106,6 +112,15 @@ namespace MarblesECS
             }
             if ((save.recoveryEntry != Morning && save.recoveryEntry != Completed) ||
                 (save.recoveryEntry == Completed) != clearedDays.Contains(save.dayId)) throw record.Error("recoveryEntry");
+            if (version == CurrentVersion)
+            {
+                if (!record.Has("formalEmployee") || !record.Has("chapterTwoUnlocked"))
+                    throw record.Error("formalEmployee / chapterTwoUnlocked");
+                save.formalEmployee = record.Bool("formalEmployee", false);
+                save.chapterTwoUnlocked = record.Bool("chapterTwoUnlocked", false);
+                if (save.formalEmployee != save.chapterTwoUnlocked || (save.formalEmployee && save.recoveryEntry != Completed))
+                    throw record.Error("formalEmployee / chapterTwoUnlocked (requires a completed chapter)");
+            }
             return save;
         }
 

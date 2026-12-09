@@ -92,7 +92,8 @@ namespace MarblesECS
             var rush = c.Manager.GetComponentData<MarbleRush>(parent);
             var quote = new ShotQuote(0, 0, radius, Mass, Value, score.BaseMultiplier);
             var spawn = new AttributeRuntime.Spawn { Values = values, Features = features, Quote = quote, Count = 1,
-                Shell = c.Manager.GetComponentData<MarbleShell>(parent).WithoutShell() };
+                Shell = c.Manager.GetComponentData<MarbleShell>(parent).WithoutShell(),
+                PassiveBounce = TimedPassiveBounceSystem.Get(c, parent) };
             using var visits = c.Manager.GetBuffer<DeviceVisit>(parent).ToNativeArray(Allocator.Temp);
             using var sources = c.Manager.GetBuffer<DeviceSplitSource>(parent).ToNativeArray(Allocator.Temp);
             using var copies = c.Manager.GetBuffer<DeviceCopySource>(parent).ToNativeArray(Allocator.Temp);

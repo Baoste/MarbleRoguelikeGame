@@ -15,9 +15,14 @@ namespace MarblesECS
 
         internal DeviceDefinition InstallableDefinition(uint id)
         {
-            return CanInstallDevices && context.Campaign.Production.Supply == DeviceSupply.SelectedTypes &&
-                DailyLoadoutSystem.IsSelected(context, id)
-                ? CampaignStateUtility.Device(context, id) : null;
+            if (!CanInstallDevices) return null;
+            bool supplied = context.Campaign.Production.Supply switch
+            {
+                DeviceSupply.TrainingStock => TrainingStockSystem.TryGet(context, id, out var stock) && stock.Remaining > 0,
+                DeviceSupply.SelectedTypes => DailyLoadoutSystem.IsSelected(context, id),
+                _ => false
+            };
+            return supplied ? CampaignStateUtility.Device(context, id) : null;
         }
 
         internal bool CanSelectInstallation(uint id) => TryPlanInstallation(id, out _, out _, out _);
@@ -34,12 +39,13 @@ namespace MarblesECS
             reserved = Entity.Null;
             price = 0;
             if (definition == null) return false;
-            reserved = UnplacedInstallation(definition);
+            bool training = context.Campaign.Production.UsesTrainingStock;
+            if (!training) reserved = UnplacedInstallation(definition);
             if (reserved != Entity.Null) return true;
-            price = definition.InstallPrice;
+            price = training ? 0 : definition.InstallPrice;
             return context.Campaign.NextDeviceId <= MarbleContact.MaxDeviceInstanceId - definition.PurchaseQuantity &&
                 context.DeviceQuery.CalculateEntityCount() + definition.PurchaseQuantity <= context.Balance.Campaign.MaxOwnedDevices &&
-                CampaignWalletSystem.CanSpend(context, GameCurrency.BiomassScrap, price);
+                (training || CampaignWalletSystem.CanSpend(context, GameCurrency.BiomassScrap, price));
         }
 
         private Entity UnplacedInstallation(DeviceDefinition definition)
@@ -61,8 +67,7 @@ namespace MarblesECS
                 !DevicePlacementSystem.CanPlaceDefinition(context, definition, x, z, clearance, angle)) return false;
             bool createPack = entity == Entity.Null;
             var before = createPack ? default : context.Manager.GetComponentData<OwnedDeviceData>(entity);
-            var placed = createPack ? DeviceDurabilitySystem.WithLimit(before, definition.Durability) : before;
-            placed = DeviceDurabilitySystem.Restored(context, placed);
+            var placed = DeviceDurabilitySystem.Restored(context, before);
             placed.Placed = true;
             placed.X = x;
             placed.Z = z;
@@ -83,8 +88,11 @@ namespace MarblesECS
                 else if (!DevicePlacementSystem.TryCommitPlacement(context, entity, placed)) return false;
                 if (!context.Manager.Exists(entity)) return false;
                 if (context.IsRunning) DeviceScriptSystem.InstanceEvent(context, installed, "OnRoundStart");
-                if (!context.Manager.Exists(entity) ||
-                    !CampaignWalletSystem.TrySpend(context, GameCurrency.BiomassScrap, price)) return false;
+                if (!context.Manager.Exists(entity)) return false;
+                bool paid = context.Campaign.Production.UsesTrainingStock
+                    ? TrainingStockSystem.TryTake(context, id)
+                    : CampaignWalletSystem.TrySpend(context, GameCurrency.BiomassScrap, price);
+                if (!paid) return false;
                 instanceId = installed;
                 committed = true;
                 return true;

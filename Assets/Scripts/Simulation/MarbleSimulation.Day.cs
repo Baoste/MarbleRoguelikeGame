@@ -48,11 +48,13 @@ namespace MarblesECS
                 {
                     if (day.InitialBiomassScrap < 0 || day.InitialBiomassScrap > CampaignWalletSystem.MaxBalance)
                         throw new ArgumentException($"Day '{day.DayId}' initialBiomassScrap is outside the wallet range.");
-                    if (day.Production.Supply == DeviceSupply.SelectedTypes && day.DailyLoadout == null)
-                        throw new ArgumentException($"Day '{day.DayId}' needs a loadout for selected device types.");
+                    if (day.Production.InstallsByType && day.DailyLoadout == null)
+                        throw new ArgumentException($"Day '{day.DayId}' needs a loadout to install by device type.");
+                    if (day.Production.UsesTrainingStock && (day.TrainingStock.Count == 0 || day.DailyLoadout.Shop != null))
+                        throw new ArgumentException($"Day '{day.DayId}' needs stock entries and a loadout without shop draws for training.");
                     if (definition.DeviceUnlocks != null && (day.DailyLoadout == null || day.DailyLoadout.Shop != null))
                         throw new ArgumentException($"Day '{day.DayId}' needs a catalog-compatible daily loadout.");
-                    if (day.SkipMorningPrep && day.DailyLoadout is DailyLoadoutDefinition loadout &&
+                    if (day.SkipMorningPrep && !day.Production.UsesTrainingStock && day.DailyLoadout is DailyLoadoutDefinition loadout &&
                         loadout.MinLoadoutTypeCount > (loadout.SelectionMode == LoadoutSelectionMode.AutoSelectAvailable
                             ? loadout.DefaultPegIds.Count : loadout.RequiredPegIds.Count))
                         throw new ArgumentException($"Day '{day.DayId}' needs enough preselected types to skip Morning Prep.");
@@ -94,6 +96,10 @@ namespace MarblesECS
                 dayIndex = definition.IndexOfDay(progress.dayId);
                 if (dayIndex < 0)
                 { error = $"存档的恢复日期 '{progress.dayId}' 在章节 '{definition.SequenceId}' 中不存在。"; return false; }
+                // Version 1 already recorded the final clear. Restore its entitlement without awarding anything again.
+                if (progress.version == 1 && progress.recoveryEntry == ChapterSaveData.Completed &&
+                    definition.Days[dayIndex].EmployeeQualificationOnClear)
+                    progress.formalEmployee = progress.chapterTwoUnlocked = true;
                 runSeed = progress.runSeed;
             }
 
@@ -167,15 +173,15 @@ namespace MarblesECS
         {
             BeforeDayBoardRestore();
             CampaignStateUtility.ClearDevices(context);
+            context.Manager.GetBuffer<TrainingStockData>(context.RoundEntity).Clear();
         }
 
-        internal void PrepareDayProduction(DayDefinition day, bool firstDay)
+        internal void PrepareDayProduction(DayDefinition day, bool firstDay, uint runSeed)
         {
             if (!firstDay) ResetRound(context.Physics, resetRandom: false);
             if (context.Physics is IMarbleBoardLayoutPhysics boardPhysics) boardPhysics.ApplyBoardLayout(day.BoardLayout);
             context.BloodProgression = day.BloodProgression;
-            context.OriginalMarbleSupply = MarbleSupplyDefinition.Prepare(day.MarbleSupply,
-                day.Production.OriginalMarbleQuota, context.Round.RandomState);
+            context.OriginalMarbleSupply = MarbleSupplyDefinition.Prepare(day, runSeed, context.Round.RandomState);
             var campaign = context.Campaign;
             campaign.Production = day.Production;
             campaign.RepeatRounds = false;
@@ -196,6 +202,7 @@ namespace MarblesECS
             FillBlood();
             CampaignWalletSystem.Set(context, GameCurrency.BiomassScrap, day.InitialBiomassScrap);
             if (day.DailyLoadout != null) DailyLoadoutSystem.StartDay(context, day.DailyLoadout);
+            TrainingStockSystem.StartDay(context, day);
             if (AttributeRuntime.Enabled(context)) AttributeRuntime.Recompute(context, context.PlayerEntity);
         }
     }

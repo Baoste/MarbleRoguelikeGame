@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cinemachine;
 using MarblesECS.PhysX;
 using TMPro;
@@ -98,7 +99,7 @@ namespace MarblesECS.Presentation
                 RoomInteraction.Note => "E  Read note",
                 RoomInteraction.Shop => controller.UsesPermissionCatalog ? "E  装置目录与背包" : "E  装置选择与商店",
                 RoomInteraction.Machine => "E  Use marble machine",
-                _ => day.MorningPrepRemaining > 0
+                _ => NeedsLoadoutBriefing(day) ? "晨间准备 · 请先阅读桌上的原料与指标" : day.MorningPrepRemaining > 0
                     ? "Morning Prep   ·   Read the note by the machine"
                     : !controller.LoadoutConfirmed ? "晨间准备 · 请前往终端确认背包" : "Morning Prep   ·   Go to the marble machine"
             });
@@ -120,7 +121,7 @@ namespace MarblesECS.Presentation
                 var anchor = FindAnchor(objective.AnchorId);
                 if (objective.Interaction == MorningPrepInteraction.ReadNote)
                 {
-                    var paper = view.PlaceNote(anchor.Surface, objective.Text);
+                    var paper = view.PlaceNote(anchor.Surface, NoteText(objective));
                     notes.Add((objective, paper, anchor.Interaction ? anchor.Interaction : paper));
                 }
             }
@@ -149,7 +150,7 @@ namespace MarblesECS.Presentation
             if (day.Status == DayCampaignStatus.Completed)
             {
                 ShowShopTerminal(false);
-                view.ShowPrompt("Day complete");
+                view.ShowPrompt(day.ChapterTwoUnlocked ? "第一章完成 · 正式员工 · 第二大关入口已开放" : "Day complete");
                 return;
             }
             if (controller.ChapterProgressSaveError != null)
@@ -157,7 +158,8 @@ namespace MarblesECS.Presentation
             else if (day.Phase == DayPhase.DaySettlement)
             {
                 var session = controller.Session;
-                view.ShowPrompt(day.LifecyclePending ? null : controller.CurrentDayDefinition.DailyLoadout != null
+                view.ShowPrompt(day.LifecyclePending ? null : day.IsFormalEmployee ? "正式员工考核通过   E  休息"
+                    : controller.CurrentDayDefinition.DailyLoadout != null
                     ? $"生产达标 · 公司工票 +{session.LastCompanyScripReward}（余额 {session.CompanyScripBalance}）   E  休息"
                     : "E  Continue to rest");
             }
@@ -195,7 +197,9 @@ namespace MarblesECS.Presentation
             {
                 case RoomInteraction.Note:
                     reading = objective;
-                    view.ShowNote(objective.Text);
+                    var definition = controller.CurrentDayDefinition;
+                    int supplyRows = HasSupplyBriefing(definition) ? Math.Max(1, definition.MaterialBatches.Count) : 0;
+                    view.ShowNote(NoteText(objective), supplyRows);
                     break;
                 case RoomInteraction.Shop:
                     if (!controller.TryOpenShop(day.Version)) return false;
@@ -229,7 +233,7 @@ namespace MarblesECS.Presentation
                 nearest = RoomInteraction.Machine;
                 shortest = HorizontalDistanceSquared(machineInteraction.position);
             }
-            if (shopTerminal && shopTerminal.activeInHierarchy && shopInteraction)
+            if (shopTerminal && shopTerminal.activeInHierarchy && shopInteraction && !NeedsLoadoutBriefing(day))
             {
                 float distance = HorizontalDistanceSquared(shopInteraction.position);
                 if (distance <= shortest)
@@ -249,6 +253,49 @@ namespace MarblesECS.Presentation
             }
             return nearest;
         }
+
+        private bool NeedsLoadoutBriefing(DayProgressSnapshot day) =>
+            controller.CurrentDayDefinition.RequireMorningPrepBeforeLoadout && day.MorningPrepRemaining > 0;
+
+        private string NoteText(MorningPrepDefinition note)
+        {
+            var day = controller.CurrentDayDefinition;
+            if (!HasSupplyBriefing(day)) return note.Text;
+            if (day.MaterialBatches.Count == 0)
+            {
+                var supply = day.MarbleSupply.Select(entry => $"{MarbleTypeName(entry.TypeId)} {entry.Count} 颗");
+                return $"{string.Join("、", supply)}。\n今日产值指标 {day.TargetScore} 分。\n\n{note.Text}";
+            }
+
+            var lines = new List<string>
+            {
+                note.Text,
+                $"产值目标 {day.TargetScore} 分 · 最多携带 {day.DailyLoadout.MaxLoadoutTypeCount} 种已解锁装置",
+                string.Empty
+            };
+            for (int i = 0; i < day.MaterialBatches.Count; i++)
+            {
+                var batch = day.MaterialBatches[i];
+                var counts = day.MarbleSupply.Select(type =>
+                    $"{MarbleTypeName(type.TypeId)} {batch.Entries.FirstOrDefault(entry => entry.TypeId == type.TypeId).Count}");
+                lines.Add($"第 {i + 1} 批（{batch.Count} 颗）  {string.Join(" / ", counts)}");
+            }
+            int hardened = day.MaterialBatches.Last().Entries.FirstOrDefault(entry => entry.TypeId == "hardened").Count;
+            if (hardened > 0) lines.Add($"\n末批含 {hardened} 颗硬化珠，请预留破凝耐久。");
+            return string.Join("\n", lines);
+        }
+
+        private static string MarbleTypeName(string typeId) => typeId switch
+        {
+            "normal" => "普通珠",
+            "clotted" => "凝血珠",
+            "slipstream" => "滑流珠",
+            "hardened" => "硬化珠",
+            _ => typeId
+        };
+
+        private static bool HasSupplyBriefing(DayDefinition day) =>
+            day.Production.UsesTrainingStock || day.RequireMorningPrepBeforeLoadout;
 
         private void ShowShopTerminal(bool visible)
         {

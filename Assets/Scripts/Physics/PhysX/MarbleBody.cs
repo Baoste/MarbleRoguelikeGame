@@ -56,7 +56,7 @@ namespace MarblesECS.PhysX
                 if (incoming > 0)
                 {
                     float surfaceBounce = device != null ? device.Bounce : Bridge.GetCollisionPinBounce(collision.collider);
-                    float bounce = Mathf.Max(Settings.Bounce, surfaceBounce);
+                    float bounce = Mathf.Max(Settings.Bounce, surfaceBounce) * Settings.PassiveBounceScale;
                     float outgoing = Vector3.Dot(Body.velocity - surfaceVelocity, normal);
                     Body.velocity = Vector3.ClampMagnitude(Body.velocity + normal * (incoming * bounce - outgoing), Settings.MaxSpeed);
                 }

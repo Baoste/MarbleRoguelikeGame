@@ -78,6 +78,7 @@ namespace MarblesECS
             internal double[] Values;
             internal BallFeatures Features;
             internal MarbleShell Shell;
+            internal TimedPassiveBounce? PassiveBounce;
             internal ShotQuote Quote;
             internal int Count;
             internal int BloodValueStage;
@@ -144,6 +145,7 @@ namespace MarblesECS
             {
                 Radius = (float)Get(c, entity, GameAttribute.BALL_RADIUS),
                 Mass = (float)Get(c, entity, GameAttribute.BALL_MASS), Bounce = (float)Get(c, entity, GameAttribute.BALL_BOUNCE),
+                PassiveBounceScale = TimedPassiveBounceSystem.Scale(c, entity),
                 Friction = (float)Get(c, entity, GameAttribute.BALL_FRICTION),
                 Gravity = (float)Get(c, entity, GameAttribute.BALL_GRAVITY_MOD) * TimedGravitySystem.Scale(c, entity),
                 MaxSpeed = (float)Get(c, entity, GameAttribute.BALL_MAX_SPEED), MagnetResponse = (float)Get(c, entity, GameAttribute.BALL_MAGNET_RESPONSE),

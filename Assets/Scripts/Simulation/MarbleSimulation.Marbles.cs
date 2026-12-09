@@ -17,6 +17,7 @@ namespace MarblesECS
                 Key = key, StableId = context.Manager.GetComponentData<StableIdentity>(entity).StableId,
                 DefinitionId = context.Manager.GetComponentData<DefinitionRef>(entity).DefinitionId,
                 TypeId = shell.TypeId, InitialShell = shell.InitialPoints, RemainingShell = shell.RemainingPoints,
+                PassiveBounceScale = TimedPassiveBounceSystem.Scale(context, entity),
                 BloodInvestment = context.Manager.GetComponentData<ShotOrigin>(entity).BloodInvestment,
                 BaseScore = AttributeRuntime.Enabled(context) ? AttributeRuntime.Get(context, entity, GameAttribute.BALL_BASE_VALUE) : score.BaseScore,
                 ScoreBonus = score.ScoreBonus, ScoreMultiplier = context.BoardScores.Multiplier(context, score),

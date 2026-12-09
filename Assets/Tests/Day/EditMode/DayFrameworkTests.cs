@@ -12,7 +12,7 @@ using UnityEngine.TestTools;
 
 namespace MarblesECS.Tests
 {
-    public sealed class DayFrameworkTests
+    public sealed partial class DayFrameworkTests
     {
         private const string Features = ",\"productionFeatures\":[\"DevicePlacement\",\"Rush\",\"GamblingWheel\"]";
         private const int FirstTarget = 150, SecondTarget = 450;
@@ -327,13 +327,15 @@ end");
                 "\"earliestDayId\": \"unknown\""), balance));
         }
 
-        [Test]
-        public void DayThreeMixedStockUsesOnlySuccessfulLaunchesAndRestoresItsOrderOnRetry()
+        [TestCase(2, 9035u, 75, 25, 0)]
+        [TestCase(3, 9037u, 60, 15, 25)]
+        public void MixedStockUsesOnlySuccessfulLaunchesAndRestoresItsOrderOnRetry(
+            int dayIndex, uint device, int normal, int clotted, int slipstream)
         {
             var balance = GameBalanceLoader.Load();
             balance.Marble.MaxFireIntervalSeconds = .005f;
             var definition = GameDaysLoader.Load(balance);
-            var store = SeedChapterMorning(definition, 2);
+            var store = SeedChapterMorning(definition, dayIndex);
             var physics = new PhysicsStub { RejectSpawnNumber = 1 };
             using var simulation = new MarbleSimulation(balance);
             Assert.That(simulation.TryStartDayCampaign(definition, physics, out var error, 17,
@@ -342,20 +344,22 @@ end");
             Assert.That((light.InstallPrice, light.Durability), Is.EqualTo((10L, 25)));
             var heavy = balance.Devices.Single(item => item.Id == 9036);
             Assert.That((heavy.InstallPrice, heavy.Durability), Is.EqualTo((20L, 10)));
-            Assert.That(simulation.CurrentDayDefinition.InitialBiomassScrap, Is.GreaterThanOrEqualTo(light.InstallPrice));
+            var selected = balance.Devices.Single(item => item.Id == device);
+            Assert.That(simulation.CurrentDayDefinition.InitialBiomassScrap, Is.GreaterThanOrEqualTo(selected.InstallPrice));
 
             string[] first = RunAttempt(rejectFirstSpawn: true);
-            Assert.That(first.Count(type => type == "normal"), Is.EqualTo(75));
-            Assert.That(first.Count(type => type == "clotted"), Is.EqualTo(25));
+            Assert.That(first.Count(type => type == "normal"), Is.EqualTo(normal));
+            Assert.That(first.Count(type => type == "clotted"), Is.EqualTo(clotted));
+            Assert.That(first.Count(type => type == "slipstream"), Is.EqualTo(slipstream));
             Assert.That(simulation.Day.Attempt, Is.EqualTo(2));
             var second = RunAttempt(rejectFirstSpawn: false);
             Assert.That(second, Is.EqualTo(first));
-            TestContext.WriteLine($"Day 3 reproduced 75 normal and 25 clotted originals across two attempts. Order {string.Concat(first.Select(id => id[0]))}.");
+            TestContext.WriteLine($"Day {dayIndex + 1}: {normal}/{clotted}/{slipstream} originals. Retry order {string.Concat(first.Select(id => id[0]))}.");
 
             string[] RunAttempt(bool rejectFirstSpawn)
             {
-                Assert.That(simulation.Day.DayId, Is.EqualTo("day2"));
-                if (!simulation.LoadoutConfirmed) ConfirmLoadout(simulation, 9035);
+                Assert.That(simulation.Day.DayId, Is.EqualTo(definition.Days[dayIndex].DayId));
+                if (!simulation.LoadoutConfirmed) ConfirmLoadout(simulation, device);
                 else
                 {
                     long version = simulation.Day.Version;
@@ -363,7 +367,7 @@ end");
                         Assert.That(simulation.TryCompleteMorningPrep(note.ObjectiveId, version), Is.True);
                     Assert.That(simulation.TryCompleteWakeUp(version, out var resumeError), Is.True, resumeError);
                 }
-                Assert.That(simulation.TryInstallDevice(9035, 0, 0, .1f, 0, out _), Is.True);
+                Assert.That(simulation.TryInstallDevice(device, 0, 0, .1f, 0, out _), Is.True);
                 Assert.That(simulation.BeginRound(), Is.True);
                 if (rejectFirstSpawn)
                 {
@@ -380,6 +384,8 @@ end");
                     Assert.That(simulation.Session.OriginalMarblesLaunched, Is.EqualTo(i + 1));
                     Assert.That(simulation.TryGetMarble(physics.Last, out var marble), Is.True);
                     Assert.That(marble.RemainingShell, Is.EqualTo(marble.TypeId == "clotted" ? 2 : 0));
+                    var type = simulation.CurrentDayDefinition.MarbleSupply.Single(entry => entry.TypeId == marble.TypeId);
+                    Assert.That(marble.PassiveBounceScale, Is.EqualTo(type.PassiveBounceScale).Within(.0001f));
                     order[i] = marble.TypeId;
                     Step(simulation, physics, SupplyScore(physics.Last, 0));
                 }
@@ -389,8 +395,10 @@ end");
         }
 
         [TestCase(1, 9035u)]
+        [TestCase(2, 9037u)]
+        [TestCase(3, 9038u)]
         [TestCase(4, 9036u)]
-        public void DeclottingPermissionUsesTheConfiguredClearAndPersists(int clearIndex, uint device)
+        public void FixedPermissionUsesTheConfiguredClearAndPersists(int clearIndex, uint device)
         {
             var balance = GameBalanceLoader.Load();
             balance.Marble.MaxFireIntervalSeconds = .005f;
@@ -404,7 +412,8 @@ end");
                 Assert.That(simulation.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == device).Status,
                     Is.EqualTo(DevicePermissionStatus.DayClear));
                 balanceBefore = simulation.Session.CompanyScripBalance;
-                ConfirmLoadout(simulation, 9034);
+                ConfirmLoadout(simulation, simulation.CurrentDayDefinition.Production.UsesTrainingStock
+                    ? Array.Empty<uint>() : new[] { 9034u });
                 Assert.That(simulation.BeginRound(), Is.True);
                 for (int i = 0; i < 100; i++)
                 {
@@ -444,13 +453,35 @@ end");
             Assert.That(definition.Days[2].MarbleSupply.Single(entry => entry.TypeId == "hardened").InitialShell, Is.EqualTo(6));
             foreach (string id in new[] { "clotted", "hardened" })
             {
-                var asset = MarbleShellResource.Load(id);
+                var asset = MarbleAppearanceResource.Load(id);
                 Assert.That(asset.Prefab.TryGetComponent<MarbleShellView>(out var view) && view.IsConfigured, Is.True);
                 Assert.That(asset.LuaSource, Does.Contain("OnShellBroken"));
             }
         }
 
+        [Test]
+        public void SlipstreamImportsItsAppearanceAndBothMovementDevices()
+        {
+            var balance = GameBalanceLoader.Load();
+            var config = GameDaysLoader.Load(balance);
+            var slipstream = config.Days[3].MarbleSupply.Single(entry => entry.TypeId == "slipstream");
+            Assert.That(slipstream.InitialShell, Is.Zero);
+            Assert.That(slipstream.PassiveBounceScale, Is.InRange(0f, .99f));
+            var appearance = MarbleAppearanceResource.Load(slipstream.TypeId);
+            Assert.That(appearance.Prefab.TryGetComponent<MarbleTrailView>(out var trail) && trail.IsConfigured, Is.True);
+            Assert.That(appearance.LuaSource, Does.Contain("OnPassiveBounceChanged"));
+            Assert.That(balance.Devices.Where(device => device.Id == 9037 || device.Id == 9038)
+                .Select(device => (device.Id, device.InstallPrice, device.Durability)), Is.EqualTo(new[] { (9037u, 12L, 30), (9038u, 12L, 25) }));
+            string json = Resources.Load<TextAsset>("GameDays").text;
+            var invalid = System.Text.RegularExpressions.Regex.Replace(json, "\"passiveBounceScale\": [0-9.]+",
+                "\"passiveBounceScale\": 1.01");
+            Assert.That(Assert.Throws<ArgumentException>(() => GameDaysLoader.Parse(invalid, balance)).Message,
+                Does.Contain("passiveBounceScale"));
+        }
+
         [TestCase(2, 9035u)]
+        [TestCase(3, 9037u)]
+        [TestCase(4, 9038u)]
         [TestCase(5, 9036u)]
         public void PhaseTwoSaveKeepsItsClearAndReceivesTheNewFixedPermission(int completed, uint device)
         {
@@ -498,6 +529,11 @@ end");
             balance.Marble.MaxFireIntervalSeconds = .005f;
             string json = Resources.Load<TextAsset>("GameDays").text.Replace("\"startingCompanyScrip\": 0", "\"startingCompanyScrip\": 3");
             var definition = GameDaysLoader.Parse(json, balance);
+            var days = definition.Days.ToArray();
+            var purchaseDay = days[1];
+            days[1] = purchaseDay.WithSetup(purchaseDay.BoardLayoutFile, purchaseDay.BoardLayout, 23,
+                purchaseDay.DailyLoadout, purchaseDay.SkipMorningPrep);
+            definition = definition.WithDays(days);
             var store = NewChapterSaveStore();
             var physics = new PhysicsStub();
             uint clearRandom;

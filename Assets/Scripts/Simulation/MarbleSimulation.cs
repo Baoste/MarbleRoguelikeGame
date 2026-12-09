@@ -148,6 +148,7 @@ namespace MarblesECS
                 if (!context.IsRunning) return;
                 PhysicsReadbackSystem.Execute(context, physics);
                 TimedGravitySystem.Tick(context, true);
+                TimedPassiveBounceSystem.Expire(context);
                 HeldMotionSystem.Execute(context);
                 ContactResolutionSystem.Execute(context);
                 context.Transients.Tick(context);

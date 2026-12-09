@@ -16,5 +16,6 @@ namespace MarblesECS
         public bool HasScoreRushContribution;
         public double ScoreRushContribution;
         public float Restitution;
+        public float PassiveBounceScale;
     }
 }

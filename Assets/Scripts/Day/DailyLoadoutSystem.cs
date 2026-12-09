@@ -106,10 +106,13 @@ namespace MarblesECS
 
         internal static bool Confirm(SimulationContext context, DailyLoadoutDefinition definition)
         {
-            if (SelectedCount(context) < definition.MinLoadoutTypeCount) return false;
+            if (!CanConfirm(context, definition)) return false;
             SetConfirmed(context, true);
             return true;
         }
+
+        internal static bool CanConfirm(SimulationContext context, DailyLoadoutDefinition definition) =>
+            context.Campaign.Production.UsesTrainingStock || SelectedCount(context) >= definition.MinLoadoutTypeCount;
 
         private static void SetConfirmed(SimulationContext context, bool confirmed)
         {
@@ -143,6 +146,7 @@ namespace MarblesECS
         public string Name, Description;
         public long InstallPrice;
         public int Durability;
+        public int? TrainingRemaining;
         public bool Permitted, Selected, Required;
     }
 
@@ -156,13 +160,13 @@ namespace MarblesECS
         public int Draws { get; }
         public int Revision { get; }
 
-        internal DailyLoadoutSnapshot(string dayId, DailyLoadoutDefinition definition, int selected, DailyLoadoutData state)
+        internal DailyLoadoutSnapshot(string dayId, DailyLoadoutDefinition definition, int selected, DailyLoadoutData state, bool canConfirm)
         {
             DayId = dayId;
             Capacity = definition.MaxLoadoutTypeCount;
             SelectedCount = selected;
             Confirmed = state.Confirmed;
-            CanConfirm = selected >= definition.MinLoadoutTypeCount;
+            CanConfirm = canConfirm;
             Draws = state.ShopDraws;
             Revision = state.Revision;
         }

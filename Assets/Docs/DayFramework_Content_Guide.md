@@ -9,15 +9,23 @@
 | 根对象 | `schemaVersion` 为 3，`sequenceId` 是固定序列 ID，`days` 按 `order` 排序。`startingCompanyScrip` 控制新 Campaign 的工票初始值，默认 0。可配置 `deviceUnlocks`、`defaultProductionFeatures`、`events`、`rules` 和 `campaignRuleIds`。 |
 | `days[]` | `dayId` 唯一，`order` 为唯一正整数，`targetScore` 范围为 1 到 `Marble.MaxRoundScore`。`boardLayout` 指定盘面 JSON。可用 `eventIds`、`ruleIds` 引用当天行为和规则，`morningPrep` 定义房间前置目标。 |
 
-根对象的 `defaultProductionSettings` 定义生产规则，每天可用 `productionSettings` 覆盖个别字段。规则包括 `deviceSupply`（库存实例 `OwnedInventory` 或已选种类 `SelectedTypes`）、`installDuringProduction`、`destroyExhaustedDevices`、`allowDeviceReturn`、`allowDeviceSale` 和 `clearDevicesOnDaySettlement`。生产货币固定为血肉残料，可省略 `currency` 或填写 `BiomassScrap`。当天的 `initialBiomassScrap` 设置起始残料。`skipMorningPrep` 默认关闭。开启时，由状态机确认已预选的背包并进入生产，预选类型须满足最低数量要求。
+根对象的 `defaultProductionSettings` 定义生产规则，每天可用 `productionSettings` 覆盖个别字段。规则包括 `deviceSupply`（库存实例 `OwnedInventory`、已选种类 `SelectedTypes`、实训配额 `TrainingStock`）、`installDuringProduction`、`destroyExhaustedDevices`、`allowDeviceReturn`、`allowDeviceSale` 和 `clearDevicesOnDaySettlement`。使用残料安装时，可省略 `currency` 或填写 `BiomassScrap`。当天的 `initialBiomassScrap` 设置起始残料。`skipMorningPrep` 默认关闭。开启时，由状态机确认已预选的背包并进入生产，预选类型须满足最低数量要求。
 
 `originalMarbleQuota` 为正整数时启用完整供料。每次成功发射一颗原珠并扣 1 血，日初血量须覆盖配额。发满且全部弹珠出盘或回收后自动结算。配额为 0 时沿用常规结算。第一章七天共享 100 颗配额。
 
-### 原料类型与外壳
+### 原料类型、外壳与弹性
 
-在 `GameDays.json` 顶层用 `marbleTypes` 登记特殊原料的 `typeId` 和 `initialShell`。`normal` 是内置的无壳类型。当天用 `marbleSupply` 按类型填写原珠数量，合计须等于 `originalMarbleQuota`。省略该字段时供应普通珠。日初用当天随机状态生成原料顺序，重试沿用同一顺序，只有成功发射的原珠推进游标。当前 Day 3 供应 75 颗普通珠和 25 颗凝血珠。
+在 `GameDays.json` 顶层用 `marbleTypes` 登记特殊原料的 `typeId` 和 `initialShell`。`normal` 是内置的无壳类型。`passiveBounceScale` 可选，取值 0～1，缺省为 1。球与固定钉和装置碰撞时，系数乘在已合并球与表面系数的被动反弹分量上。
 
-在 `Resources/Marbles/<typeId>/` 放置 `manifest.json`、`metadata.json`、原生表现 Prefab 和 `main.lua`。Prefab 将渲染器和壳屑挂到共用球体上。三个回调均接收 `typeId, x, y, z, initialShell, previousShell, remainingShell`。坐标是物理解算后的位置，出生时两项剩余值相同。Lua 环境提供 `assert` 和 `error`，球回池时释放脚本和播放状态。
+当天用 `marbleSupply` 按类型填写单批原珠数量，合计须等于 `originalMarbleQuota`。单批沿用日初随机状态生成原料顺序。两个供料字段均省略时供应普通珠。Day 3 供应 75 颗普通珠和 25 颗凝血珠。Day 4 供应 60 颗普通珠、15 颗凝血珠及 25 颗滑流珠。Day 5 供应 40／30／30 颗普通、凝血、滑流珠。Day 6 供应 45／20／15／20 颗普通、凝血、滑流、硬化珠。
+
+连续供料改用 `materialBatches`。每项由 `count` 和 `marbles` 组成，`marbles` 以 `typeId` 和正整数 `count` 列出每批的原珠，零颗的类型省略。各批的类型必须存在且批内唯一，数量合计等于该批的 `count`，所有批次的 `count` 合计等于 `originalMarbleQuota`。Day 7 配置四批各 25 颗，依据局种子、稳定 `dayId` 和批次序号分别洗牌。
+
+成功提交发射时同时扣血并推进原珠游标。批次进度可从 `SessionSnapshot.MarbleBatch` 读取。换批沿用同一生产回合，盘面、耐久、残料、分数和场内效果连续。当天重试复原初始盘面及供料游标，并复现顺序。发完全部原珠后，等待原珠和衍生珠离场再结算。
+
+在 `Resources/Marbles/<typeId>/` 放置 `manifest.json`、`metadata.json`、原生表现 Prefab 和 `main.lua`。Prefab 将壳层渲染器与壳屑，或高光渲染器与尾迹，挂到共用球体上。Lua 环境提供 `assert` 和 `error`，球回池时释放脚本和播放状态。
+
+带壳包的三个回调都接收 `typeId, x, y, z, initialShell, previousShell, remainingShell`。坐标是物理解算后的位置，出生时两项剩余值相同。
 
 | 回调 | 返回值 |
 | --- | --- |
@@ -27,6 +35,8 @@
 
 裂纹档位 `0` 到 `3` 分别对应初始壳层、主裂纹、额外裂纹与小缺口、大缺口。薄壳使用档位 0 和 1。省略档位时沿用当前档位，缺省或非正的时长跳过对应播放。Lua 异常后停用本球脚本，球壳可见性仍跟随 ECS 壳值。硬化珠的裂纹分档和时长在资源包脚本中调整。 [hardened/main.lua](../Resources/Marbles/hardened/main.lua)
 
+尾迹包的 `OnSpawn(typeId)` 返回常规尾迹保留秒数和开始发射尾迹的最低速度。限时弹性修正生效时，`OnPassiveBounceChanged(typeId, remainingSeconds)` 返回缩短后的尾迹保留秒数和播放秒数。尾迹缩短会在播放到期或修正清除时恢复。 [slipstream/main.lua](../Resources/Marbles/slipstream/main.lua)
+
 `SessionSnapshot.UnbrokenShellExitRatio` 以从盘面出口离场的初始带壳原珠为分母，以仍有壳值的珠数为分子。计分、入池和排出口均纳入，寿命到期及装置内部消耗走各自的清理路径。另可从 `ShellMarblesExited` 和 `UnbrokenShellMarblesExited` 读取原始计数。
 
 `successRequirements` 可为单日追加通过条件。每项用 `deviceId` 指定装置，`benefit` 取 `BiomassScrapCredited` 或 `MarbleValueIncreased`，`minimumCount` 为至少生效的次数。第一章 Day 1 要求 `9033` 实际入账和 `9034` 实际加值各至少一次。重试时清空产量和收益进度。
@@ -34,6 +44,8 @@
 IDs 区分大小写，允许 1 至 120 个 UTF-8 字节并要求首尾无空白。菜单 `Marbles ECS → Validate Day Configuration` 检查配置字段、重复 ID、冲突顺序、事件、规则与行为类型。可用 `GameDaysLoader.Parse` 在测试中从字符串加载同一 Schema。
 
 每次尝试结算一个生产回合。弹珠排空且达标后，按 `clearCompanyScripReward` 发放工票，同一个 `dayId` 只到账一次。权限目录模式会同时保存通关、工票和固定解锁。失败重试恢复 `initialBiomassScrap` 和盘面起始状态，保留晨间已提交的权限、工票支出和背包选择。随机商店的货架和抽取次数也随当日重试保留。
+
+权限目录章节的最后一天可配置 `employeeQualificationOnClear`。通关事务一并保存正式员工身份和第二大关入口状态，写入成功后可从 `Controller.Day.IsFormalEmployee` 和 `Controller.Day.ChapterTwoUnlocked` 读取。章节存档版本 2 保存这两个字段，版本 1 可继续从晨间或已完成的章节恢复。版本 1 已完成考核时，从既有通关记录恢复资格，下一笔正常保存使用版本 2。
 
 场景逻辑在 Controller 就绪后调用 `TryStartConfiguredDayCampaign`。调用者也能用 `TryStartDayCampaign` 安装已校验的定义。显示当前状态时读取 `Controller.Day`，以展示时读取的 `Version` 提交起床、结算和休息完成命令。清空日期后，配置仍可校验，显式启动会报告未配置。
 
@@ -70,6 +82,10 @@ IDs 区分大小写，允许 1 至 120 个 UTF-8 字节并要求首尾无空白�
 
 权限目录每天默认允许从全部已解锁类型中选背包，可用 `unlockedPegIds` 收窄当天可携带范围。`requiredPegIds` 从初始权限选出必带类型。工票购买保存后的晨间入口以及通关保存后的下一日入口会随配置启动恢复。
 
+`requireMorningPrepBeforeLoadout` 开启时，玩家读完当天的晨间简报才能打开终端。Day 6 和 Day 7 的背包上限为五种。Day 7 简报从 `materialBatches`、`targetScore` 和 `maxLoadoutTypeCount` 显示四批原料、指标及携带限制。生产中按已确认的种类安装，每件独立付费并消耗耐久。
+
+`TrainingStock` 每天用 `trainingStock` 配置单件装置的 `deviceId` 和正整数 `count`。日初按使用权限生成当天配额，标记 `requiresPermanentPermission` 的单件须已有存档永久权限。终端确认清单后可在机台免费安装，成功提交才扣除一件。实训期间采购、出售和收回均关闭。耗尽的实例按原有规则移除，重试恢复初始配额与盘面，通关清空当日配额、实例和残料。Day 5 按此规则提供 14 件，已有复制体权限时增加一件。
+
 采用随机商店的序列继续使用以下每日字段。背包容量、选择模式和生产钱包字段也适用于权限目录。
 
 | 每日字段 | 配置方式 |
@@ -87,7 +103,7 @@ IDs 区分大小写，允许 1 至 120 个 UTF-8 字节并要求首尾无空白�
 | `pegPermissionScope` | `CampaignPermanent` 跨日有效，`DayOnly` 仅当日，`RunOnly` 在成功结束本次生产时到期。同日重试沿用已付费的抽取记录和所获权限。 |
 | `shopRefreshCost` | 可选付费刷新工票价。仍有货架外的未授权类型且可继续抽取时，允许刷新。 |
 
-装置位于 `Resources/Devices/<id>/`。终端和生产物品板显示 `metadata.json` 的 `biomassScrapPrice` 和 `durability`。旧包缺省安装价时回退到同稀有度的默认残料安装价。`device.json` 管理弹性和 Lua 参数，`manifest.json` 可引用同目录的 PNG 图标。新 ID 加入 `GameContent.json.Devices` 后会进入权限目录。使用每日候选池的日期可按需要加入该 ID。
+装置位于 `Resources/Devices/<id>/`。各日新装和补装的初始耐久与终端、生产物品板显示的耐久均取自装置 `metadata.json` 的 `durability`。`biomassScrapPrice` 配置残料安装价，旧包省略时取同稀有度的默认安装价。`device.json` 管理弹性和 Lua 参数，`manifest.json` 可引用同目录的 PNG 图标。新 ID 加入 `GameContent.json.Devices` 后会进入权限目录。使用每日候选池的日期可按需要加入该 ID。
 
 ### Board Layout
 

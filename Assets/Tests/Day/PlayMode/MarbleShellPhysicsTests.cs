@@ -12,7 +12,7 @@ using Object = UnityEngine.Object;
 
 namespace MarblesECS.Tests
 {
-    public sealed class MarbleShellPhysicsTests
+    public sealed partial class MarbleShellPhysicsTests
     {
         private const uint Light = 9035, Heavy = 9036, Economy = 9033, Value = 9034, Multiplier = 113;
         private static readonly Vector3 Parking = new Vector3(0, .24f, 6);
@@ -207,7 +207,7 @@ namespace MarblesECS.Tests
         public IEnumerator MarblePackLuaControlsCrackStageFlashAndBurst()
         {
             using var rig = Open(new[] { "hardened" }, visuals: true);
-            rig.Bridge.LoadShellAppearance = id => new MarbleShellResource(MarbleShellResource.Load(id).Prefab, @"
+            rig.Bridge.LoadTypeAppearance = id => new MarbleAppearanceResource(MarbleAppearanceResource.Load(id).Prefab, @"
                 function OnSpawn() return 2 end
                 function OnShellChanged() return 1, 0.75 end
                 function OnShellBroken() return 0.65 end");
@@ -325,7 +325,7 @@ namespace MarblesECS.Tests
                         string type = i <= 2 ? "clotted" : "hardened";
                         int initial = i <= 2 ? 2 : 6;
                         int remaining = remainingBySample[i];
-                        var resource = MarbleShellResource.Load(type);
+                        var resource = MarbleAppearanceResource.Load(type);
                         var view = Object.Instantiate(resource.Prefab, ball.transform, false).GetComponent<MarbleShellView>();
                         var shell = new MarbleShell(type, initial);
                         if (remaining == 0) view.Show(shell, resource.LuaSource);
@@ -376,16 +376,16 @@ namespace MarblesECS.Tests
         private (long score, int wear, uint random, double unbrokenRatio, Vector3 position, Vector3 motion) RunExitFixture(string mode)
         {
             using var rig = Open(new[] { "clotted", "normal", "hardened" }, visuals: mode != "disabled");
-            if (mode == "missing") rig.Bridge.LoadShellAppearance = _ => null;
+            if (mode == "missing") rig.Bridge.LoadTypeAppearance = _ => null;
             if (mode == "empty-lua")
-                rig.Bridge.LoadShellAppearance = id => new MarbleShellResource(MarbleShellResource.Load(id).Prefab, "");
+                rig.Bridge.LoadTypeAppearance = id => new MarbleAppearanceResource(MarbleAppearanceResource.Load(id).Prefab, "");
             if (mode == "lua-error")
             {
-                rig.Bridge.LoadShellAppearance = id =>
+                rig.Bridge.LoadTypeAppearance = id =>
                 {
-                    var asset = MarbleShellResource.Load(id);
+                    var asset = MarbleAppearanceResource.Load(id);
                     if (id != "clotted") return asset;
-                    return new MarbleShellResource(asset.Prefab, asset.LuaSource + @"
+                    return new MarbleAppearanceResource(asset.Prefab, asset.LuaSource + @"
                         function OnShellBroken(id, x, y, z, initial, previous, remaining)
                             assert(CS == nil and id == 'clotted' and initial == 2 and previous == 1 and remaining == 0)
                             error('fixture visual error')
@@ -458,11 +458,11 @@ namespace MarblesECS.Tests
                 brokenPhysics.Position, brokenPhysics.LinearVelocity);
         }
 
-        private Rig Open(string[] supply, bool visuals = false, float dt = 1f / 60)
+        private Rig Open(string[] supply, bool visuals = false, float dt = 1f / 60, GameObject prefab = null)
         {
             var scene = SceneManager.CreateScene("Marble shells " + scenes.Count, new CreateSceneParameters(LocalPhysicsMode.Physics3D));
             scenes.Add(scene);
-            return new Rig(scene, supply, visuals, dt);
+            return new Rig(scene, supply, visuals, dt, prefab);
         }
 
         private sealed class Rig : IDisposable
@@ -477,13 +477,13 @@ namespace MarblesECS.Tests
             public readonly List<int> Broken = new List<int>();
             public bool DuplicateDeviceReports;
 
-            internal Rig(Scene scene, string[] supply, bool visuals, float dt)
+            internal Rig(Scene scene, string[] supply, bool visuals, float dt, GameObject prefab)
             {
                 this.scene = scene;
                 this.dt = dt;
                 foreach (var device in balance.Devices) device.StartingCount = 0;
                 Simulation = new MarbleSimulation(balance);
-                Bridge = new MarblePhysicsBridge(scene, null, null, contact =>
+                Bridge = new MarblePhysicsBridge(scene, prefab, null, contact =>
                     {
                         Contacts.Add(contact);
                         Simulation.EnqueueContact(contact);
@@ -498,9 +498,10 @@ namespace MarblesECS.Tests
                 context.Campaign = campaign;
                 var inputs = ConfigJson.Read(Resources.Load<TextAsset>("GameDays").text, "Shell fixture supply");
                 var types = inputs.Array("marbleTypes").Select(value => ConfigFields.From(value, "Shell fixture marble type"))
-                    .ToDictionary(value => value.String("typeId"), value => value.Int("initialShell"));
-                context.OriginalMarbleSupply = supply.Select(id => new MarbleShell(id,
-                    id == MarbleShell.NormalTypeId ? 0 : types[id])).ToArray();
+                    .ToDictionary(value => value.String("typeId"), value => new MarbleShell(value.String("typeId"),
+                        value.Int("initialShell", 0, optional: true), (float)value.Number("passiveBounceScale", 1, optional: true)));
+                types.Add(MarbleShell.NormalTypeId, default);
+                context.OriginalMarbleSupply = supply.Select(id => types[id]).ToArray();
                 Simulation.DeviceBroken += item => Broken.Add(item.InstanceId);
                 var exit = Node("Score exit", new Vector3(0, .24f, -6));
                 var zone = exit.AddComponent<MarbleZone>();
@@ -514,14 +515,14 @@ namespace MarblesECS.Tests
                 Simulation.ApplyGlobalAttribute(1, GameAttribute.BALL_GRAVITY_MOD, AttributeOperation.Set, 0);
             }
 
-            public int Place(uint definitionId, float x, int wear = -1)
+            public int Place(uint definitionId, float x, int wear = -1, float z = 0)
             {
                 var context = Simulation.Context;
                 var definition = CampaignStateUtility.Device(context, definitionId);
                 var entity = CampaignStateUtility.CreateDevice(context, definition, definition.InstallPrice);
                 int id = context.Campaign.NextDeviceId;
                 if (wear >= 0) DeviceDurabilitySystem.SetLimit(context, entity, wear);
-                Assert.That(Simulation.PlaceDevice(id, x, 0), Is.True);
+                Assert.That(Simulation.PlaceDevice(id, x, z), Is.True);
                 locations.Add(id, x);
                 return id;
             }
@@ -608,7 +609,7 @@ namespace MarblesECS.Tests
 
             public void Step() => Step(default, out _);
 
-            private void Step(MarbleKey ball, out MarblePhysicsState physical)
+            internal void Step(MarbleKey ball, out MarblePhysicsState physical)
             {
                 Contacts.Clear();
                 Simulation.BeforePhysics(dt, Bridge, Parking, Quaternion.identity);

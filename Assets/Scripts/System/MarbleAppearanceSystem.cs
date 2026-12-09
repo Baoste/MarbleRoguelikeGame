@@ -7,9 +7,10 @@ namespace MarblesECS
 {
     internal struct MarbleAppearance : IComponentData { public FixedString64Bytes Label; public Color Color; }
     public interface IMarbleAppearanceSink { bool SetAppearance(MarbleKey key, string label, Color color); }
-    internal interface IMarbleShellAppearanceSink
+    internal interface IMarbleTypeAppearanceSink
     {
-        void SetShellAppearance(MarbleKey key, MarbleShell shell, int? previous);
+        void SetTypeAppearance(MarbleKey key, MarbleShell shell, int? previous);
+        void SetPassiveBounceAppearance(MarbleKey key, float seconds);
     }
 
     internal static class MarbleAppearanceSystem
@@ -41,7 +42,10 @@ namespace MarblesECS
             var shell = c.Manager.GetComponentData<MarbleShell>(ball);
             if (shell.Type.Length == 0 || shell.TypeId == MarbleShell.NormalTypeId) return;
             var shot = c.Manager.GetComponentData<ShotOrigin>(ball);
-            PublishShell(c, new MarbleKey(shot.RoundId, shot.SpawnSequence), shell, null);
+            var key = new MarbleKey(shot.RoundId, shot.SpawnSequence);
+            PublishShell(c, key, shell, null);
+            if (TimedPassiveBounceSystem.Get(c, ball) is TimedPassiveBounce effect)
+                PassiveBounceChanged(c, key, (float)(effect.EndsAt - c.Round.Time));
         }
 
         internal static void ShellChanged(SimulationContext c, MarbleKey key, MarbleShell shell, int previous) =>
@@ -49,9 +53,16 @@ namespace MarblesECS
 
         private static void PublishShell(SimulationContext c, MarbleKey key, MarbleShell shell, int? previous)
         {
-            if (!(c.Physics is IMarbleShellAppearanceSink sink)) return;
-            try { sink.SetShellAppearance(key, shell, previous); }
-            catch (Exception error) { Debug.LogWarning($"Marble shell presentation failed ({shell.TypeId}): {error.Message}"); }
+            if (!(c.Physics is IMarbleTypeAppearanceSink sink)) return;
+            try { sink.SetTypeAppearance(key, shell, previous); }
+            catch (Exception error) { Debug.LogWarning($"Marble presentation failed ({shell.TypeId}): {error.Message}"); }
+        }
+
+        internal static void PassiveBounceChanged(SimulationContext c, MarbleKey key, float seconds)
+        {
+            if (!(c.Physics is IMarbleTypeAppearanceSink sink)) return;
+            try { sink.SetPassiveBounceAppearance(key, seconds); }
+            catch (Exception error) { Debug.LogWarning($"Marble motion presentation failed ({key}): {error.Message}"); }
         }
     }
 }

@@ -20,6 +20,7 @@ public sealed partial class ShopUI
     private DailyCards backpackCards, availableCards, shopCards, permissionCards;
     private TMP_Text dayTitle, ticketBalance, backpackTitle, shopTitle, dailyFeedback, refreshLabel;
     private TMP_Text permissionName, permissionDescription, permissionCondition, permissionActionLabel;
+    private TMP_Text confirmLoadoutLabel;
     private Button confirmLoadout, refreshStock;
     private Button permissionActionButton;
     private Action permissionAction;
@@ -39,21 +40,23 @@ public sealed partial class ShopUI
         var day = Controller.Day;
         var loadout = Controller.DailyLoadout;
         var session = Controller.Session;
+        bool training = session.Production.UsesTrainingStock;
         var current = (day.Version, loadout.Revision, session.ShopRefreshCount, Controller.ShopCommandsAvailable, selectedPermissionId);
         if (!dailyWasOpen || !lastDailyView.Equals(current))
         {
             if (!dailyWasOpen) dailyFeedback.text = string.Empty;
             lastDailyView = current;
             dailyWasOpen = true;
-            dayTitle.text = $"DAY {Controller.CurrentDayDefinition.Order}   装置选择";
+            dayTitle.text = $"DAY {Controller.CurrentDayDefinition.Order}   {(training ? "公司设备实训" : "装置选择")}";
             ticketBalance.text = $"公司工票  {session.CompanyScripBalance}";
             if (!Controller.UsesPermissionCatalog) ticketBalance.text += "\n用于抽取装置使用权限";
-            backpackTitle.text = $"今日背包  {loadout.SelectedCount} / {loadout.Capacity}";
+            backpackTitle.text = training ? "实训库存" : $"今日背包  {loadout.SelectedCount} / {loadout.Capacity}";
+            confirmLoadoutLabel.text = training ? "确认实训物资" : "确认背包";
             confirmLoadout.interactable = loadout.CanConfirm;
             var config = Controller.CurrentDayDefinition.DailyLoadout.Shop;
             RefreshDailyCards(day.Version, loadout, session.CompanyScripBalance, config);
         }
-        backpackCards.Resize();
+        backpackCards.Resize(compact: training);
         availableCards?.Resize();
         shopCards?.Resize();
         permissionCards?.Resize();
@@ -67,6 +70,12 @@ public sealed partial class ShopUI
         foreach (var peg in pegs)
         {
             string durability = peg.Durability < 0 ? "无限耐久" : $"耐久 {peg.Durability}";
+            if (peg.TrainingRemaining is int remaining)
+            {
+                backpackCards.Bind(backpack++, peg.DefinitionId, peg.Name, durability,
+                    $"剩余 {remaining} 件", false, Controller.UsesPermissionCatalog ? () => SelectPermission(peg.DefinitionId) : (Action)null);
+                continue;
+            }
             string detail = $"安装 {peg.InstallPrice} 血肉残料 · {durability}\n{peg.Description}";
             if (peg.Selected)
                 backpackCards.Bind(backpack++, peg.DefinitionId, peg.Name, detail, peg.Required ? "必选" : "点击移除",
@@ -113,15 +122,19 @@ public sealed partial class ShopUI
 
     private void RefreshPermissions(long version, DailyLoadoutSnapshot loadout, long scrip, DailyPegSnapshot[] pegs)
     {
-        var catalog = Controller.GetDevicePermissionCatalog();
+        var catalog = Controller.GetDevicePermissionCatalog()
+            .OrderBy(entry => entry.Status != DevicePermissionStatus.Unlocked)
+            .ThenBy(entry => entry.DeviceId)
+            .ToArray();
         if (selectedPermissionId == 0 && catalog.Length > 0) selectedPermissionId = catalog[0].DeviceId;
+        bool training = Controller.Session.Production.UsesTrainingStock;
         for (int i = 0; i < catalog.Length; i++)
         {
             var entry = catalog[i];
             string status = entry.Status switch
             {
                 DevicePermissionStatus.Unlocked => "已解锁",
-                DevicePermissionStatus.CompanyScrip => $"工票购买 · {entry.CompanyScripPrice} 张",
+                DevicePermissionStatus.CompanyScrip => training ? "实训期间停购" : $"工票购买 · {entry.CompanyScripPrice} 张",
                 _ => "通关解锁"
             };
             permissionCards.Bind(i, entry.DeviceId, entry.Name, entry.Description, status, selectedPermissionId == entry.DeviceId,
@@ -147,6 +160,15 @@ public sealed partial class ShopUI
         permissionAction = null;
         permissionActionButton.gameObject.SetActive(false);
         if (entry.DeviceId == 0) return;
+
+        if (Controller.Session.Production.UsesTrainingStock && entry.Status != DevicePermissionStatus.DayClear)
+        {
+            var stock = Array.Find(pegs, item => item.DefinitionId == entry.DeviceId);
+            permissionCondition.text = stock.TrainingRemaining is int remaining
+                ? $"实训免费安装\n剩余 {remaining} 件"
+                : entry.Status == DevicePermissionStatus.Unlocked ? "已解锁 · 今日无实训库存" : "实训期间暂停采购";
+            return;
+        }
 
         string day = entry.ConditionDayOrder.HasValue ? $"Day {entry.ConditionDayOrder.Value}" : entry.ConditionDayId;
         switch (entry.Status)
@@ -227,7 +249,7 @@ public sealed partial class ShopUI
         {
             long version = Controller.Day.Version;
             if (Controller.TryConfirmLoadout(version)) HandleCloseClicked();
-        }, out _);
+        }, out confirmLoadoutLabel);
         confirmLoadout.targetGraphic.color = TerminalSelected;
     }
 
@@ -312,6 +334,7 @@ public sealed partial class ShopUI
         private readonly GridLayoutGroup grid;
         private readonly List<Card> cards = new List<Card>();
         private readonly int columns;
+        private int visibleCount;
 
         internal DailyCards(ShopUI owner, Transform parent, Rect area, int columns)
         {
@@ -334,10 +357,12 @@ public sealed partial class ShopUI
             scroll.movementType = ScrollRect.MovementType.Clamped;
         }
 
-        internal void Resize()
+        internal void Resize(bool compact = false)
         {
             float width = Mathf.Max(1, (viewport.rect.width - (columns - 1) * grid.spacing.x) / columns);
-            float height = Mathf.Clamp(viewport.rect.height * .42f, 92, 136);
+            float height = compact && visibleCount > 0
+                ? Mathf.Clamp((viewport.rect.height + grid.spacing.y) / visibleCount - grid.spacing.y, 66, 100)
+                : Mathf.Clamp(viewport.rect.height * .42f, 92, 136);
             var desired = new Vector2(width, height);
             if (grid.cellSize != desired) grid.cellSize = desired;
         }
@@ -365,6 +390,7 @@ public sealed partial class ShopUI
 
         internal void Trim(int length)
         {
+            visibleCount = length;
             for (int i = length; i < cards.Count; i++) cards[i].Button.gameObject.SetActive(false);
         }
 

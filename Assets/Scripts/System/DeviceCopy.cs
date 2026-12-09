@@ -99,7 +99,8 @@ namespace MarblesECS
             features.ReplicationGeneration++; features.SpawnSourceId = sourceId; features.MovedTick = c.Round.Tick;
             var quote = new ShotQuote(0, 0, Radius, (float)values[(int)GameAttribute.BALL_MASS], score.BaseScore, score.BaseMultiplier);
             var spawn = new AttributeRuntime.Spawn { Values = values, Features = features, Quote = quote, Count = 1,
-                Shell = c.Manager.GetComponentData<MarbleShell>(parent).WithoutShell() };
+                Shell = c.Manager.GetComponentData<MarbleShell>(parent).WithoutShell(),
+                PassiveBounce = TimedPassiveBounceSystem.Get(c, parent) };
             var rotation = c.Manager.GetComponentData<Transform3D>(parent).Rotation;
             var created = new List<Entity>(count);
             bool committed = false;

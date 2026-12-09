@@ -10,6 +10,7 @@ namespace MarblesECS
         public long RoundScore;
         public long TargetScore;
         public int OriginalMarblesLaunched;
+        public MarbleBatchProgress MarbleBatch;
         public int ShellMarblesExited, UnbrokenShellMarblesExited;
         public double UnbrokenShellExitRatio => ShellMarblesExited == 0
             ? 0 : (double)UnbrokenShellMarblesExited / ShellMarblesExited;

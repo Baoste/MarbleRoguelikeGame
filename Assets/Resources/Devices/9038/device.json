@@ -1,0 +1,9 @@
+{
+  "Id": 9038,
+  "SourceId": "Decelerator",
+  "Bounce": 0.8,
+  "PurchaseQuantity": 1,
+  "Cooldown": 0,
+  "Value": 0.32,
+  "RotationLocked": true
+}

@@ -56,7 +56,7 @@ namespace MarblesECS
             return MarbleRules.RoundScore(paidPrice * context.Balance.Campaign.SellRatio, CampaignWalletSystem.MaxBalance);
         }
 
-        internal static void DestroyDevice(SimulationContext context, Entity entity)
+        internal static void DestroyDevice(SimulationContext context, Entity entity, bool exhausted = false)
         {
             var manager = context.Manager;
             if (!manager.HasComponent<OwnedDeviceData>(entity)) return;
@@ -85,7 +85,7 @@ namespace MarblesECS
             campaign.LayoutRevision++;
             context.Campaign = campaign;
             // The whole pair is gone before its Lua teardown callbacks can observe the inventory.
-            foreach (int id in removed) DevicePlacementSystem.RemovePhysicsPlacement(context, id);
+            foreach (int id in removed) DevicePlacementSystem.RemovePhysicsPlacement(context, id, exhausted);
             foreach (int id in removed)
                 context.DeviceScripts.Remove(id);
         }
@@ -93,6 +93,7 @@ namespace MarblesECS
         internal static void ClearDevices(SimulationContext context)
         {
             (context.Physics as IMarbleDevicePhysics)?.ClearDevices();
+            TimedPassiveBounceSystem.RemoveSource(context);
             context.Transients.Clear();
             if (context.DestroyAllDeviceEntities()) DevicePlacementSystem.MarkLayoutChanged(context);
             context.DeviceScripts.Clear();

@@ -11,8 +11,10 @@ namespace MarblesECS.PhysX
         private Renderer surface;
         private MaterialPropertyBlock original, tinted;
         private TextMeshPro label;
-        private MarbleShellResource shellResource;
+        private MarbleAppearanceResource resource;
+        private GameObject typeView;
         private MarbleShellView shellView;
+        private MarbleTrailView trailView;
         internal void Apply(string text, Color color)
         {
             if (surface == null)
@@ -35,27 +37,40 @@ namespace MarblesECS.PhysX
         {
             if (surface != null && original != null) surface.SetPropertyBlock(original);
             if (label != null) label.gameObject.SetActive(false);
-            if (shellView != null) shellView.Clear();
+            ClearType();
         }
 
-        internal void ShowShell(MarbleShellResource resource, MarbleShell shell)
+        private void ClearType()
         {
-            if (shellView == null || shellResource != resource)
+            if (shellView != null) shellView.Clear();
+            if (trailView != null) trailView.Clear();
+        }
+
+        internal void ShowType(MarbleAppearanceResource appearance, MarbleShell shell)
+        {
+            if (typeView == null || resource != appearance)
             {
-                if (shellView != null)
+                if (typeView != null)
                 {
-                    shellView.Clear();
-                    Destroy(shellView.gameObject);
+                    ClearType();
+                    Destroy(typeView);
                 }
-                shellView = Instantiate(resource.Prefab, transform, false).GetComponent<MarbleShellView>();
-                shellResource = resource;
+                typeView = Instantiate(appearance.Prefab, transform, false);
+                shellView = typeView.GetComponent<MarbleShellView>();
+                trailView = typeView.GetComponent<MarbleTrailView>();
+                resource = appearance;
             }
-            shellView.Show(shell, resource.LuaSource);
+            if (shellView != null) shellView.Show(shell, resource.LuaSource);
+            if (trailView != null) trailView.Show(shell.TypeId, resource.LuaSource);
         }
 
         internal void ChangeShell(MarbleShell shell, int previous)
         {
             if (shellView != null && shellView.isActiveAndEnabled) shellView.Change(shell, previous);
+        }
+        internal void ChangePassiveBounce(float seconds)
+        {
+            if (trailView != null && trailView.isActiveAndEnabled) trailView.ChangePassiveBounce(seconds);
         }
         private void LateUpdate() { if (label != null && label.gameObject.activeSelf) PositionLabel(); }
         private void PositionLabel()
@@ -67,10 +82,10 @@ namespace MarblesECS.PhysX
             label.transform.rotation = Quaternion.LookRotation(-toward, camera.transform.up);
         }
     }
-    public sealed partial class MarblePhysicsBridge : IMarbleAppearanceSink, IMarbleShellAppearanceSink
+    public sealed partial class MarblePhysicsBridge : IMarbleAppearanceSink, IMarbleTypeAppearanceSink
     {
-        private readonly Dictionary<string, MarbleShellResource> shellAppearances = new Dictionary<string, MarbleShellResource>();
-        internal Func<string, MarbleShellResource> LoadShellAppearance { get; set; } = MarbleShellResource.Load;
+        private readonly Dictionary<string, MarbleAppearanceResource> typeAppearances = new Dictionary<string, MarbleAppearanceResource>();
+        internal Func<string, MarbleAppearanceResource> LoadTypeAppearance { get; set; } = MarbleAppearanceResource.Load;
 
         public bool SetAppearance(MarbleKey key, string label, Color color)
         {
@@ -81,7 +96,7 @@ namespace MarblesECS.PhysX
             view.Apply(label, color); return true;
         }
 
-        void IMarbleShellAppearanceSink.SetShellAppearance(MarbleKey key, MarbleShell shell, int? previous)
+        void IMarbleTypeAppearanceSink.SetTypeAppearance(MarbleKey key, MarbleShell shell, int? previous)
         {
             if (!createVisuals || !bodies.TryGetValue(key, out var body) || body == null) return;
             var view = body.GetComponent<MarbleAppearanceView>();
@@ -91,14 +106,20 @@ namespace MarblesECS.PhysX
                 return;
             }
             string typeId = shell.TypeId;
-            if (!shellAppearances.TryGetValue(typeId, out var resource))
+            if (!typeAppearances.TryGetValue(typeId, out var resource))
             {
-                shellAppearances.Add(typeId, null);
-                shellAppearances[typeId] = resource = LoadShellAppearance(typeId);
+                typeAppearances.Add(typeId, null);
+                typeAppearances[typeId] = resource = LoadTypeAppearance(typeId);
             }
             if (resource == null) return;
             if (view == null) view = body.gameObject.AddComponent<MarbleAppearanceView>();
-            view.ShowShell(resource, shell);
+            view.ShowType(resource, shell);
+        }
+
+        void IMarbleTypeAppearanceSink.SetPassiveBounceAppearance(MarbleKey key, float seconds)
+        {
+            if (createVisuals && bodies.TryGetValue(key, out var body) && body != null)
+                body.GetComponent<MarbleAppearanceView>()?.ChangePassiveBounce(seconds);
         }
     }
 }

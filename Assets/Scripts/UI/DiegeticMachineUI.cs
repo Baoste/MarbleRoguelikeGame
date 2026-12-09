@@ -49,6 +49,8 @@ public sealed class DiegeticMachineUI : MonoBehaviour
     private readonly uint[] installIds = new uint[6];
     private RectTransform walletPanel;
     private TMP_Text walletBalance;
+    private RectTransform batchPanel;
+    internal TMP_Text BatchProgressLabel { get; private set; }
     private RawImage[] installIcons;
     Quaternion leverOnRotation;
     float slide, nextRefresh;
@@ -96,7 +98,7 @@ public sealed class DiegeticMachineUI : MonoBehaviour
         var session = ready ? Controller.Session : default;
         bool build=ready && Controller.HasProductionFeature(ProductionFeature.DevicePlacement) &&
             Controller.ProductionCommandsAvailable && session.Phase==RoundPhase.Build;
-        bool selectedTypes = session.Production.Supply == DeviceSupply.SelectedTypes;
+        bool installsByType = session.Production.InstallsByType;
         bool showBoard = build || (ready && session.Production.InstallDuringProduction &&
             Controller.HasProductionFeature(ProductionFeature.DevicePlacement) &&
             Controller.ProductionCommandsAvailable && session.Phase == RoundPhase.Playing);
@@ -106,15 +108,19 @@ public sealed class DiegeticMachineUI : MonoBehaviour
         if(ItemGroup){ItemGroup.alpha=show?1:0;ItemGroup.blocksRaycasts=show;ItemGroup.interactable=show && !Controller.Paused;}
         if (Continue)
         {
-            Continue.gameObject.SetActive(!selectedTypes || build);
+            Continue.gameObject.SetActive(!installsByType || build);
             Continue.interactable=show && build && !Controller.Paused;
         }
         bool on=ready && Controller.ProductionCommandsAvailable && session.Phase==RoundPhase.Playing;
+        bool showBatches = session.MarbleBatch.BatchCount > 1 && (build || on || session.Phase == RoundPhase.Draining);
+        UpdateBatchProgress(session, showBatches);
         if(LeverPivot) LeverPivot.localRotation=Quaternion.RotateTowards(LeverPivot.localRotation,
             leverOnRotation*Quaternion.AngleAxis(on?0:LeverOffAngle,LeverAxis.normalized),Time.unscaledDeltaTime*240);
         if (LeverState)
         {
-            if (session.Production.RequiresFullSupply && on)
+            if (showBatches)
+                LeverState.text = on ? "ON" : "OFF";
+            else if (session.Production.RequiresFullSupply && on)
                 LeverState.text = $"供料 {session.OriginalMarblesLaunched}/{session.Production.OriginalMarbleQuota}";
             else if (session.Production.RequiresFullSupply && session.Phase == RoundPhase.Draining)
                 LeverState.text = "排空中";
@@ -149,14 +155,14 @@ public sealed class DiegeticMachineUI : MonoBehaviour
     public bool BeginDeviceDrag(int index, Vector2 pointer)
     {
         if (!Controller || !IsBoardOpen || !Placement || index < 0 || index >= deviceIds.Length) return false;
-        if (Controller.Session.Production.Supply == DeviceSupply.SelectedTypes)
+        if (Controller.Session.Production.InstallsByType)
             return Placement.BeginInstallSelection(installIds[index], pointer, click: false);
         if (!Controller.CanInstallDevices) return false;
         return Placement.BeginInventoryDrag(deviceIds[index],pointer);
     }
     internal void SelectInstallType(int index, Vector2 pointer)
     {
-        if (Controller && Controller.Session.Production.Supply == DeviceSupply.SelectedTypes && IsBoardOpen && Placement &&
+        if (Controller && Controller.Session.Production.InstallsByType && IsBoardOpen && Placement &&
             index >= 0 && index < installIds.Length)
             Placement.BeginInstallSelection(installIds[index], pointer, click: true);
     }
@@ -175,14 +181,16 @@ public sealed class DiegeticMachineUI : MonoBehaviour
     }
     private void ShowBreakFeedback(DeviceBrokenEvent broken)
     {
-        deviceFeedback = $"「{DeviceResourceCatalog.Current.Get(broken.DefinitionId).Definition.Name}」耐久耗尽，原位可重新安装。";
+        var peg = Array.Find(Controller.GetDailyPegs(), item => item.DefinitionId == broken.DefinitionId);
+        string refill = peg.TrainingRemaining == 0 ? "同型实训库存已用完。" : "原位可重新安装。";
+        deviceFeedback = $"「{DeviceResourceCatalog.Current.Get(broken.DefinitionId).Definition.Name}」耐久耗尽，{refill}";
         deviceFeedbackUntil = Time.unscaledTime + 3;
         RefreshInventory();
     }
     public void CancelDeviceDrag(){if(Placement && Placement.IsDraggingInventory)Placement.CancelPlacement();}
     public void ChangeDevicePage(int step)
     {
-        int count = Controller && Controller.Session.Production.Supply == DeviceSupply.SelectedTypes
+        int count = Controller && Controller.Session.Production.InstallsByType
             ? dailyDevices.Length : unplacedDevices.Count;
         int pages=Mathf.Max(1,(count+5)/6);devicePage=(devicePage+step+pages)%pages;ClearHover();RefreshInventory();
     }
@@ -190,7 +198,7 @@ public sealed class DiegeticMachineUI : MonoBehaviour
     {
         if(!Controller||!Controller.IsReady)return;
         var session = Controller.Session;
-        if (session.Production.Supply == DeviceSupply.SelectedTypes)
+        if (session.Production.InstallsByType)
         {
             RefreshInstallTypes(session);
             return;
@@ -226,7 +234,7 @@ public sealed class DiegeticMachineUI : MonoBehaviour
         ShowWalletBalance(session.BiomassScrapBalance);
         unplacedDevices.Clear();
         Array.Clear(deviceIds, 0, deviceIds.Length);
-        dailyDevices = Controller.GetDailyPegs().Where(peg => peg.Selected).ToArray();
+        dailyDevices = Controller.GetDailyPegs().Where(peg => peg.Selected || peg.TrainingRemaining.HasValue).ToArray();
         int pages = Mathf.Max(1, (dailyDevices.Length + 5) / 6);
         devicePage = Mathf.Clamp(devicePage, 0, pages - 1);
         VisibleDeviceCount = 0;
@@ -239,12 +247,14 @@ public sealed class DiegeticMachineUI : MonoBehaviour
             installIds[i] = occupied ? dailyDevices[slot].DefinitionId : 0;
             if (!occupied) continue;
             var peg = dailyDevices[slot];
-            bool affordable = session.BiomassScrapBalance >= peg.InstallPrice;
+            bool available = peg.TrainingRemaining is int remaining ? remaining > 0 : session.BiomassScrapBalance >= peg.InstallPrice;
             VisibleDeviceCount++;
-            button.interactable = IsBoardOpen && Controller.CanInstallDevices && affordable;
+            button.interactable = IsBoardOpen && Controller.CanInstallDevices && available;
             DeviceNames[i].text = peg.Name;
             string durability = peg.Durability < 0 ? "无限耐久" : $"耐久 {peg.Durability}";
-            DeviceDescriptions[i].text = $"安装 {peg.InstallPrice}  ·  {durability}\n" + (!affordable ? "血肉残料不足\n" : "") + peg.Description;
+            string supply = peg.TrainingRemaining is int stock ? $"免费 · 剩余 {stock} 件" : $"安装 {peg.InstallPrice}";
+            string shortage = !available && !peg.TrainingRemaining.HasValue ? "血肉残料不足\n" : "";
+            DeviceDescriptions[i].text = $"{supply}  ·  {durability}\n{shortage}{peg.Description}";
             var icon = DeviceResourceCatalog.Current.Get(peg.DefinitionId).Icon;
             installIcons[i].texture = icon;
             installIcons[i].enabled = icon;
@@ -370,7 +380,7 @@ public sealed class DiegeticMachineUI : MonoBehaviour
         {
             var peg = Array.Find(dailyDevices, item => item.DefinitionId == installIds[hoverIndex] && item.DefinitionId != 0);
             if (peg.DefinitionId != 0)
-                text = $"<b>{peg.Name}</b>\n安装 {peg.InstallPrice} 血肉残料" +
+                text = $"<b>{peg.Name}</b>\n" + (peg.TrainingRemaining is int remaining ? $"免费 · 剩余 {remaining} 件" : $"安装 {peg.InstallPrice} 血肉残料") +
                     $" · 耐久 {(peg.Durability < 0 ? "无限" : peg.Durability.ToString())}\n{peg.Description}";
             var device = unplacedDevices.Find(x => x.InstanceId == deviceIds[hoverIndex]);
             if (device.InstanceId != 0)
@@ -404,6 +414,8 @@ public sealed class DiegeticMachineUI : MonoBehaviour
             return "<b>供血已关闭</b>\n布置完成后点击或向上拨动，开始回合。\n也可使用物品板上的“开始回合”。";
         if (session.Production.RequiresFullSupply)
         {
+            if (session.MarbleBatch.BatchCount > 1 && (session.Phase == RoundPhase.Playing || session.Phase == RoundPhase.Draining))
+                return $"<b>{BatchStatus(session)}</b>\n发完原珠并等场内弹珠离场后自动结算。";
             if (session.Phase == RoundPhase.Playing)
                 return $"<b>供料 {session.OriginalMarblesLaunched}/{session.Production.OriginalMarbleQuota}</b>\n发完原珠并等场内弹珠离场后自动结算。";
             if (session.Phase == RoundPhase.Draining) return "<b>排空中</b>\n等待场内弹珠离场后自动结算。";
@@ -411,6 +423,36 @@ public sealed class DiegeticMachineUI : MonoBehaviour
         if (CanCashOut()) return "<b>结算开关</b>\n向下拨动 / 点击结算\n关闭供血，等待盘面弹珠结算。";
         if (session.Phase == RoundPhase.Playing) return "<b>供血已开启</b>\n达到目标分后才能向下拨动并结算。";
         return "<b>供血已关闭</b>\n等待结算和购买阶段结束。";
+    }
+
+    private string BatchStatus(SessionSnapshot session)
+    {
+        var batch = session.MarbleBatch;
+        string status = session.Phase == RoundPhase.Draining
+            ? (Controller.ChapterProgressSaveError == null ? "排空中" : "待保存")
+            : $"第 {batch.BatchNumber}/{batch.BatchCount} 批";
+        return $"{status}   ·   本批 {batch.LaunchedInBatch}/{batch.BatchSize}   ·   " +
+            $"全天 {session.OriginalMarblesLaunched}/{session.Production.OriginalMarbleQuota}   ·   产值 {session.RoundScore}/{session.TargetScore}";
+    }
+
+    private void UpdateBatchProgress(SessionSnapshot session, bool visible)
+    {
+        if (visible && !batchPanel && BloodBar)
+        {
+            var background = Panel(BloodBar.transform, "供料进度", new Color(.065f, .035f, .03f, .94f),
+                new Vector2(0, -62), new Vector2(880, 43));
+            background.raycastTarget = false;
+            batchPanel = background.rectTransform;
+            BatchProgressLabel = Label(batchPanel, "批次与产值", string.Empty, 27, Vector2.zero,
+                new Vector2(850, 39), TextAlignmentOptions.Center, new Color(.94f, .9f, .8f));
+            BatchProgressLabel.enableAutoSizing = true;
+            BatchProgressLabel.fontSizeMin = 20;
+            BatchProgressLabel.fontSizeMax = 27;
+            BatchProgressLabel.enableWordWrapping = false;
+        }
+        if (!batchPanel) return;
+        batchPanel.gameObject.SetActive(visible);
+        if (visible) BatchProgressLabel.text = BatchStatus(session);
     }
 
     // Called by the scene installer too, so all UI objects/anchors can be edited in the Hierarchy.

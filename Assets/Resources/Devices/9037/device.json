@@ -1,0 +1,9 @@
+{
+  "Id": 9037,
+  "SourceId": "PowerBumper",
+  "Bounce": 0.8,
+  "PurchaseQuantity": 1,
+  "Cooldown": 0,
+  "Value": 1.55,
+  "RotationLocked": true
+}

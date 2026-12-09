@@ -6,7 +6,9 @@ namespace MarblesECS.Presentation
     {
         private void DrawBuild()
         {
-            if (Controller.Session.Production.Supply == DeviceSupply.SelectedTypes)
+            if (Controller.Session.Production.UsesTrainingStock)
+                GUILayout.Label("从机台物品板领取当天的实训装置。");
+            else if (Controller.Session.Production.InstallsByType)
                 GUILayout.Label("从机台物品板选择装置，使用血肉残料安装。");
             else
             {

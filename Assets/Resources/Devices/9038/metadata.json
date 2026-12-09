@@ -1,0 +1,8 @@
+{
+  "name": "减速器",
+  "description": "降低血珠沿盘面的下落速度，并暂时恢复滑流血珠的部分弹性。实际减速时消耗耐久。",
+  "biomassScrapPrice": 12,
+  "rarity": "common",
+  "durability": 25,
+  "type": "device"
+}

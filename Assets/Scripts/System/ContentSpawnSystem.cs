@@ -63,6 +63,7 @@ namespace MarblesECS
                 if (features.Family == 0) { features.Family = key.Sequence; features.RefundBlood = (float)RushSystem.ShotCost(c, spawn.Quote.Cost); features.BirthTick = c.Round.Tick; }
                 c.Manager.AddComponentData(candidate, features);
                 c.Manager.SetComponentData(candidate, spawn.Shell);
+                if (spawn.PassiveBounce.HasValue) c.Manager.AddComponentData(candidate, spawn.PassiveBounce.Value);
                 c.Manager.AddBuffer<DeviceVisit>(candidate);
                 c.Manager.AddBuffer<DeviceSplitSource>(candidate);
                 c.Manager.AddBuffer<DeviceCopySource>(candidate);
@@ -134,7 +135,7 @@ namespace MarblesECS
             var quote = new ShotQuote(origin.BloodInvestment, 0, radius, (float)values[(int)GameAttribute.BALL_MASS],
                 values[(int)GameAttribute.BALL_BASE_VALUE], c.Manager.GetComponentData<MarbleScore>(parent).ScoreMultiplier);
             var spawn = new AttributeRuntime.Spawn { Values = values, Features = features, Quote = quote,
-                Shell = shell.WithoutShell(), Count = 1 };
+                Shell = shell.WithoutShell(), PassiveBounce = TimedPassiveBounceSystem.Get(c, parent), Count = 1 };
             var children = new List<Entity>();
             var visits = c.Manager.GetBuffer<DeviceVisit>(parent).ToNativeArray(Unity.Collections.Allocator.Temp);
             var splitSources = c.Manager.GetBuffer<DeviceSplitSource>(parent).ToNativeArray(Unity.Collections.Allocator.Temp);

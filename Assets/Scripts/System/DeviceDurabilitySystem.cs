@@ -108,7 +108,7 @@ namespace MarblesECS
                 if (!device.Placed || Remaining(context, device) != 0 ||
                     HasPendingEffect(context, entity, device.InstanceId) ||
                     (device.PairId != 0 && PairHasPendingEffect(context, device.PairId, entities.Items))) continue;
-                CampaignStateUtility.DestroyDevice(context, entity);
+                CampaignStateUtility.DestroyDevice(context, entity, exhausted: true);
                 broken.Add(new DeviceBrokenEvent(context.Round.RoundId, device.InstanceId, device.DefinitionId));
             }
             if (broken.Count > 1) broken.Sort((a, b) => a.InstanceId.CompareTo(b.InstanceId));
