@@ -88,6 +88,8 @@ namespace MarblesECS.Tests
             var simulation = (MarbleSimulation)typeof(MarbleGameController).GetField("simulation", privateInstance).GetValue(game);
             var bridge = (MarblePhysicsBridge)typeof(MarbleGameController).GetField("bridge", privateInstance).GetValue(game);
             var context = simulation.Context;
+            SessionSnapshot? settledSession = null;
+            simulation.DayBoardResetting += CaptureSettlement;
             var expected = context.OriginalMarbleSupply.Select(shell => shell.TypeId).ToArray();
             var layout = game.PhysicsRoot.GetComponentsInChildren<MarblePin>()
                 .Select(pin => pin.transform.localPosition).ToArray();
@@ -158,6 +160,18 @@ namespace MarblesECS.Tests
                 Assert.That(game.Snapshot.ActiveMarbles, Is.Zero);
             }
 
+            simulation.DayBoardResetting -= CaptureSettlement;
+            Assert.That(settledSession.HasValue, Is.True);
+            var settled = settledSession.Value;
+            Assert.That(settled.OriginalMarblesLaunched, Is.EqualTo(100));
+            TestContext.WriteLine($"Day 7 boundary replay scored {settled.RoundScore}/{settled.TargetScore}.");
+            if (settled.RoundScore >= settled.TargetScore)
+            {
+                AssertChapterDaySettled(game, settled.TargetScore);
+                Assert.That(game.Day.IsFormalEmployee && game.Day.ChapterTwoUnlocked, Is.True);
+                yield break;
+            }
+
             Assert.That(game.Day.Attempt, Is.EqualTo(2));
             Assert.That(game.Day.Phase, Is.EqualTo(DayPhase.WakeUp));
             Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(startingScrap));
@@ -177,6 +191,8 @@ namespace MarblesECS.Tests
             Assert.That(fresh.RemainingDurability, Is.EqualTo(initialValue.RemainingDurability));
             Assert.That(game.BeginRound(), Is.True);
             Fire(1);
+
+            void CaptureSettlement() => settledSession = game.Session;
 
             void Step() => StepMachine(game, simulation, bridge);
 

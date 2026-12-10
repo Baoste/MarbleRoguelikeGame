@@ -67,6 +67,14 @@ namespace MarblesECS.Editor
                 VectorNear(before.LinearVelocity, f.C.Manager.GetComponentData<Motion3D>(ball).LinearVelocity, "blocked portal leaves ECS velocity");
                 features = f.C.Manager.GetComponentData<BallFeatures>(ball);
                 Check(features.ExitDown && features.PortalLockedUntil == 0, "failed teleport preserves medicine and transport lock");
+                Check(f.Simulation.GetOwnedDevices().All(device => device.RemainingDurability == 20),
+                    "blocked transit spends no durability on either portal");
+                f.Physics.BlockMoves = false;
+                WokUntil(f, f.C.Round.Time + .5);
+                f.Step(f.Hit(key, entry));
+                Near(1, f.Physics.Moves, "a subsequent clear transit succeeds");
+                Near(19, f.Simulation.GetOwnedDevices().Single(device => device.InstanceId == entry.InstanceId).RemainingDurability,
+                    "successful transit spends one use on the entry portal");
             }
             using (var f = new Fixture())
             {

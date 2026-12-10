@@ -1,5 +1,20 @@
 # 验证记录
 
+2026-12-10 第一章兼容回归。Unity 2022.3.62f3c1 在独立副本中通过 EditMode **92/92**、PhysX PlayMode **60/60**、七天配置、41 个装置包、内容主校验 **11,002** 条断言和装置编辑 UI **110** 项检查。静态核对启用 ID、Manifest、Metadata、定义、Lua 和 Prefab 的 564 处外部资源引用。覆盖权限三态、工票购买与失败重试、残料与实训配额的原子扣减、同型实例计价与耐久、补装与回收限制。一般随机商店专项通过 **2,318** 条断言，验证 60/30/7/3 权重、空档归一、同次无重复和共享随机序列。 [EditMode XML](../../.utmp/chapter1-compatibility-20261210/Verified-EditMode.xml) · [PlayMode XML](../../.utmp/chapter1-compatibility-20261210/Final-PlayMode.xml) · [内容日志](../../.utmp/chapter1-compatibility-20261210/Verified-Content.log)
+
+修复了传送门、示例弹射台和反重力在移动受阻时扣除耐久，以及经济钉在零价值和残料满额时消耗耐久的问题。台球与弹珠机关枪保留短时重试，将每次预定释放或出弹后的等待限为 2 秒。专项验证覆盖持续阻挡、最后一点耐久、异常回调、装置移除及池化复用。 [修改前复现日志](../../.utmp/chapter1-compatibility-20261210/Repro-Content.log) · [装置 Lua API](Device_Lua_API.md#滞留)
+
+| 实盘路线 | 产值／指标 | 实际结果 |
+| --- | ---: | --- |
+| Day 1，两项教学收益 | 154／100 | 日结并固定解锁倍率钉 |
+| Day 1，仅价值收益 | 185／100 | 缺少经济钉入账，同日重试 |
+| Day 2–4，当前预算 | 209／500、125／500、125／600 | 同日重试 |
+| Day 5，免费实训 | 238／600 | 同日重试，实训配额复原 |
+| Day 6，重破／轻破配减速 | 302／800、245／800 | 同日重试 |
+| Day 7，重破／轻破配减速 | 302／1000、245／1000 | 同日重试 |
+
+Day 1–6 均核对单批 100 颗。Day 7 在第 25、50、75 次成功发射后接续下一批，失败发射保留游标、血量和场上实例。末珠复制实盘得到 305／1000，等子珠离盘后进入同日重试。另设 200 分门槛的存档故障夹具以真实出盘得到 302 分。发完并排空后，存档锁占用期间保留最终得分和原存档，解锁文件后只提交一次日结。重新进入机台恢复正式员工和第二大关入口，v1 存档恢复也通过。Day 5 无复制体路径的宽松理论上界为 483.75 分，低于现行 600 分。 [末珠复制记录](../../.utmp/chapter1-compatibility-20261210/Final-PlayMode-Day7-copy-summary.txt) · [存档故障记录](../../.utmp/chapter1-compatibility-20261210/Final-PlayMode-Day7-save-retry-summary.txt) · [实训上界推导](MarbleGame_Chapter1_Implementation_Plan.md#6-冲突数值风险与待确认方案)
+
 2026-11-27 双货币验证。Unity 2022.3.62f3c1 的 EditMode **46/46**、PlayMode **10/10**、装置内容专项 **10,944** 条断言及真实场景装置编辑 **110** 项检查通过。覆盖血肉残料入账与上限、四种产出装置、猪猪存钱罐倍率、工票购买权限、成套安装与出售返还。报告和日志位于项目根目录的 `.utmp/`，文件名分别为 `scrap-editmode-graphics.xml`、`scrap-playmode-final.xml`、`scrap-content.log` 和 `scrap-device-editing.log`。
 
 2026-11-25 装置资源迁移。35 种装置改用按 ID 存放的 Prefab、Lua 和 JSON，原配置与 Lua 逐项比对通过。Unity 2022.3.62f3c1 通过全部装置的加载、预览隔离和 Lua 生命周期检查，玩法回归通过 **11,726** 条断言，EditMode **12/12**、PlayMode **4/4**。玩法日志和测试报告位于项目根目录的 `.utmp/device-resources-migration/`。

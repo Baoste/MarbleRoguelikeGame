@@ -19,12 +19,40 @@ namespace MarblesECS.Tests
         private const uint PhaseFiveSeed = 37491;
 
         [UnityTest]
+        public IEnumerator DayOneRetriesWhenTheMachineScoresWithoutTheEconomyBenefit() =>
+            RunChapterMachine(0, "Day1-without-economy", new MachineTrial
+            {
+                slots = new[] { Slot(9034, .60f, .53f) }, expectMissingEconomyBenefit = true
+            });
+
+        [UnityTest]
+        public IEnumerator DayTwoUsesTheConfiguredSupplyAndBudget() =>
+            RunChapterMachine(1, "Day2-configured", new MachineTrial
+            {
+                slots = new[] { Slot(9034, .60f, .53f), Slot(113, -.75f, -1.31f) }
+            });
+
+        [UnityTest]
+        public IEnumerator DayThreeUsesTheConfiguredSupplyAndBudget() =>
+            RunChapterMachine(2, "Day3-configured", new MachineTrial
+            {
+                slots = new[] { Slot(9035, 1.90f, .95f), Slot(9034, .60f, .53f), Slot(113, -.75f, -1.31f) }
+            });
+
+        [UnityTest]
+        public IEnumerator DayFourUsesTheConfiguredSupplyAndBudget() =>
+            RunChapterMachine(3, "Day4-configured", new MachineTrial
+            {
+                slots = new[] { Slot(9037, 1.90f, .95f), Slot(9034, .60f, .53f), Slot(113, -.75f, -1.31f) }
+            });
+
+        [UnityTest]
         public IEnumerator DayFiveRunsTheCompanyTrainingSupplyOnTheMachine() =>
-            RunPhaseFiveMachine(4, "Day5", new MachineTrial { slots = LightDeclottingLayout(training: true) });
+            RunChapterMachine(4, "Day5", new MachineTrial { slots = LightDeclottingLayout(training: true) });
 
         [UnityTest]
         public IEnumerator DayFiveWaitsForTheLastOriginalAndItsPhysXCopy() =>
-            RunPhaseFiveMachine(4, "Day5-copy", new MachineTrial
+            RunChapterMachine(4, "Day5-copy", new MachineTrial
             {
                 slots = LightDeclottingLayout(training: true).Append(Slot(9018, .60f, -1.73f)).ToArray(),
                 hasCopyPermission = true, expectFinalChild = true, lastZ = -1.675f
@@ -32,28 +60,39 @@ namespace MarblesECS.Tests
 
         [UnityTest]
         public IEnumerator DaySixRunsHardenedSupplyWithAHeavyDeclotter() =>
-            RunPhaseFiveMachine(5, "Day6-heavy", new MachineTrial
+            RunChapterMachine(5, "Day6-heavy", new MachineTrial
             {
                 minHardenedBroken = 1, clottedZ = .40f, hardenedZ = .70f, slots = HeavyDeclottingLayout()
             });
 
         [UnityTest]
         public IEnumerator DaySixRunsHardenedSupplyWithLightDeclottingAndMotionControl() =>
-            RunPhaseFiveMachine(5, "Day6-light", new MachineTrial
+            RunChapterMachine(5, "Day6-light", new MachineTrial
             {
                 minHardenedBroken = 1, slots = LightDeclottingLayout(training: false)
             });
 
         [UnityTest]
         public IEnumerator DaySevenRunsTheEmployeeExamWithoutScripDevices() =>
-            RunPhaseFiveMachine(6, "Day7-heavy", new MachineTrial
+            RunChapterMachine(6, "Day7-heavy", new MachineTrial
             {
                 minHardenedBroken = 1, clottedZ = .40f, hardenedZ = .70f, slots = HeavyDeclottingLayout()
             });
 
         [UnityTest]
+        public IEnumerator DaySevenRunsTheEmployeeExamWithLightDeclottingAndMotionControl() =>
+            RunChapterMachine(6, "Day7-light", new MachineTrial { slots = LightDeclottingLayout(training: false) });
+
+        [UnityTest]
+        public IEnumerator DaySevenCommitsTheDrainedMachineAfterSaveRetry() =>
+            RunChapterMachine(6, "Day7-save-retry", new MachineTrial
+            {
+                minHardenedBroken = 1, clottedZ = .40f, hardenedZ = .70f, slots = HeavyDeclottingLayout()
+            }, saveRetryTarget: 200);
+
+        [UnityTest]
         public IEnumerator DaySevenKeepsDrainingUntilTheLastCopyExits() =>
-            RunPhaseFiveMachine(6, "Day7-copy", new MachineTrial
+            RunChapterMachine(6, "Day7-copy", new MachineTrial
             {
                 scrap = 73, hasCopyPermission = true, expectFinalChild = true, lastZ = -1.675f,
                 clottedZ = .40f, hardenedZ = .70f,
@@ -87,6 +126,7 @@ namespace MarblesECS.Tests
             public long scrap = -1;
             public bool hasCopyPermission;
             public bool expectFinalChild;
+            public bool expectMissingEconomyBenefit;
             public int minHardenedBroken;
             public float normalZ = .40f, clottedZ = .66f, slipstreamZ = .66f, hardenedZ = .66f;
             public float lastZ = 999;
@@ -108,7 +148,7 @@ namespace MarblesECS.Tests
 
         private static MachineSlot Slot(uint id, float x, float z) => new MachineSlot { id = id, x = x, z = z };
 
-        private IEnumerator RunPhaseFiveMachine(int dayIndex, string route, MachineTrial trial)
+        private IEnumerator RunChapterMachine(int dayIndex, string route, MachineTrial trial, long? saveRetryTarget = null)
         {
             string overridePath = Environment.GetEnvironmentVariable("MARBLES_PHASE5_TRIAL_FILE");
             if (!string.IsNullOrEmpty(overridePath))
@@ -139,18 +179,21 @@ namespace MarblesECS.Tests
             localScene = game.PhysicsRoot.gameObject.scene;
             Assert.That(game.Day.DayId, Is.EqualTo(definition.Days[dayIndex].DayId));
             Assert.That(game.Day.RunSeed, Is.EqualTo(trial.seed));
-            Assert.That(game.Session.CompanyScripBalance, Is.Zero);
+            Assert.That(game.Session.CompanyScripBalance, Is.EqualTo(save.companyScripBalance));
             bool training = game.Session.Production.UsesTrainingStock;
             long version = game.Day.Version;
-            if (!training) Assert.That(game.TryOpenShop(version), Is.False, "read the supply briefing first");
+            if (game.CurrentDayDefinition.RequireMorningPrepBeforeLoadout)
+                Assert.That(game.TryOpenShop(version), Is.False, "read the supply briefing first");
             foreach (var note in game.CurrentDayDefinition.MorningPrep)
                 Assert.That(game.TryCompleteMorningPrep(note.ObjectiveId, version), Is.True);
             Assert.That(game.TryOpenShop(version), Is.True);
             var types = trial.slots.Select(slot => slot.id).Distinct().ToArray();
             if (!training)
             {
-                Assert.That(game.DailyLoadout.Capacity, Is.EqualTo(5));
-                foreach (uint id in types) Assert.That(game.TryToggleLoadoutPeg(version, id), Is.True);
+                if (dayIndex >= 5) Assert.That(game.DailyLoadout.Capacity, Is.EqualTo(5));
+                foreach (uint id in types)
+                    if (!game.GetDailyPegs().Single(peg => peg.DefinitionId == id).Selected)
+                        Assert.That(game.TryToggleLoadoutPeg(version, id), Is.True);
             }
             else
             {
@@ -165,9 +208,18 @@ namespace MarblesECS.Tests
             const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
             var simulation = (MarbleSimulation)typeof(MarbleGameController).GetField("simulation", privateInstance).GetValue(game);
             var bridge = (MarblePhysicsBridge)typeof(MarbleGameController).GetField("bridge", privateInstance).GetValue(game);
-            var supply = simulation.Context.OriginalMarbleSupply;
+            var configuredSupply = simulation.Context.OriginalMarbleSupply;
+            var supply = configuredSupply.Length == 0
+                ? new MarbleShell[game.Session.Production.OriginalMarbleQuota] : configuredSupply;
             var stockAtStart = game.GetDailyPegs();
             var startingScrap = game.Session.BiomassScrapBalance;
+            if (saveRetryTarget.HasValue)
+            {
+                // Exercise a successful commit with PhysX scores at the current shared durability.
+                var round = simulation.Context.Round;
+                round.TargetScore = saveRetryTarget.Value;
+                simulation.Context.Round = round;
+            }
             long target = game.Session.TargetScore;
             var instances = new int[trial.slots.Length];
             var installs = new List<string> { "shot,slot,type,x,z,instance,paid,durability,remainingScrap,remainingStock" };
@@ -178,6 +230,7 @@ namespace MarblesECS.Tests
             SessionSnapshot? finalSession = null;
             OwnedDeviceSnapshot[] finalDevices = null;
             DailyPegSnapshot[] finalStock = null;
+            uint[] missingBenefits = null;
             var beforeLastStep = game.Session;
             long installCost = 0;
             int targetReachedAt = 0, boardResets = 0;
@@ -197,10 +250,17 @@ namespace MarblesECS.Tests
             Assert.That(game.BeginRound(), Is.True);
             simulation.SetFlow(1);
             simulation.SetLauncherMovementInput(0, false);
+            using var saveLock = saveRetryTarget.HasValue
+                ? new FileStream(store.FilePath + ".lock", FileMode.Open, FileAccess.Write, FileShare.None) : null;
             for (int shot = 0; shot < supply.Length; shot++)
             {
                 if (shot > 0) InstallMissing(shot + 1);
                 var beforeShot = game.Session;
+                int batchSize = dayIndex == 6 ? 25 : 100;
+                Assert.That(beforeShot.MarbleBatch.BatchSize, Is.EqualTo(batchSize));
+                Assert.That(beforeShot.MarbleBatch.BatchCount, Is.EqualTo(100 / batchSize));
+                Assert.That(beforeShot.MarbleBatch.BatchNumber, Is.EqualTo(shot / batchSize + 1));
+                Assert.That(beforeShot.MarbleBatch.LaunchedInBatch, Is.EqualTo(shot % batchSize));
                 var installed = game.GetOwnedDevices();
                 string type = supply[shot].TypeId;
                 float lane = type switch
@@ -231,8 +291,8 @@ namespace MarblesECS.Tests
                     yield return null;
                     var label = InTestScene<DiegeticMachineUI>().BatchProgressLabel;
                     Assert.That(label.text, shot == 24
-                        ? Does.StartWith("第 2/4 批").And.Contain("本批 0/25").And.Contain("全天 25/100").And.Contain("/1000")
-                        : Does.StartWith("排空中").And.Contain("本批 25/25").And.Contain("全天 100/100").And.Contain("/1000"));
+                        ? Does.StartWith("第 2/4 批").And.Contain("本批 0/25").And.Contain("全天 25/100").And.Contain($"/{target}")
+                        : Does.StartWith("排空中").And.Contain("本批 25/25").And.Contain("全天 100/100").And.Contain($"/{target}"));
                     label.ForceMeshUpdate();
                     Assert.That(label.isTextOverflowing, Is.False);
                     CapturePhaseFiveView(route + (shot == 24 ? "-batch-2" : "-draining"));
@@ -293,6 +353,8 @@ namespace MarblesECS.Tests
                 Assert.That(game.Snapshot.ActiveMarbles, Is.Zero, $"original {shot + 1} and its descendants have exited");
                 DrainScores();
                 var after = finalSession ?? game.Session;
+                Assert.That(scores.Select(score => score.Key).Distinct().Count(), Is.EqualTo(scores.Count), "each marble settles at most once");
+                Assert.That(scores.Sum(score => score.Score), Is.EqualTo(after.RoundScore - beforeShot.RoundScore));
                 var liveDevices = finalDevices ?? game.GetOwnedDevices();
                 var wear = installed.Where(device => device.Durability > 0).GroupBy(device => device.DefinitionId)
                     .ToDictionary(group => group.Key, group => group.Sum(device => device.RemainingDurability -
@@ -324,6 +386,18 @@ namespace MarblesECS.Tests
                     }
                 }
             }
+            if (saveLock != null)
+            {
+                Assert.That(game.Session.RoundScore, Is.GreaterThanOrEqualTo(target));
+                Assert.That(game.ChapterProgressSaveError, Is.Not.Null);
+                Assert.That(game.Session.Phase, Is.EqualTo(RoundPhase.Draining));
+                Assert.That(game.Day.SettledRounds, Is.Zero);
+                Assert.That(game.Day.IsFormalEmployee || game.Day.ChapterTwoUnlocked, Is.False);
+                Assert.That(game.TryRetryChapterProgressSave(game.Day.Version, out _), Is.False);
+                Assert.That(File.ReadAllBytes(store.FilePath), Is.EqualTo(before));
+                saveLock.Dispose();
+                Assert.That(game.TryRetryChapterProgressSave(game.Day.Version, out error), Is.True, error);
+            }
             simulation.DayBoardResetting -= CaptureSettlement;
             simulation.DeviceBroken -= destroyed.Add;
             Assert.That(boardResets, Is.EqualTo(1));
@@ -335,17 +409,26 @@ namespace MarblesECS.Tests
                 finalChildOutlastedOriginal, stockAtStart, finalStock, rows, installs, paths);
             if (trial.expectFinalChild) Assert.That(finalChildOutlastedOriginal, Is.True);
             Assert.That(rows.Count(row => row.Type == "hardened" && row.OriginalBroke), Is.GreaterThanOrEqualTo(trial.minHardenedBroken));
-
-            if (finalSession.Value.RoundScore < target)
+            if (trial.expectMissingEconomyBenefit)
             {
+                Assert.That(finalSession.Value.RoundScore, Is.GreaterThanOrEqualTo(target));
+                Assert.That(missingBenefits, Is.EqualTo(new[] { 9033u }));
+            }
+
+            if (finalSession.Value.RoundScore < target || missingBenefits.Length != 0)
+            {
+                Assert.That(game.Day.DayId, Is.EqualTo(definition.Days[dayIndex].DayId));
                 Assert.That(game.Day.Attempt, Is.EqualTo(2));
                 Assert.That(game.Day.Phase, Is.EqualTo(DayPhase.WakeUp));
+                Assert.That(game.Day.SettledRounds, Is.Zero);
+                Assert.That(game.Session.OriginalMarblesLaunched, Is.Zero);
+                Assert.That(game.Session.CompanyScripBalance, Is.EqualTo(save.companyScripBalance));
                 Assert.That(game.GetOwnedDevices(), Is.Empty);
                 Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(startingScrap));
                 Assert.That(game.GetDailyPegs().Select(peg => peg.TrainingRemaining),
                     Is.EqualTo(stockAtStart.Select(peg => peg.TrainingRemaining)));
                 Assert.That(simulation.Context.OriginalMarbleSupply.Select(shell => shell.TypeId),
-                    Is.EqualTo(supply.Select(shell => shell.TypeId)));
+                    Is.EqualTo(configuredSupply.Select(shell => shell.TypeId)));
                 Assert.That(File.ReadAllBytes(store.FilePath), Is.EqualTo(before));
                 yield break;
             }
@@ -353,11 +436,13 @@ namespace MarblesECS.Tests
             AssertChapterDaySettled(game, target);
             Assert.That(game.Session.BiomassScrapBalance, Is.Zero);
             Assert.That(game.GetOwnedDevices(), Is.Empty);
-            Assert.That(game.Session.CompanyScripBalance, Is.Zero);
+            Assert.That(game.Session.CompanyScripBalance, Is.EqualTo(save.companyScripBalance + game.CurrentDayDefinition.ClearCompanyScripReward));
             Assert.That(store.TryLoad(definition.SequenceId, out var updated, out error), Is.True, error);
             Assert.That(updated.revision, Is.EqualTo(save.revision + 1));
             Assert.That(updated.clears.Count(clear => clear.dayId == game.Day.DayId), Is.EqualTo(1));
-            Assert.That(updated.fixedDeviceIds.Count(id => id == 9036), Is.EqualTo(1));
+            foreach (var unlock in definition.DeviceUnlocks.Entries.Where(unlock =>
+                unlock.Method == DeviceUnlockMethod.DayClear && unlock.DayId == game.Day.DayId))
+                Assert.That(updated.fixedDeviceIds.Count(id => id == unlock.DeviceId), Is.EqualTo(1));
             Assert.That(updated.purchasedDeviceIds, Is.EqualTo(save.purchasedDeviceIds));
             bool finalDay = dayIndex == definition.Days.Count - 1;
             Assert.That(updated.dayId, Is.EqualTo(definition.Days[finalDay ? dayIndex : dayIndex + 1].DayId));
@@ -398,8 +483,7 @@ namespace MarblesECS.Tests
                 yield break;
             }
             Assert.That(game.Day.Phase, Is.EqualTo(DayPhase.WakeUp));
-            Assert.That(game.DailyLoadout.Capacity, Is.EqualTo(5));
-            Assert.That(game.GetDailyPegs().All(peg => !peg.TrainingRemaining.HasValue), Is.True);
+            if (training) Assert.That(game.GetDailyPegs().All(peg => !peg.TrainingRemaining.HasValue), Is.True);
             Assert.That(game.Snapshot.ActiveMarbles, Is.Zero);
             Assert.That(game.Session.OriginalMarblesLaunched, Is.Zero);
             if (capture && dayIndex == 5)
@@ -416,14 +500,22 @@ namespace MarblesECS.Tests
                     if (game.TryGetOwnedDevice(instances[i], out _)) continue;
                     var placement = trial.slots[i];
                     if (!game.CanSelectInstallation(placement.id)) continue;
+                    var beforeInstall = game.Session;
+                    var pegBefore = game.GetDailyPegs().First(peg => peg.DefinitionId == placement.id);
                     Assert.That(game.TryInstallDevice(placement.id, placement.x, placement.z, 0, out instances[i]), Is.True,
                         $"slot {i + 1}, device {placement.id} ({placement.x}, {placement.z}) before shot {shot}");
                     Assert.That(game.TryGetOwnedDevice(instances[i], out var device), Is.True);
                     installCost += device.PurchasePrice;
                     var peg = game.GetDailyPegs().First(item => item.DefinitionId == device.DefinitionId);
-                    int durability = game.Balance.Devices.Single(item => item.Id == device.DefinitionId).Durability;
-                    Assert.That(peg.Durability, Is.EqualTo(durability));
-                    Assert.That(device.RemainingDurability, Is.EqualTo(durability));
+                    var deviceDefinition = game.Balance.Devices.Single(item => item.Id == device.DefinitionId);
+                    Assert.That(device.PurchasePrice, Is.EqualTo(training ? 0L : deviceDefinition.InstallPrice));
+                    Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(beforeInstall.BiomassScrapBalance - device.PurchasePrice));
+                    Assert.That(game.Session.CompanyScripBalance, Is.EqualTo(beforeInstall.CompanyScripBalance));
+                    Assert.That(peg.TrainingRemaining, Is.EqualTo(pegBefore.TrainingRemaining - 1));
+                    Assert.That(peg.Durability, Is.EqualTo(deviceDefinition.Durability));
+                    Assert.That(device.RemainingDurability, Is.EqualTo(deviceDefinition.Durability));
+                    Assert.That(game.RemoveDevicePlacement(device.InstanceId), Is.False);
+                    Assert.That(game.SellDevice(device.InstanceId), Is.False);
                     installs.Add(FormattableString.Invariant(
                         $"{shot},{i + 1},{placement.id},{device.X:F3},{device.Z:F3},{device.InstanceId},{device.PurchasePrice},{device.Durability},{game.Session.BiomassScrapBalance},{peg.TrainingRemaining}"));
                 }
@@ -446,6 +538,10 @@ namespace MarblesECS.Tests
                 finalSession = game.Session;
                 finalDevices = game.GetOwnedDevices();
                 finalStock = game.GetDailyPegs();
+                var unmet = new List<uint>();
+                foreach (var benefit in simulation.Context.Manager.GetBuffer<DayBenefitProgress>(simulation.Context.RoundEntity))
+                    if (benefit.Count < benefit.Requirement.MinimumCount) unmet.Add(benefit.Requirement.DeviceId);
+                missingBenefits = unmet.ToArray();
                 DrainScores();
             }
         }
@@ -465,6 +561,11 @@ namespace MarblesECS.Tests
             int dayIndex, uint seed, bool hasCopyPermission)
         {
             var save = new ChapterSaveData { sequenceId = definition.SequenceId, dayId = "day0", runSeed = seed, randomState = seed };
+            if (dayIndex == 0)
+            {
+                save.revision = 1;
+                Assert.That(store.TryCommit(new ChapterSaveData { sequenceId = definition.SequenceId }, save, out var error), Is.True, error);
+            }
             for (int i = 0; i < dayIndex; i++)
             {
                 var day = definition.Days[i];

@@ -128,6 +128,7 @@ namespace MarblesECS.Editor
                 obstacle.AddComponent<BoxCollider>().size = Vector3.one * .3f; Physics.SyncTransforms();
                 try { var before = r.Body(key).position; r.Contact(key, 2);
                     Check(!r.Active(key) && r.Gravity(key) == r.DefaultGravity, "blocked launch does not grant gravity effect");
+                    Check(r.Simulation.GetOwnedDevices().Single().RemainingDurability == 20, "blocked launch is free");
                     Near(before, r.Body(key).position, "blocked launch does not embed ball in geometry"); }
                 finally { UnityEngine.Object.DestroyImmediate(obstacle); }
             }

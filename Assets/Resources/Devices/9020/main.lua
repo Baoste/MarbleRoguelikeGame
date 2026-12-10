@@ -1,11 +1,12 @@
 -- 弹珠机关枪：计时、扫射、单发价值和整批耐久均由 Lua 组合。
 -- Value: shot interval; Strength: speed; Range: total fan angle.
 local radius, mass, period = 0.08, 0.1, 1
-local round, active, batch, started = -1, nil, 0, 0
+local blockedRetrySeconds = 2
+local round, active, batch, started, retryUntil = -1, nil, 0, 0, 0
 local heading, shotDirection = nil, nil
 
 local function sync(api)
-    if round ~= api.RoundId then round, active, batch, started = api.RoundId, nil, 0, 0 end
+    if round ~= api.RoundId then round, active, batch, started, retryUntil = api.RoundId, nil, 0, 0, 0 end
 end
 
 local function angle(api)
@@ -37,9 +38,10 @@ function OnContact(api)
     if api.Range < 1 or api.Range > 90 then return end
     if api:BlockRewardWithShell() then return end
     local part = api:CreatePortion(1)
-    if not part:TrySetSize(radius, mass) or not part.CanSplit or not api:Visit(0, 0) then return end
+    if not part:TrySetSize(radius, mass) or not part.CanSplit or not api:Visit(0, 1) then return end
     if api.Motion:TryHold(api.Parameter) then
         batch, active, started = batch + 1, api.BallId, api.Time
+        retryUntil = api.Time + api.Parameter + blockedRetrySeconds
         heading = heading or api.Motion.Source.Down
         api.Motion:TrySetHeldVisible(false)
         status(api)
@@ -66,7 +68,13 @@ function OnHoldEnd(api)
         status(api)
         return
     end
-    -- Failed output keeps the full remainder, retries at the normal cadence, and spends no durability.
-    if api.Motion:TryHold(api.Parameter) then api.Motion:TrySetHeldVisible(false)
-    else active = nil end
+    if fired then retryUntil = api.Time + api.Parameter + blockedRetrySeconds end
+    local remaining = retryUntil - api.Time
+    if remaining > 0.0000001 and api.Motion:TryHold(math.min(api.Parameter, remaining)) then
+        api.Motion:TrySetHeldVisible(false)
+        return
+    end
+    -- The hold callback already restored motion and visibility. Return the unspent remainder.
+    active = nil
+    status(api)
 end

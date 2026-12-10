@@ -84,6 +84,8 @@ namespace MarblesECS.Editor
                 Check(!api.Motion.TrySetVelocity(new Vector3(float.NaN, 0, 0)), "invalid velocity rejected");
                 f.Physics.BlockMoves = true; f.Step(f.Hit(key, other));
                 Check(!query.HasTriggeredOtherDevice, "failed movement after accepted trigger does not record a successful effect");
+                Near(19, f.Simulation.GetOwnedDevices().Single(d => d.InstanceId == other.InstanceId).RemainingDurability,
+                    "blocked bounce pad spends no additional wear");
                 f.Step(f.Hit(key, cash));
                 Near(20, f.Simulation.GetOwnedDevices().Single(d => d.InstanceId == cash.InstanceId).RemainingDurability, "blocked cash exit costs nothing");
                 Check(!f.C.Manager.GetComponentData<BallFeatures>(f.Ball(key)).TriggeredMultipleDevices, "failed operations leave history empty");

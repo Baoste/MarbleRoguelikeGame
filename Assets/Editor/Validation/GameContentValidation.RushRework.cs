@@ -191,6 +191,25 @@ namespace MarblesECS.Editor
                 f.Physics.BlockMoves=false;WokUntil(f,f.C.Round.Time+.3);Check(!f.Physics.Suspended.Contains(key),"last durability completes pending emission");
                 Near(wear==-1?-1:0,f.Simulation.GetOwnedDevices().Single().RemainingDurability,"infinite and final use wear are exact");
             }
+            using (var f = new Fixture())
+            {
+                var definition = f.C.Balance.Devices.Single(device => device.Id == 9031);
+                definition.Durability = 1;
+                var device = f.Add(definition);
+                var key = f.Launch();
+                var position = f.Physics.States[key].Position;
+                f.Physics.BlockMoves = true;
+                f.Step(f.Hit(key, device));
+                uint random = f.C.Round.RandomState;
+                WokUntil(f, f.C.Round.Time + 2.5);
+                Check(!f.Physics.Suspended.Contains(key) && !f.Physics.Hidden.Contains(key), "persistent outlet blockage releases the numbered ball");
+                VectorNear(position, f.Physics.States[key].Position, "fallback releases in place");
+                VectorNear(Vector3.forward * definition.Strength, f.Physics.States[key].LinearVelocity, "fallback resumes downhill with emission speed");
+                Near(0, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "fallback completes the final use once");
+                Near(random, f.C.Round.RandomState, "fallback keeps the original numbered draw");
+                f.Step(f.Hit(key, device));
+                Check(!f.Physics.Suspended.Contains(key), "the exhausted device cannot capture the ball again");
+            }
             BilliardsPhysics(.01f);BilliardsPhysics(.02f);
             Debug.Log("BILLIARDS_VALIDATION_PASSED: "+(assertions-start)+" assertions.");
         }

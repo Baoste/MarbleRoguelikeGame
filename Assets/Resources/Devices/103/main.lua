@@ -11,8 +11,9 @@ function OnContact(api)
     if offsetDirection.sqrMagnitude < 0.000000000001 then offsetDirection = exit.Forward end
     local position = exit.Position + exit.Up * (api.Radius + 0.005)
         + offsetDirection * (exit.Radius + api.Radius + 0.02)
-    if not api:Trigger(-api.PairId) then return end
+    if not api:TryPrepareTrigger(-api.PairId) then return end
     if motion:TrySetPosition(position) then
+        api:TryUse()
         api.TransportLockedUntil = api.Time + 0.5
     end
 end

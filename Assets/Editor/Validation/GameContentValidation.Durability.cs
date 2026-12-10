@@ -53,6 +53,25 @@ namespace MarblesECS.Editor
                 Check(snapshot.RemainingDurability == -1 && !snapshot.Exhausted, "minus one represents infinite remaining uses");
                 Check(Presentation.DeviceDisplayText.Durability(snapshot) == "无限耐久", "unlimited display is explicit");
             }
+            using (var f = new Fixture())
+            {
+                var peg = f.Add(f.C.Balance.Devices.Single(device => device.Id == 9033));
+                var key = f.Launch();
+                AttributeRuntime.SetBase(f.C, f.Ball(key), GameAttribute.BALL_BASE_VALUE, 0);
+                CampaignWalletSystem.Set(f.C, GameCurrency.BiomassScrap, CampaignWalletSystem.MaxBalance);
+                f.Step(GoldMineHit(f, key, peg));
+                Near(12, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "zero value and a full wallet cost no wear");
+                AttributeRuntime.SetBase(f.C, f.Ball(key), GameAttribute.BALL_BASE_VALUE, 4);
+                f.Step(GoldMineHit(f, key, peg));
+                Near(2, f.Simulation.GetMarbleAttribute(key, GameAttribute.BALL_BASE_VALUE), "a full wallet still permits the value change");
+                Near(11, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "the value change spends one use");
+                AttributeRuntime.SetBase(f.C, f.Ball(key), GameAttribute.BALL_BASE_VALUE, 0);
+                CampaignWalletSystem.Set(f.C, GameCurrency.BiomassScrap, 0);
+                var contact = GoldMineHit(f, key, peg);
+                f.Step(contact, contact);
+                Near(1, f.C.Player.BiomassScrapBalance, "the peg credits scrap once for an effective zero-value contact");
+                Near(10, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "scrap credit spends one use");
+            }
             DeferredDurabilityApi();
             Debug.Log("METADATA_DURABILITY_VALIDATION_PASSED: " + (assertions - start) + " assertions; metadata authority, exact wear, deferred batch uses, and unlimited use.");
         }

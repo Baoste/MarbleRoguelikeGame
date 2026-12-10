@@ -79,6 +79,24 @@ namespace MarblesECS.Editor
                 Check(!f.C.Marbles.ContainsKey(key) && f.C.Marbles.Count == 4, "retry completes three bullets plus untouched passing ball");
                 Near(19, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "entire retried batch costs one use");
             }
+            using (var f = new Fixture())
+            {
+                var device = AddMachineGun(f);
+                var key = f.Launch();
+                var entryVelocity = f.Physics.States[key].LinearVelocity;
+                f.Step(f.Hit(key, device));
+                f.Step();
+                f.C.Tuning.MaxActiveMarbles = f.C.Round.ActiveMarbleCount;
+                WokUntil(f, f.C.Round.Time + 2.5);
+                Check(!f.Physics.Suspended.Contains(key) && !f.Physics.Hidden.Contains(key), "a stalled burst releases its remaining input");
+                VectorNear(entryVelocity, f.Physics.States[key].LinearVelocity, "stalled remainder restores entry velocity");
+                Near(9, f.Simulation.GetMarbleAttribute(key, GameAttribute.BALL_BASE_VALUE), "only the emitted bullet was debited");
+                Near(2, f.C.Marbles.Count, "stall cannot duplicate a bullet");
+                Near(20, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "cancelled unfinished burst costs no use");
+                f.C.Tuning.MaxActiveMarbles = 100;
+                f.Step(f.Hit(key, device));
+                Check(!f.Physics.Suspended.Contains(key), "the same stalled remainder cannot be captured again by this gun");
+            }
             foreach (int wear in new[] { 1, -1 })
             using (var f = new Fixture())
             {
