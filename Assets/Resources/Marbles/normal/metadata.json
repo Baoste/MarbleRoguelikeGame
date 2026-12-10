@@ -1,0 +1,5 @@
+{
+  "name": "普通珠",
+  "description": "机器发射的基础血珠。",
+  "gaugeMaterial": "Gauge.mat"
+}

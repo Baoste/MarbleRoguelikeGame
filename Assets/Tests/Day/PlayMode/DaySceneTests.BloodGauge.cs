@@ -1,0 +1,143 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using TMPro;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+
+namespace MarblesECS.Tests
+{
+    public sealed partial class DaySceneTests
+    {
+        [UnityTest]
+        public IEnumerator BloodGaugeShowsBatchProgressAndVisualWarnings()
+        {
+            testScene = SceneManager.CreateScene("Batch instruments");
+            board = new GameObject("Instrument", typeof(RectTransform), typeof(Canvas), typeof(Slider));
+            SceneManager.MoveGameObjectToScene(board, testScene);
+            board.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+            board.GetComponent<RectTransform>().sizeDelta = new Vector2(900, 70);
+            var gauge = new BloodBatchGauge(board.GetComponent<Slider>(), null);
+            MarbleSupplyEntry Row(string id, int count, double value) => new MarbleSupplyEntry(id, count, 0, 1, value);
+            var rows = new[] { Row("normal",20,.5), Row("clotted",15,.5), Row("normal",20,1), Row("clotted",25,1) };
+            var state = new MarbleSnapshot { RoundId = 1, Phase = RoundPhase.Playing, Blood = 96, BloodCapacity = 110 };
+            void Show(int count, int warningAt = 5, int imminentAt = 2)
+            {
+                state.OriginalMarblesLaunched = count;
+                gauge.Refresh(state, rows, warningAt, imminentAt);
+                Canvas.ForceUpdateCanvases();
+            }
+
+            Show(0);
+            var root = board.transform.Find("Blood Batch Gauge");
+            var next = root.Find("Next").GetComponent<TMP_Text>();
+            var current = root.Find("Current").GetComponent<TMP_Text>();
+            var lamp = root.Find("Signal Lamp").GetComponent<Image>();
+            var idleColor = lamp.color;
+            var segments = root.GetComponentsInChildren<BloodBatchSegment>();
+            Vector4 QuadState(int i)
+            {
+                var uv = new List<Vector4>();
+                segments[i].canvasRenderer.GetMesh().GetUVs(1, uv);
+                return uv[0];
+            }
+            Assert.That(segments.Select(s => s.rectTransform.anchorMax.x - s.rectTransform.anchorMin.x),
+                Is.EqualTo(new[] { .25f, .1875f, .25f, .3125f }));
+            Assert.That(segments[0].material, Is.SameAs(segments[2].material));
+            Assert.That(segments[0].material.GetVector("_Hatch"), Is.Not.EqualTo(segments[1].material.GetVector("_Hatch")));
+            Assert.That(next.text, Does.Contain("凝血珠").And.Contain("20"));
+            Show(14);
+            Assert.That(QuadState(1).y, Is.Zero);
+            Assert.That(lamp.color, Is.EqualTo(idleColor));
+            Show(15);
+            Assert.That(QuadState(1).y, Is.EqualTo(1));
+            Assert.That(lamp.color, Is.Not.EqualTo(idleColor));
+            Assert.That(next.text, Does.Contain("05"));
+            Show(18);
+            Assert.That(QuadState(1).y, Is.EqualTo(2));
+            Assert.That(next.text, Does.Contain("02"));
+            Show(19);
+            Assert.That(root.Find("Blood").GetComponent<TMP_Text>().text, Does.Contain("96 / 110"));
+            Assert.That(QuadState(0).x, Is.EqualTo(.95f).Within(.0001f));
+            Assert.That(QuadState(1).y, Is.EqualTo(2));
+            Assert.That(QuadState(2).x, Is.Zero);
+            Assert.That(QuadState(3).y, Is.Zero);
+            Show(20);
+            Assert.That(QuadState(0).x, Is.EqualTo(1));
+            Assert.That(QuadState(1).y, Is.Zero);
+            Assert.That(current.text, Does.Contain("换料").And.Contain("凝血珠"));
+            Assert.That(next.text, Does.Contain("普通珠").And.Contain("15"));
+            Show(30);
+            Assert.That(QuadState(2).y, Is.EqualTo(1));
+            gauge.Hide();
+            Show(33);
+            Assert.That(root.gameObject.activeSelf, Is.True);
+            Assert.That(QuadState(2).y, Is.EqualTo(2));
+            Assert.That(current.text, Does.Not.Contain("换料"));
+            Show(35);
+            Assert.That(current.text, Does.Contain("换料").And.Contain("普通珠"));
+            Show(55);
+            Assert.That(current.text, Does.Contain("换料").And.Contain("凝血珠"));
+            Show(79);
+            Assert.That(QuadState(3).y, Is.Zero);
+            Assert.That(next.text, Does.StartWith("FINAL"));
+            state.Phase = RoundPhase.Draining;
+            Show(80);
+            Assert.That(next.text, Does.Contain("原料耗尽"));
+            Assert.That(lamp.color, Is.EqualTo(idleColor));
+
+            var previous = segments[0];
+            rows = new[] { Row("normal", 1, .5), Row("normal", 2, 1), Row("slipstream", 1, 1) };
+            state.RoundId++;
+            state.Phase = RoundPhase.Playing;
+            Show(0);
+            Assert.That(QuadState(1).y, Is.Zero, "value-only boundary");
+            Assert.That(root.GetComponentsInChildren<BloodBatchSegment>().Length, Is.EqualTo(3));
+            Assert.That(root.GetComponentsInChildren<BloodBatchSegment>()[0], Is.SameAs(previous));
+            state.NextMarbleBaseValue = 1;
+            Show(1);
+            Assert.That(QuadState(2).y, Is.EqualTo(2), "short row enters the highest applicable level directly");
+            Assert.That(current.text, Does.Contain("基值 1").And.Not.Contain("换料"));
+            Show(3);
+            Assert.That(current.text, Does.Contain("换料").And.Contain("滑流珠"));
+            state.RoundId++;
+            Show(0);
+            Assert.That(QuadState(2).y, Is.Zero);
+            Show(1);
+            Assert.That(QuadState(2).y, Is.EqualTo(2));
+
+            rows = new[] { Row("hardened", 7, 1), Row("normal", 2, 1) };
+            state.RoundId++;
+            Show(0, 8, 4);
+            Assert.That(QuadState(1).y, Is.EqualTo(1));
+            Show(3, 8, 4);
+            Assert.That(QuadState(1).y, Is.EqualTo(2));
+
+            rows = new[] { Row("normal", 1, .5), Row("clotted", 1, .5), Row("clotted", 3, 1) };
+            state.RoundId++;
+            Show(0);
+            Show(1);
+            Assert.That(current.text, Does.Contain("换料"));
+            Show(2);
+            Assert.That(current.text, Does.Not.Contain("换料"), "the prior row's relay flash must end at a value-only boundary");
+
+            // A declared gameplay type with missing art still has a name and a usable gauge material.
+            const string missing = "missing-gauge-test";
+            LogAssert.Expect(LogType.Warning, new Regex("Blood gauge.*" + missing));
+            rows = new[] { Row(missing, 1, 1) };
+            Show(0);
+            Assert.That(current.text, Does.Contain(missing));
+            Assert.That(next.text, Does.StartWith("FINAL"));
+            Assert.That(previous.material, Is.SameAs(Resources.Load<Material>("BloodGauge/Default")));
+            Show(0);
+            gauge.Refresh(state, System.Array.Empty<MarbleSupplyEntry>(), 5, 2);
+            Assert.That(root.gameObject.activeSelf, Is.False);
+            gauge.Dispose();
+            yield return null;
+        }
+    }
+}

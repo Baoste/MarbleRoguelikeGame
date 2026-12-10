@@ -4,7 +4,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>Shows the next marble's value and any blood milestones on the world-space blood slider.</summary>
+/// <summary>Shows ordered supply or the blood-value progression on the machine's original slider.</summary>
 internal sealed class BloodValueBar
 {
     private const float FlashSeconds = 1.2f;
@@ -23,6 +23,7 @@ internal sealed class BloodValueBar
     private readonly Color normalFill;
     private readonly TMP_Text bloodText, valueText;
     private readonly List<Image> markers = new List<Image>();
+    private BloodBatchGauge batches;
     private BloodProgressionDefinition activeCurve;
     private int roundId, stage;
     private double? suppliedBaseValue;
@@ -47,10 +48,9 @@ internal sealed class BloodValueBar
         valueText = CreateLabel("Next Marble Value", .51f, .97f);
     }
 
-    internal void Refresh(MarbleSnapshot snapshot, BloodProgressionDefinition curve)
+    private float UpdateValueFlash(MarbleSnapshot snapshot, BloodProgressionDefinition curve)
     {
         double? nextSupplied = snapshot.NextSuppliedBaseValue;
-        if (nextSupplied.HasValue) curve = null;
         if (activeCurve != curve || roundId != snapshot.RoundId || nextSupplied.HasValue != suppliedBaseValue.HasValue ||
             nextSupplied < suppliedBaseValue)
             flashEnd = 0;
@@ -60,10 +60,16 @@ internal sealed class BloodValueBar
         roundId = snapshot.RoundId;
         stage = snapshot.BloodValueStage;
         suppliedBaseValue = nextSupplied;
+        return Mathf.Clamp01((flashEnd - Time.unscaledTime) / FlashSeconds);
+    }
 
+    internal void Refresh(MarbleSnapshot snapshot, BloodProgressionDefinition curve)
+    {
+        batches?.Hide();
+        if (snapshot.NextSuppliedBaseValue.HasValue) curve = null;
+        float flash = UpdateValueFlash(snapshot, curve);
         view.gameObject.SetActive(true);
         if (title) title.gameObject.SetActive(false);
-        float flash = Mathf.Clamp01((flashEnd - Time.unscaledTime) / FlashSeconds);
         if (fill)
         {
             float progress = curve == null ? 0 : stage / (float)Mathf.Max(1, curve.Stages.Count - 1);
@@ -78,19 +84,30 @@ internal sealed class BloodValueBar
         UpdateMarkers(snapshot, curve);
     }
 
+    internal void RefreshSupply(MarbleSnapshot snapshot, DayDefinition day, int warningAt, int imminentAt)
+    {
+        if (view.gameObject.activeSelf) Hide();
+        if (batches == null) batches = new BloodBatchGauge(Slider, title);
+        var curve = snapshot.NextSuppliedBaseValue.HasValue ? null : day.BloodProgression;
+        batches.Refresh(snapshot, day.MarbleSupply, warningAt, imminentAt, UpdateValueFlash(snapshot, curve) > 0);
+    }
+
     internal void Hide()
     {
+        batches?.Hide();
+        activeCurve = null;
+        suppliedBaseValue = null;
+        flashEnd = 0;
         if (!view || !view.gameObject.activeSelf) return;
         view.gameObject.SetActive(false);
         if (title) title.gameObject.SetActive(titleWasVisible);
         if (fill) fill.color = normalFill;
-        activeCurve = null;
-        suppliedBaseValue = null;
     }
 
     internal void Dispose()
     {
         Hide();
+        batches?.Dispose();
         if (view) Object.Destroy(view.gameObject);
     }
 

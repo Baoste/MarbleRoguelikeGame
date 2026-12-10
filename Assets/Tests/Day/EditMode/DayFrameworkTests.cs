@@ -432,6 +432,7 @@ end");
         }
 
         [TestCase("normal", 21, "0.5", "marbleSupply")]
+        [TestCase("normal", 0, "0.5", "count")]
         [TestCase("undefined", 22, "0.5", "typeId")]
         [TestCase("normal", 22, "-1", "baseValue")]
         [TestCase("normal", 22, "10001", "baseValue")]
@@ -887,6 +888,7 @@ end");
             simulation.FireOnce();
             Step(simulation, physics);
             Assert.That(simulation.Session.OriginalMarblesLaunched, Is.EqualTo(2), "the last failed spawn does not consume the quota");
+            Assert.That(simulation.Snapshot.OriginalMarblesLaunched, Is.EqualTo(2));
             Assert.That(simulation.Snapshot.BloodSpent, Is.EqualTo(2));
             Assert.That(simulation.Snapshot.Blood, Is.EqualTo(1));
             Assert.That(simulation.Snapshot.ActiveMarbles, Is.Zero);
@@ -903,6 +905,7 @@ end");
             hit.Normal = Vector3.left;
             Step(simulation, physics, hit);
             Assert.That(simulation.Snapshot.ActiveMarbles, Is.EqualTo(remainingBalls));
+            Assert.That(simulation.Snapshot.OriginalMarblesLaunched, Is.EqualTo(3), "derived marbles never move the supply gauge");
             Assert.That(simulation.Session.OriginalMarblesLaunched, Is.EqualTo(3));
             var child = physics.Last;
             Assert.That(child, Is.Not.EqualTo(parent));

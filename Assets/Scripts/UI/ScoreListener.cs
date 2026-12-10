@@ -10,6 +10,9 @@ public class ScoreListener : MonoBehaviour
     public TMP_Text TotalScoreText;
     public TMP_Text TargetScoreText;
     public UnityEngine.UI.Slider BloodSlider;
+    [Header("换料预警（当前批剩余原珠数）")]
+    [SerializeField, Min(1)] private int batchWarningAt = 5;
+    [SerializeField, Min(1)] private int batchImminentAt = 2;
     [Header("右上角状态进度条")]
     public CanvasGroup StatusHud;
     public TMP_Text RushText;
@@ -63,7 +66,7 @@ public class ScoreListener : MonoBehaviour
             TargetScoreText.text = session.TargetScore.ToString();
     }
 
-    private void RefreshBloodSlider(MarbleSnapshot snapshot, BloodProgressionDefinition progression)
+    private void RefreshBloodSlider(MarbleSnapshot snapshot, DayDefinition day)
     {
         if (bloodValueBar != null && bloodValueBar.Slider != BloodSlider)
         {
@@ -73,6 +76,13 @@ public class ScoreListener : MonoBehaviour
         if (!BloodSlider) return;
         BloodSlider.maxValue = snapshot.BloodCapacity;
         BloodSlider.value = snapshot.Blood;
+        if (day != null && day.MarbleSupply.Count > 0)
+        {
+            if (bloodValueBar == null) bloodValueBar = new BloodValueBar(BloodSlider);
+            bloodValueBar.RefreshSupply(snapshot, day, batchWarningAt, batchImminentAt);
+            return;
+        }
+        var progression = day?.BloodProgression;
         if (!snapshot.NextSuppliedBaseValue.HasValue && (progression == null || snapshot.BloodValueStage < 0))
         {
             bloodValueBar?.Hide();
@@ -86,7 +96,7 @@ public class ScoreListener : MonoBehaviour
     {
         bool ready = Controller != null && Controller.IsReady;
         var snapshot = ready ? Controller.Snapshot : default;
-        if (ready) RefreshBloodSlider(snapshot, Controller.CurrentDayDefinition?.BloodProgression);
+        if (ready) RefreshBloodSlider(snapshot, Controller.CurrentDayDefinition);
         else bloodValueBar?.Hide();
         bool playing = ready && (snapshot.Phase == RoundPhase.Playing || snapshot.Phase == RoundPhase.Draining);
         bool rushVisible = playing && Controller.HasProductionFeature(ProductionFeature.Rush);

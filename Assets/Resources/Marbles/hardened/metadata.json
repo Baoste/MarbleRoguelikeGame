@@ -1,4 +1,6 @@
 {
   "name": "硬化血珠",
+  "shortName": "硬化珠",
+  "gaugeMaterial": "Gauge.mat",
   "description": "赤褐色厚壳带浅红壳缝，随外壳被削减逐渐出现裂口和缺块。"
 }

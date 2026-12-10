@@ -350,11 +350,12 @@ namespace MarblesECS.Tests
             var status = InTestScene<ScoreListener>();
             yield return Until(() => !status.RushText.enabled && !status.RushSlider.gameObject.activeSelf, "Day 1 hides RUSH");
             Assert.That(InTestScene<GamblingWheelDisplay>().DisplayGroup.alpha, Is.Zero);
-            var bloodView = rig.BloodBar.transform.Find("Blood Value Progression");
-            Assert.That(bloodView, Is.Not.Null);
+            var bloodView = rig.BloodBar.transform.Find("Blood Batch Gauge");
+            Assert.That(bloodView.gameObject.activeInHierarchy, Is.True);
             Assert.That(rig.BloodBar.maxValue, Is.EqualTo(game.Snapshot.BloodCapacity));
-            Assert.That(bloodView.GetComponentsInChildren<Image>(), Is.Empty);
-            Assert.That(bloodView.Find("Next Marble Value").GetComponent<TMP_Text>().text,
+            Assert.That(rig.BloodBar.value, Is.EqualTo(game.Snapshot.Blood));
+            Assert.That(bloodView.GetComponentsInChildren<BloodBatchSegment>(), Has.Length.EqualTo(game.CurrentDayDefinition.MarbleSupply.Count));
+            Assert.That(bloodView.Find("Current").GetComponent<TMP_Text>().text,
                 Does.EndWith($"{game.Snapshot.NextMarbleBaseValue:G4}"));
 
             var scores = new List<MarbleScoreEvent>();
@@ -738,6 +739,17 @@ namespace MarblesECS.Tests
             snapshot.NextSuppliedBaseValue = snapshot.NextMarbleBaseValue = 0;
             view.Refresh(snapshot, curve: null);
             Assert.That(next.text, Is.EqualTo("下一颗基础价值 0"));
+
+            var day = GameDaysLoader.Load(GameBalanceLoader.Load()).Days[0];
+            snapshot.RoundId++;
+            snapshot.Phase = RoundPhase.Playing;
+            snapshot.NextSuppliedBaseValue = snapshot.NextMarbleBaseValue = .5;
+            view.RefreshSupply(snapshot, day, 5, 2);
+            snapshot.OriginalMarblesLaunched = day.MarbleSupply[0].Count;
+            snapshot.NextSuppliedBaseValue = snapshot.NextMarbleBaseValue = 1;
+            view.RefreshSupply(snapshot, day, 5, 2);
+            var instrument = slider.transform.Find("Blood Batch Gauge/Current").GetComponent<TMP_Text>();
+            Assert.That(instrument.text, Does.Contain("升值").And.Contain("基值 1").And.Not.Contain("换料"));
             view.Dispose();
             yield return null;
         }

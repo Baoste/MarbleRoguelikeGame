@@ -87,7 +87,7 @@
     {
       "dayId": "day2",
       "order": 3,
-      "targetScore": 500,
+      "targetScore": 300,
       "clearCompanyScripReward": 6,
       "initialBiomassScrap": 16,
       "maxLoadoutTypeCount": 4,

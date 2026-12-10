@@ -72,7 +72,9 @@ namespace MarblesECS.Tests
             Assert.That(game.TryCompleteWakeUp(version, out var error), Is.True, error);
 
             var rig = InTestScene<DiegeticMachineUI>();
-            yield return Until(() => rig.IsBoardOpen, "exam installation board");
+            var camera = InTestScene<Cinemachine.CinemachineBrain>();
+            yield return Until(() => rig.IsBoardOpen && !camera.IsBlending &&
+                camera.ActiveVirtualCamera?.VirtualCameraGameObject != walker.gameObject, "exam installation board and machine camera");
             long startingScrap = game.Session.BiomassScrapBalance;
             Assert.That(game.TryInstallDevice(9033, .6f, -1.73f, 0, out _), Is.True);
             Assert.That(game.TryInstallDevice(9034, .40f, .68f, 0, out var value), Is.True);
@@ -155,6 +157,24 @@ namespace MarblesECS.Tests
                 }
                 else Fire(shot);
 
+                if (shot == 15 || shot == 18 || shot == 20 || shot == expected.Length)
+                {
+                    game.SetPaused(true);
+                    yield return null;
+                    var panel = rig.BloodBar.transform.Find("Blood Batch Gauge");
+                    var next = panel.Find("Next").GetComponent<TMP_Text>();
+                    Assert.That(panel.GetComponentsInChildren<BloodBatchSegment>(), Has.Length.EqualTo(game.CurrentDayDefinition.MarbleSupply.Count));
+                    if (shot < 20) Assert.That(next.text, Does.Contain("凝血珠").And.Contain(shot == 15 ? "05" : "02"));
+                    else if (shot == 20) Assert.That(next.text, Does.Contain("普通珠").And.Contain("05"));
+                    else Assert.That(next.text, Does.Contain("原料耗尽"));
+                    foreach (var label in panel.GetComponentsInChildren<TMP_Text>())
+                    {
+                        label.ForceMeshUpdate();
+                        Assert.That(label.isTextOverflowing, Is.False, label.text);
+                    }
+                    CapturePhaseFiveView($"BloodGauge-{shot:D3}");
+                    game.SetPaused(false);
+                }
                 if (shot == 24 || shot == 49 || shot == 74) continue;
                 for (int step = 0; step < 2400 && game.Snapshot.ActiveMarbles != 0; step++) Step();
                 Assert.That(game.Snapshot.ActiveMarbles, Is.Zero);

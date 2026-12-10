@@ -1,4 +1,5 @@
 {
   "name": "凝血珠",
+  "gaugeMaterial": "Gauge.mat",
   "description": "红色球芯外覆半透明暗红薄壳，受击后出现一道醒目的裂纹。"
 }

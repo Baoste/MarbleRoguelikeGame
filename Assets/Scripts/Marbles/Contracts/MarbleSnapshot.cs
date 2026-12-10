@@ -13,7 +13,7 @@ namespace MarblesECS
         public int BloodValueStage;
         public long Score;
         public long TargetScore;
-        public int ActiveMarbles;
+        public int ActiveMarbles, OriginalMarblesLaunched;
         public double TimeSeconds;
         public double RushSecondsRemaining;
         public double RushDurationSeconds;

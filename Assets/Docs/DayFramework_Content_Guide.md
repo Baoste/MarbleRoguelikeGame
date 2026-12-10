@@ -25,6 +25,20 @@
 
 在 `Resources/Marbles/<typeId>/` 放置 `manifest.json`、`metadata.json`、原生表现 Prefab 和 `main.lua`。Prefab 将壳层渲染器与壳屑，或高光渲染器与尾迹，挂到共用球体上。Lua 环境提供 `assert` 和 `error`，球回池时释放脚本和播放状态。
 
+### BLOOD 仪表与换料
+
+有供料表的日期，每条 `marbleSupply` 或 `materialBatches[].marbles` 记录占一段，宽度取该条数量占全天原珠数的比例。仪表从左向右消耗，读数来自 `MarbleSnapshot.OriginalMarblesLaunched`。BLOOD 数字显示实时血量和容量，基值采用发射器对下一颗的报价。考试日的四个大批仍由原有供料进度板显示。
+
+NEXT 显示下一条记录的原料和当前批剩余颗数。相邻两条使用相同类型时保留分界，价值随发射器更新。类型将改变时，机台按 `ScoreListener` 的 `Batch Warning At` 和 `Batch Imminent At` 两级阈值点亮警示灯和下一段边缘，默认分别为 5、2 颗。短批次从当前适用的最高等级开始。最终批显示 FINAL，发满后显示 EMPTY，场内弹珠继续结算。
+
+**给新血珠配置仪表外观**
+
+1. 在该类型的资源目录中复制一个现有 `Gauge.mat`，使用 `Marbles/UI/Blood Batch Segment` Shader。Liquid 和 Markings 决定底色与标记色，Bands 的 X、Y 控制条纹方向和密度，Z、W 分别控制折线与交叉纹样。可给 Optional repeating pattern 指定平铺纹理。
+2. 在 manifest 指定的 `metadata.json` 增加 `"gaugeMaterial": "Gauge.mat"`。仪表与晨间简报共用 `name`，可选 `shortName` 提供短名称。可选 `"gaugeIcon": "Icon.png"` 指向同目录中的预告图标。普通珠沿用机器上的基础球 Prefab，仪表资源位于 `Resources/Marbles/normal/`。
+3. 在 `GameDays.json` 登记新类型并加入当天供料表。一个界面材质可供同类型的所有批次共享，仪表把每一段的消耗与预警写入自己的顶点。缺失材质时使用 `Resources/BloodGauge/Default.mat`，并按类型记录一次警告。
+
+### 血珠 Lua 回调
+
 带壳包的三个回调都接收 `typeId, x, y, z, initialShell, previousShell, remainingShell`。坐标是物理解算后的位置，出生时两项剩余值相同。
 
 | 回调 | 返回值 |

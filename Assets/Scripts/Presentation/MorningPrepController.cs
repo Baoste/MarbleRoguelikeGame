@@ -264,7 +264,7 @@ namespace MarblesECS.Presentation
             var supplyByType = day.MarbleSupply.GroupBy(entry => entry.TypeId);
             if (day.MaterialBatches.Count == 0)
             {
-                var supply = supplyByType.Select(group => $"{MarbleTypeName(group.Key)} {group.Sum(entry => entry.Count)} 颗");
+                var supply = supplyByType.Select(group => $"{MarbleGaugeAppearance.For(group.Key).Name} {group.Sum(entry => entry.Count)} 颗");
                 return $"{string.Join("、", supply)}。\n今日产值指标 {day.TargetScore} 分。\n\n{note.Text}";
             }
 
@@ -278,22 +278,18 @@ namespace MarblesECS.Presentation
             {
                 var batch = day.MaterialBatches[i];
                 var counts = supplyByType.Select(group =>
-                    $"{MarbleTypeName(group.Key)} {batch.Entries.Where(entry => entry.TypeId == group.Key).Sum(entry => entry.Count)}");
+                    $"{MarbleGaugeAppearance.For(group.Key).Name} {batch.Entries.Where(entry => entry.TypeId == group.Key).Sum(entry => entry.Count)}");
                 lines.Add($"第 {i + 1} 批（{batch.Count} 颗）  {string.Join(" / ", counts)}");
             }
-            int hardened = day.MaterialBatches.Last().Entries.Where(entry => entry.TypeId == "hardened").Sum(entry => entry.Count);
-            if (hardened > 0) lines.Add($"\n末批含 {hardened} 颗硬化珠，请预留破凝耐久。");
+            var last = day.MaterialBatches.Last().Entries;
+            var hardest = last.OrderByDescending(entry => entry.InitialShell).First();
+            if (hardest.InitialShell > 0)
+            {
+                int count = last.Where(entry => entry.TypeId == hardest.TypeId).Sum(entry => entry.Count);
+                lines.Add($"\n末批含 {count} 颗{MarbleGaugeAppearance.For(hardest.TypeId).Name}，请预留破凝耐久。");
+            }
             return string.Join("\n", lines);
         }
-
-        private static string MarbleTypeName(string typeId) => typeId switch
-        {
-            "normal" => "普通珠",
-            "clotted" => "凝血珠",
-            "slipstream" => "滑流珠",
-            "hardened" => "硬化珠",
-            _ => typeId
-        };
 
         private static bool HasSupplyBriefing(DayDefinition day) =>
             day.MarbleSupply.Count > 0 || day.Production.UsesTrainingStock || day.RequireMorningPrepBeforeLoadout;
