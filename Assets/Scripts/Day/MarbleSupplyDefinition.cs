@@ -9,13 +9,15 @@ namespace MarblesECS
         public int Count { get; }
         public int InitialShell { get; }
         public float PassiveBounceScale { get; }
+        public double? BaseValue { get; }
 
-        internal MarbleSupplyEntry(string typeId, int count, int shell, float passiveBounceScale)
+        internal MarbleSupplyEntry(string typeId, int count, int shell, float passiveBounceScale, double? baseValue)
         {
             TypeId = typeId;
             Count = count;
             InitialShell = shell;
             PassiveBounceScale = passiveBounceScale;
+            BaseValue = baseValue;
         }
     }
 
@@ -31,46 +33,32 @@ namespace MarblesECS
         }
     }
 
+    internal readonly struct OriginalMarble
+    {
+        internal readonly MarbleShell Shell;
+        internal readonly double? BaseValue;
+
+        internal OriginalMarble(MarbleShell shell, double? baseValue = null)
+        {
+            Shell = shell;
+            BaseValue = baseValue;
+        }
+    }
+
     internal static class MarbleSupplyDefinition
     {
-        internal static MarbleShell[] Prepare(DayDefinition day, uint runSeed, uint dayRandomState)
+        internal static OriginalMarble[] Prepare(DayDefinition day)
         {
-            if (day.MarbleSupply.Count == 0) return Array.Empty<MarbleShell>();
-            var sequence = new MarbleShell[day.Production.OriginalMarbleQuota];
-            if (day.MaterialBatches.Count == 0)
+            if (day.MarbleSupply.Count == 0) return Array.Empty<OriginalMarble>();
+            var sequence = new OriginalMarble[day.Production.OriginalMarbleQuota];
+            int index = 0;
+            foreach (var entry in day.MarbleSupply)
             {
-                ShuffleInto(sequence, 0, sequence.Length, day.MarbleSupply, dayRandomState);
-                return sequence;
-            }
-
-            // Hash the stable day ID without .NET's process-dependent string hash.
-            uint daySeed = 2166136261u ^ runSeed;
-            foreach (char character in day.DayId) daySeed = unchecked((daySeed ^ character) * 16777619u);
-            int start = 0;
-            for (int i = 0; i < day.MaterialBatches.Count; i++)
-            {
-                var batch = day.MaterialBatches[i];
-                uint batchSeed = unchecked((daySeed ^ (uint)(i + 1)) * 16777619u);
-                ShuffleInto(sequence, start, batch.Count, batch.Entries, batchSeed);
-                start += batch.Count;
+                var shell = new MarbleShell(entry.TypeId, entry.InitialShell, entry.PassiveBounceScale);
+                var marble = new OriginalMarble(shell, entry.BaseValue);
+                for (int i = 0; i < entry.Count; i++) sequence[index++] = marble;
             }
             return sequence;
-        }
-
-        private static void ShuffleInto(MarbleShell[] sequence, int start, int count,
-            IReadOnlyList<MarbleSupplyEntry> supply, uint seed)
-        {
-            int index = start;
-            foreach (var entry in supply)
-            {
-                var type = new MarbleShell(entry.TypeId, entry.InitialShell, entry.PassiveBounceScale);
-                for (int i = 0; i < entry.Count; i++) sequence[index++] = type;
-            }
-            for (int i = count - 1; i > 0; i--)
-            {
-                int j = (int)(MarbleRules.NextRandom(ref seed) * (i + 1));
-                (sequence[start + i], sequence[start + j]) = (sequence[start + j], sequence[start + i]);
-            }
         }
     }
 }

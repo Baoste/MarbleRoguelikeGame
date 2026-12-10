@@ -31,19 +31,12 @@
     "clearDevicesOnDaySettlement": true,
     "originalMarbleQuota": 100
   },
-  "defaultBloodProgression": {
-    "initialBlood": 100,
-    "stages": [
-      { "spentBlood": 0, "baseValue": 0.5 },
-      { "spentBlood": 30, "baseValue": 1 },
-      { "spentBlood": 60, "baseValue": 2 }
-    ]
-  },
+  "defaultInitialBlood": 100,
   "days": [
     {
       "dayId": "day0",
       "order": 1,
-      "targetScore": 100,
+      "targetScore": 150,
       "clearCompanyScripReward": 2,
       "initialBiomassScrap": 12,
       "requiredPegIds": [9033, 9034],
@@ -54,12 +47,17 @@
         { "deviceId": 9033, "benefit": "BiomassScrapCredited", "minimumCount": 1 },
         { "deviceId": 9034, "benefit": "MarbleValueIncreased", "minimumCount": 1 }
       ],
+      "marbleSupply": [
+        { "typeId": "normal", "count": 30, "baseValue": 0.5 },
+        { "typeId": "normal", "count": 30, "baseValue": 1 },
+        { "typeId": "normal", "count": 40, "baseValue": 2 }
+      ],
       "morningPrep": [
         {
           "objectiveId": "read-daily-note",
           "type": "ReadNote",
           "anchorId": "desk",
-          "text": "欢迎入职！在终端确认背包，再把经济钉和价值钉拖到盘面。经济钉要产出残料，价值钉要增加血珠价值，各至少一次。\n\n今日指标为 100 分。按空格发完 100 颗原珠，盘面排空后自动结算。"
+          "text": "欢迎入职！在终端确认背包，再把经济钉和价值钉拖到盘面。经济钉要产出残料，价值钉要增加血珠价值，各至少一次。\n\n按空格发完原珠，盘面排空后自动结算。"
         }
       ]
     },
@@ -72,12 +70,17 @@
       "maxLoadoutTypeCount": 3,
       "loadoutSelectionMode": "Manual",
       "boardLayout": "Day0.json",
+      "marbleSupply": [
+        { "typeId": "normal", "count": 30, "baseValue": 0.5 },
+        { "typeId": "normal", "count": 30, "baseValue": 1 },
+        { "typeId": "normal", "count": 40, "baseValue": 2 }
+      ],
       "morningPrep": [
         {
           "objectiveId": "read-build-announcement",
           "type": "ReadNote",
           "anchorId": "desk",
-          "text": "今天可以使用倍率钉。让同一颗血珠命中价值钉和倍率钉，增加价值并将得分乘以 1.5。钉子耗尽后可补装。\n\n今日指标为 300 分。发完 100 颗原珠，盘面排空后自动结算。"
+          "text": "今天可以使用倍率钉。让同一颗血珠命中价值钉和倍率钉，增加价值并将得分乘以 1.5。钉子耗尽后可补装。\n\n发完原珠，盘面排空后自动结算。"
         }
       ]
     },
@@ -87,19 +90,23 @@
       "targetScore": 500,
       "clearCompanyScripReward": 6,
       "initialBiomassScrap": 16,
-      "maxLoadoutTypeCount": 3,
+      "maxLoadoutTypeCount": 4,
       "loadoutSelectionMode": "Manual",
       "boardLayout": "Day0.json",
       "marbleSupply": [
-        { "typeId": "normal", "count": 75 },
-        { "typeId": "clotted", "count": 25 }
+        { "typeId": "normal", "count": 22, "baseValue": 0.5 },
+        { "typeId": "clotted", "count": 8, "baseValue": 0.5 },
+        { "typeId": "normal", "count": 15, "baseValue": 1 },
+        { "typeId": "clotted", "count": 15, "baseValue": 1 },
+        { "typeId": "normal", "count": 10, "baseValue": 2 },
+        { "typeId": "clotted", "count": 30, "baseValue": 2 }
       ],
       "morningPrep": [
         {
           "objectiveId": "read-clotted-supply",
           "type": "ReadNote",
           "anchorId": "desk",
-          "text": "今天的 100 颗原珠中有 25 颗凝血珠。外壳会吸收收益装置的碰撞，裂开后下一次命中才会产生收益。\n\n可在装置区上游装破凝钉，下游装价值钉或倍率钉。今日指标为 500 分，原珠发完且盘面排空后自动结算。"
+          "text": "凝血珠的外壳会吸收收益装置的碰撞，裂开后下一次命中才会产生收益。\n\n可在装置区上游装破凝钉，下游装价值钉或倍率钉。原珠发完且盘面排空后自动结算。"
         }
       ]
     },
@@ -109,19 +116,25 @@
       "targetScore": 600,
       "clearCompanyScripReward": 0,
       "initialBiomassScrap": 12,
-      "maxLoadoutTypeCount": 3,
+      "maxLoadoutTypeCount": 5,
       "boardLayout": "Day0.json",
       "marbleSupply": [
-        { "typeId": "normal", "count": 60 },
-        { "typeId": "clotted", "count": 15 },
-        { "typeId": "slipstream", "count": 25 }
+        { "typeId": "normal", "count": 18, "baseValue": 0.5 },
+        { "typeId": "clotted", "count": 5, "baseValue": 0.5 },
+        { "typeId": "slipstream", "count": 7, "baseValue": 0.5 },
+        { "typeId": "normal", "count": 18, "baseValue": 1 },
+        { "typeId": "clotted", "count": 4, "baseValue": 1 },
+        { "typeId": "slipstream", "count": 8, "baseValue": 1 },
+        { "typeId": "normal", "count": 24, "baseValue": 2 },
+        { "typeId": "clotted", "count": 6, "baseValue": 2 },
+        { "typeId": "slipstream", "count": 10, "baseValue": 2 }
       ],
       "morningPrep": [
         {
           "objectiveId": "read-slipstream-supply",
           "type": "ReadNote",
           "anchorId": "desk",
-          "text": "今天有 25 颗带青白高光的滑流血珠。它们反弹较弱，容易快速穿过盘面。用新解锁的强弹器，把滑流血珠弹向下游的收益装置。\n\n今日指标为 600 分。发完 100 颗原珠，盘面排空后自动结算。"
+          "text": "带青白高光的滑流血珠反弹较弱，容易快速穿过盘面。用新解锁的强弹器，把滑流血珠弹向下游的收益装置。\n\n发完原珠，盘面排空后自动结算。"
         }
       ]
     },
@@ -144,9 +157,15 @@
         { "deviceId": 9018, "count": 1, "requiresPermanentPermission": true }
       ],
       "marbleSupply": [
-        { "typeId": "normal", "count": 40 },
-        { "typeId": "clotted", "count": 30 },
-        { "typeId": "slipstream", "count": 30 }
+        { "typeId": "normal", "count": 12, "baseValue": 0.5 },
+        { "typeId": "clotted", "count": 9, "baseValue": 0.5 },
+        { "typeId": "slipstream", "count": 9, "baseValue": 0.5 },
+        { "typeId": "normal", "count": 12, "baseValue": 1 },
+        { "typeId": "clotted", "count": 9, "baseValue": 1 },
+        { "typeId": "slipstream", "count": 9, "baseValue": 1 },
+        { "typeId": "normal", "count": 16, "baseValue": 2 },
+        { "typeId": "clotted", "count": 12, "baseValue": 2 },
+        { "typeId": "slipstream", "count": 12, "baseValue": 2 }
       ],
       "morningPrep": [
         {
@@ -168,10 +187,18 @@
       "boardLayout": "Day0.json",
       "requireMorningPrepBeforeLoadout": true,
       "marbleSupply": [
-        { "typeId": "normal", "count": 45 },
-        { "typeId": "clotted", "count": 20 },
-        { "typeId": "slipstream", "count": 15 },
-        { "typeId": "hardened", "count": 20 }
+        { "typeId": "normal", "count": 14, "baseValue": 0.5 },
+        { "typeId": "clotted", "count": 6, "baseValue": 0.5 },
+        { "typeId": "slipstream", "count": 4, "baseValue": 0.5 },
+        { "typeId": "hardened", "count": 6, "baseValue": 0.5 },
+        { "typeId": "normal", "count": 13, "baseValue": 1 },
+        { "typeId": "clotted", "count": 6, "baseValue": 1 },
+        { "typeId": "slipstream", "count": 5, "baseValue": 1 },
+        { "typeId": "hardened", "count": 6, "baseValue": 1 },
+        { "typeId": "normal", "count": 18, "baseValue": 2 },
+        { "typeId": "clotted", "count": 8, "baseValue": 2 },
+        { "typeId": "slipstream", "count": 6, "baseValue": 2 },
+        { "typeId": "hardened", "count": 8, "baseValue": 2 }
       ],
       "morningPrep": [
         {
@@ -195,25 +222,28 @@
       "employeeQualificationOnClear": true,
       "materialBatches": [
         { "count": 25, "marbles": [
-          { "typeId": "normal", "count": 20 },
-          { "typeId": "clotted", "count": 5 }
+          { "typeId": "normal", "count": 20, "baseValue": 0.5 },
+          { "typeId": "clotted", "count": 5, "baseValue": 0.5 }
         ] },
         { "count": 25, "marbles": [
-          { "typeId": "normal", "count": 8 },
-          { "typeId": "clotted", "count": 15 },
-          { "typeId": "slipstream", "count": 2 }
+          { "typeId": "normal", "count": 5, "baseValue": 0.5 },
+          { "typeId": "normal", "count": 3, "baseValue": 1 },
+          { "typeId": "clotted", "count": 15, "baseValue": 1 },
+          { "typeId": "slipstream", "count": 2, "baseValue": 1 }
         ] },
         { "count": 25, "marbles": [
-          { "typeId": "normal", "count": 5 },
-          { "typeId": "clotted", "count": 3 },
-          { "typeId": "slipstream", "count": 15 },
-          { "typeId": "hardened", "count": 2 }
+          { "typeId": "normal", "count": 5, "baseValue": 1 },
+          { "typeId": "clotted", "count": 3, "baseValue": 1 },
+          { "typeId": "slipstream", "count": 2, "baseValue": 1 },
+          { "typeId": "slipstream", "count": 13, "baseValue": 2 },
+          { "typeId": "hardened", "count": 2, "baseValue": 2 }
         ] },
         { "count": 25, "marbles": [
-          { "typeId": "normal", "count": 2 },
-          { "typeId": "clotted", "count": 2 },
-          { "typeId": "slipstream", "count": 3 },
-          { "typeId": "hardened", "count": 18 }
+          { "typeId": "normal", "count": 1, "baseValue": 2 },
+          { "typeId": "clotted", "count": 2, "baseValue": 2 },
+          { "typeId": "slipstream", "count": 3, "baseValue": 2 },
+          { "typeId": "hardened", "count": 18, "baseValue": 2 },
+          { "typeId": "normal", "count": 1, "baseValue": 2 }
         ] }
       ],
       "morningPrep": [

@@ -280,17 +280,20 @@ end");
         }
 
         [Test]
-        public void ChapterOneUsesFullSupplyAndRetainsTheExistingBoardAndBloodCurve()
+        public void ChapterOneUsesFullOrderedSupplyOnTheExistingBoard()
         {
             var definition = GameDaysLoader.Load(GameBalanceLoader.Load());
             Assert.That(definition.Days.Select(day => day.Order), Is.EqualTo(Enumerable.Range(1, 7)));
-            Assert.That(definition.Days.Take(2).Select(day => day.TargetScore), Is.EqualTo(new[] { 100L, 300L }));
             foreach (var day in definition.Days)
             {
                 Assert.That(day.BoardLayoutFile, Is.EqualTo("Day0.json"));
                 Assert.That(day.BoardLayout.Zones, Has.Count.EqualTo(1));
                 Assert.That(day.Production.OriginalMarbleQuota, Is.EqualTo(100));
                 Assert.That(day.BloodProgression.InitialBlood, Is.EqualTo(100));
+                Assert.That(day.BloodProgression.Stages, Is.Empty);
+                var supply = MarbleSupplyDefinition.Prepare(day);
+                Assert.That(supply, Has.Length.EqualTo(day.Production.OriginalMarbleQuota));
+                Assert.That(supply.Select(marble => marble.BaseValue), Is.All.Not.Null);
                 Assert.That(day.ProductionFeatures.HasFlag(ProductionFeature.Rush), Is.False);
                 Assert.That(day.DailyLoadout.Shop, Is.Null);
             }
@@ -327,10 +330,9 @@ end");
                 "\"earliestDayId\": \"unknown\""), balance));
         }
 
-        [TestCase(2, 9035u, 75, 25, 0)]
-        [TestCase(3, 9037u, 60, 15, 25)]
-        public void MixedStockUsesOnlySuccessfulLaunchesAndRestoresItsOrderOnRetry(
-            int dayIndex, uint device, int normal, int clotted, int slipstream)
+        [TestCase(2, 9035u)]
+        [TestCase(3, 9037u)]
+        public void MixedStockUsesOnlySuccessfulLaunchesAndRestoresItsOrderOnRetry(int dayIndex, uint device)
         {
             var balance = GameBalanceLoader.Load();
             balance.Marble.MaxFireIntervalSeconds = .005f;
@@ -342,17 +344,13 @@ end");
                 retry => retry.CheckpointState + 29, store), Is.True, error);
             var selected = balance.Devices.Single(item => item.Id == device);
             Assert.That(simulation.CurrentDayDefinition.InitialBiomassScrap, Is.GreaterThanOrEqualTo(selected.InstallPrice));
+            var expected = simulation.CurrentDayDefinition.MarbleSupply.SelectMany(entry => Enumerable.Repeat(entry, entry.Count)).ToArray();
 
-            string[] first = RunAttempt(rejectFirstSpawn: true);
-            Assert.That(first.Count(type => type == "normal"), Is.EqualTo(normal));
-            Assert.That(first.Count(type => type == "clotted"), Is.EqualTo(clotted));
-            Assert.That(first.Count(type => type == "slipstream"), Is.EqualTo(slipstream));
+            RunAttempt(rejectFirstSpawn: true);
             Assert.That(simulation.Day.Attempt, Is.EqualTo(2));
-            var second = RunAttempt(rejectFirstSpawn: false);
-            Assert.That(second, Is.EqualTo(first));
-            TestContext.WriteLine($"Day {dayIndex + 1}: {normal}/{clotted}/{slipstream} originals. Retry order {string.Concat(first.Select(id => id[0]))}.");
+            RunAttempt(rejectFirstSpawn: false);
 
-            string[] RunAttempt(bool rejectFirstSpawn)
+            void RunAttempt(bool rejectFirstSpawn)
             {
                 Assert.That(simulation.Day.DayId, Is.EqualTo(definition.Days[dayIndex].DayId));
                 if (!simulation.LoadoutConfirmed) ConfirmLoadout(simulation, device);
@@ -375,21 +373,21 @@ end");
                     Assert.That(simulation.Session.OriginalMarblesLaunched, Is.Zero);
                     Assert.That(simulation.Snapshot.BloodSpent, Is.Zero);
                 }
-                var order = new string[100];
-                for (int i = 0; i < order.Length; i++)
+                for (int i = 0; i < expected.Length; i++)
                 {
+                    var supplied = expected[i];
+                    Assert.That(simulation.Snapshot.NextMarbleBaseValue, Is.EqualTo(supplied.BaseValue));
                     simulation.FireOnce();
                     Step(simulation, physics);
                     Assert.That(simulation.Session.OriginalMarblesLaunched, Is.EqualTo(i + 1));
                     Assert.That(simulation.TryGetMarble(physics.Last, out var marble), Is.True);
-                    Assert.That(marble.RemainingShell, Is.EqualTo(marble.TypeId == "clotted" ? 2 : 0));
-                    var type = simulation.CurrentDayDefinition.MarbleSupply.Single(entry => entry.TypeId == marble.TypeId);
-                    Assert.That(marble.PassiveBounceScale, Is.EqualTo(type.PassiveBounceScale).Within(.0001f));
-                    order[i] = marble.TypeId;
+                    Assert.That(marble.TypeId, Is.EqualTo(supplied.TypeId));
+                    Assert.That(marble.RemainingShell, Is.EqualTo(supplied.InitialShell));
+                    Assert.That(marble.PassiveBounceScale, Is.EqualTo(supplied.PassiveBounceScale).Within(.0001f));
+                    Assert.That(marble.BaseScore, Is.EqualTo(supplied.BaseValue));
                     Step(simulation, physics, SupplyScore(physics.Last, 0));
                 }
                 Assert.That(simulation.Day.Phase, Is.EqualTo(DayPhase.WakeUp));
-                return order;
             }
         }
 
@@ -433,13 +431,15 @@ end");
                 Is.EqualTo(DevicePermissionStatus.Unlocked));
         }
 
-        [TestCase("normal", 74, "marbleSupply")]
-        [TestCase("undefined", 75, "typeId")]
-        [TestCase("clotted", 75, "typeId")]
-        public void MaterialSupplyRejectsInvalidReferencesAndTotals(string firstType, int firstCount, string field)
+        [TestCase("normal", 21, "0.5", "marbleSupply")]
+        [TestCase("undefined", 22, "0.5", "typeId")]
+        [TestCase("normal", 22, "-1", "baseValue")]
+        [TestCase("normal", 22, "10001", "baseValue")]
+        public void MaterialSupplyRejectsInvalidReferencesValuesAndTotals(string firstType, int firstCount, string value, string field)
         {
             string json = Resources.Load<TextAsset>("GameDays").text.Replace(
-                "\"typeId\": \"normal\", \"count\": 75", $"\"typeId\": \"{firstType}\", \"count\": {firstCount}");
+                "\"typeId\": \"normal\", \"count\": 22, \"baseValue\": 0.5",
+                $"\"typeId\": \"{firstType}\", \"count\": {firstCount}, \"baseValue\": {value}");
             StringAssert.Contains(field, Assert.Throws<ArgumentException>(() => GameDaysLoader.Parse(json, GameBalanceLoader.Load())).Message);
         }
 
@@ -447,7 +447,8 @@ end");
         public void HardShellPointsComeFromTheSameMaterialTypesAndItsPackageImports()
         {
             string json = Resources.Load<TextAsset>("GameDays").text.Replace(
-                "\"typeId\": \"clotted\", \"count\": 25", "\"typeId\": \"hardened\", \"count\": 25");
+                "\"typeId\": \"clotted\", \"count\": 8, \"baseValue\": 0.5",
+                "\"typeId\": \"hardened\", \"count\": 8, \"baseValue\": 0.5");
             var definition = GameDaysLoader.Parse(json, GameBalanceLoader.Load());
             Assert.That(definition.Days[2].MarbleSupply.Single(entry => entry.TypeId == "hardened").InitialShell, Is.EqualTo(6));
             foreach (string id in new[] { "clotted", "hardened" })
@@ -463,7 +464,7 @@ end");
         {
             var balance = GameBalanceLoader.Load();
             var config = GameDaysLoader.Load(balance);
-            var slipstream = config.Days[3].MarbleSupply.Single(entry => entry.TypeId == "slipstream");
+            var slipstream = config.Days[3].MarbleSupply.First(entry => entry.TypeId == "slipstream");
             Assert.That(slipstream.InitialShell, Is.Zero);
             Assert.That(slipstream.PassiveBounceScale, Is.InRange(0f, .99f));
             var appearance = MarbleAppearanceResource.Load(slipstream.TypeId);
@@ -1115,17 +1116,18 @@ end");
             balance.Content.Definition(GameAttribute.BLOOD_COST).DefaultValue = 1;
             var definition = GameDaysLoader.Parse($@"{{
                 ""schemaVersion"":3,""sequenceId"":""blood-pegs"",
-                ""defaultBloodProgression"":{{
-                    ""initialBlood"":100,""stages"":[
-                        {{""spentBlood"":0,""baseValue"":0.5}},
-                        {{""spentBlood"":30,""baseValue"":1}},
-                        {{""spentBlood"":60,""baseValue"":2}}
-                    ]
-                }},
+                ""defaultInitialBlood"":100,
+                ""defaultProductionSettings"":{{""originalMarbleQuota"":100}},
                 ""days"":[{{
                     ""dayId"":""first"",""order"":1,""targetScore"":20,
                     ""unlockedPegIds"":[9033,{copyId}],""defaultPegIds"":[9033,{copyId}],
-                    ""maxLoadoutTypeCount"":2,""initialBiomassScrap"":30,""clearCompanyScripReward"":0
+                    ""maxLoadoutTypeCount"":2,""initialBiomassScrap"":30,""clearCompanyScripReward"":0,
+                    ""marbleSupply"":[
+                        {{""typeId"":""normal"",""count"":30,""baseValue"":0.5}},
+                        {{""typeId"":""normal"",""count"":30,""baseValue"":1}},
+                        {{""typeId"":""normal"",""count"":39,""baseValue"":2}},
+                        {{""typeId"":""normal"",""count"":1,""baseValue"":0}}
+                    ]
                 }}]
             }}", balance);
             using var simulation = new MarbleSimulation(balance);
@@ -1166,7 +1168,8 @@ end");
             Assert.That(simulation.Snapshot.BloodSpent, Is.EqualTo(61));
             Assert.That(simulation.Snapshot.Blood, Is.EqualTo(39));
 
-            for (int shot = 62; shot <= 100; shot++) Launch(2);
+            for (int shot = 62; shot <= 99; shot++) Launch(2);
+            Launch(0);
             Assert.That(simulation.Snapshot.BloodSpent, Is.EqualTo(100));
             Assert.That(simulation.Snapshot.Blood, Is.Zero);
 

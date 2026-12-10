@@ -283,7 +283,9 @@ namespace MarblesECS.Tests
             Assert.That(game.Day.MorningPrepRemaining, Is.EqualTo(1));
             var displayedNote = prep.GetComponentsInChildren<TextMeshProUGUI>()
                 .Single(label => label.name == "Note Text");
-            Assert.That(displayedNote.text, Is.EqualTo(game.CurrentDayDefinition.MorningPrep.Single().Text));
+            Assert.That(displayedNote.text, Does.Contain($"普通珠 {game.Session.Production.OriginalMarbleQuota} 颗")
+                .And.Contain($"{game.CurrentDayDefinition.TargetScore} 分")
+                .And.EndWith(game.CurrentDayDefinition.MorningPrep.Single().Text));
             string onboardingCharacters = string.Concat(displayedNote.text.Where(character => !char.IsWhiteSpace(character)));
             Assert.That(displayedNote.font.HasCharacters(onboardingCharacters, out uint[] _, true, true), Is.True);
             Canvas.ForceUpdateCanvases();
@@ -348,16 +350,12 @@ namespace MarblesECS.Tests
             var status = InTestScene<ScoreListener>();
             yield return Until(() => !status.RushText.enabled && !status.RushSlider.gameObject.activeSelf, "Day 1 hides RUSH");
             Assert.That(InTestScene<GamblingWheelDisplay>().DisplayGroup.alpha, Is.Zero);
-            var curve = game.CurrentDayDefinition.BloodProgression;
-            if (curve?.Stages.Count > 0)
-            {
-                var bloodView = rig.BloodBar.transform.Find("Blood Value Progression");
-                Assert.That(bloodView, Is.Not.Null);
-                Assert.That(rig.BloodBar.maxValue, Is.EqualTo(curve.InitialBlood));
-                Assert.That(bloodView.GetComponentsInChildren<Image>(), Has.Length.EqualTo(curve.Stages.Count - 1));
-                Assert.That(bloodView.Find("Next Marble Value").GetComponent<TMP_Text>().text,
-                    Does.EndWith($"{game.Snapshot.NextMarbleBaseValue:G4}"));
-            }
+            var bloodView = rig.BloodBar.transform.Find("Blood Value Progression");
+            Assert.That(bloodView, Is.Not.Null);
+            Assert.That(rig.BloodBar.maxValue, Is.EqualTo(game.Snapshot.BloodCapacity));
+            Assert.That(bloodView.GetComponentsInChildren<Image>(), Is.Empty);
+            Assert.That(bloodView.Find("Next Marble Value").GetComponent<TMP_Text>().text,
+                Does.EndWith($"{game.Snapshot.NextMarbleBaseValue:G4}"));
 
             var scores = new List<MarbleScoreEvent>();
             game.Scored += item => scores.Add(item);
@@ -399,7 +397,7 @@ namespace MarblesECS.Tests
                 }
             }
             Assert.That(reachedEarly, Is.True, "Day 1 reaches its score while some supply remains");
-            AssertChapterDaySettled(game, 100);
+            AssertChapterDaySettled(game, game.CurrentDayDefinition.TargetScore);
             Assert.That(game.Snapshot.RushMeter, Is.Zero);
             Assert.That(game.Session.CompanyScripBalance, Is.EqualTo(2));
             Assert.That(game.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 9040).Status,
@@ -423,7 +421,7 @@ namespace MarblesECS.Tests
             WalkTo(walker, notePoint.x - 5, notePoint.z);
             Assert.That(prep.TryInteract(), Is.True);
             Assert.That(prep.IsReading, Is.True);
-            Assert.That(displayedNote.text, Is.EqualTo(game.CurrentDayDefinition.MorningPrep.Single().Text));
+            Assert.That(displayedNote.text, Does.EndWith(game.CurrentDayDefinition.MorningPrep.Single().Text));
             Assert.That(displayedNote.text, Does.Contain($"{game.CurrentDayDefinition.TargetScore} 分"));
             string printedCharacters = string.Concat(displayedNote.text.Where(character => !char.IsWhiteSpace(character)));
             Assert.That(displayedNote.font.HasCharacters(printedCharacters, out uint[] missing, true, true), Is.True,
@@ -552,7 +550,7 @@ namespace MarblesECS.Tests
             Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(dayThreeBudget - lightDefinition.InstallPrice));
             Assert.That(game.BeginRound(), Is.True);
             game.AutoMoveLauncher = false;
-            var supply = MarbleSupplyDefinition.Prepare(game.CurrentDayDefinition, game.Day.RunSeed, game.Day.RandomState);
+            var supply = MarbleSupplyDefinition.Prepare(game.CurrentDayDefinition);
             valuePeg = multiplierPeg = 0;
             int lightUses = 0;
             for (int launched = 0; launched < 100; launched++)
@@ -565,7 +563,7 @@ namespace MarblesECS.Tests
                 if (!installed.Any(device => device.InstanceId == multiplierPeg))
                     Assert.That(game.TryInstallDevice(9040, -.75f, -1.31f, 0, out multiplierPeg), Is.True);
                 // The second lane is aimed through the breaker between the fixed rows.
-                game.SetLauncherPosition(supply[launched].RemainingPoints > 0 ? .66f : .4f);
+                game.SetLauncherPosition(supply[launched].Shell.InitialPoints > 0 ? .66f : .4f);
                 Assert.That(game.TryGetOwnedDevice(light, out var beforeShot), Is.True);
                 yield return FireChapterMarble(game);
                 if (launched < 99)
@@ -577,7 +575,7 @@ namespace MarblesECS.Tests
             TestContext.WriteLine($"Day 3 score {game.Session.RoundScore}, originals {game.Session.OriginalMarblesLaunched}, " +
                 $"unbroken exits {game.Session.UnbrokenShellMarblesExited}/{game.Session.ShellMarblesExited}, light peg uses {lightUses} before the last shot");
             AssertChapterDaySettled(game, game.CurrentDayDefinition.TargetScore);
-            Assert.That(game.Session.ShellMarblesExited, Is.EqualTo(25));
+            Assert.That(game.Session.ShellMarblesExited, Is.EqualTo(supply.Count(marble => marble.Shell.InitialPoints > 0)));
             Assert.That(lightUses, Is.Positive);
         }
 
@@ -727,6 +725,19 @@ namespace MarblesECS.Tests
             view.Refresh(snapshot, curve);
             Assert.That(next.text, Is.EqualTo($"下一颗基础价值 {.5:G4}"));
             Assert.That(fill.color, Is.EqualTo(originalFill));
+
+            snapshot.RoundId++;
+            snapshot.BloodValueStage = -1;
+            snapshot.NextSuppliedBaseValue = .5;
+            view.Refresh(snapshot, curve: null);
+            Assert.That(overlay.GetComponentsInChildren<Image>(), Is.Empty);
+            Assert.That(next.text, Is.EqualTo($"下一颗基础价值 {.5:G4}"));
+            snapshot.NextSuppliedBaseValue = snapshot.NextMarbleBaseValue = 1;
+            view.Refresh(snapshot, curve: null);
+            Assert.That(next.text, Is.EqualTo("升值 · 下一颗 1"));
+            snapshot.NextSuppliedBaseValue = snapshot.NextMarbleBaseValue = 0;
+            view.Refresh(snapshot, curve: null);
+            Assert.That(next.text, Is.EqualTo("下一颗基础价值 0"));
             view.Dispose();
             yield return null;
         }

@@ -17,7 +17,8 @@ namespace MarblesECS.Tests
             var training = definition.Days[4];
             Assert.That(training.DayId, Is.EqualTo("day4"));
             Assert.That(training.TargetScore, Is.EqualTo(600));
-            Assert.That(training.MarbleSupply.Select(row => (row.TypeId, row.Count)), Is.EqualTo(new[]
+            Assert.That(training.MarbleSupply.GroupBy(row => row.TypeId)
+                .Select(group => (group.Key, group.Sum(row => row.Count))), Is.EqualTo(new[]
             {
                 ("normal", 40), ("clotted", 30), ("slipstream", 30)
             }));
@@ -35,7 +36,8 @@ namespace MarblesECS.Tests
             Assert.That(hardened.InitialBiomassScrap, Is.EqualTo(50));
             Assert.That(hardened.RequireMorningPrepBeforeLoadout, Is.True);
             Assert.That(hardened.DailyLoadout.MaxLoadoutTypeCount, Is.EqualTo(5));
-            Assert.That(hardened.MarbleSupply.Select(row => (row.TypeId, row.Count, row.InitialShell)), Is.EqualTo(new[]
+            Assert.That(hardened.MarbleSupply.GroupBy(row => (row.TypeId, row.InitialShell))
+                .Select(group => (group.Key.TypeId, group.Sum(row => row.Count), group.Key.InitialShell)), Is.EqualTo(new[]
             {
                 ("normal", 45, 0), ("clotted", 20, 2), ("slipstream", 15, 0), ("hardened", 20, 6)
             }));
@@ -149,7 +151,7 @@ namespace MarblesECS.Tests
             Assert.That(simulation.GetOwnedDevices(), Is.Empty);
             Assert.That(physics.TryGetDevicePose(replacement, out _), Is.False);
             Assert.That(simulation.GetDailyPegs().Select(peg => (peg.DefinitionId, peg.TrainingRemaining, peg.Durability)), Is.EqualTo(baseline));
-            Assert.That(simulation.Context.OriginalMarbleSupply.Select(shell => shell.TypeId), Is.EqualTo(order));
+            Assert.That(simulation.Context.OriginalMarbleSupply.Select(marble => marble.Shell.TypeId), Is.EqualTo(order));
             Assert.That(File.ReadAllBytes(store.FilePath), Is.EqualTo(saved));
 
             int? Left(uint id) => simulation.GetDailyPegs().Single(peg => peg.DefinitionId == id).TrainingRemaining;

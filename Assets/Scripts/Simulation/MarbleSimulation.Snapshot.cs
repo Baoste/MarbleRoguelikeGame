@@ -19,6 +19,7 @@ namespace MarblesECS
                     RoundId = round.RoundId, Tick = round.Tick, Phase = (RoundPhase)round.Phase,
                     Blood = player.Blood, BloodCapacity = context.BloodCapacity, BloodSpent = player.BloodSpent,
                     NextMarbleBaseValue = next?.Quote.BaseValue ?? context.Tuning.BaseScore,
+                    NextSuppliedBaseValue = next?.SuppliedBaseValue,
                     BloodValueStage = next?.BloodValueStage ?? -1,
                     Score = round.Score, TargetScore = round.TargetScore,
                     ActiveMarbles = round.ActiveMarbleCount, TimeSeconds = round.Time,

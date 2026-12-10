@@ -506,7 +506,7 @@ namespace MarblesECS.Tests
                     .ToDictionary(value => value.String("typeId"), value => new MarbleShell(value.String("typeId"),
                         value.Int("initialShell", 0, optional: true), (float)value.Number("passiveBounceScale", 1, optional: true)));
                 types.Add(MarbleShell.NormalTypeId, default);
-                context.OriginalMarbleSupply = supply.Select(id => types[id]).ToArray();
+                context.OriginalMarbleSupply = supply.Select(id => new OriginalMarble(types[id])).ToArray();
                 Simulation.DeviceBroken += item => Broken.Add(item.InstanceId);
                 var exit = Node("Score exit", new Vector3(0, .24f, -6));
                 var zone = exit.AddComponent<MarbleZone>();

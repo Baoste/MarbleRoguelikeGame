@@ -73,7 +73,7 @@ public class ScoreListener : MonoBehaviour
         if (!BloodSlider) return;
         BloodSlider.maxValue = snapshot.BloodCapacity;
         BloodSlider.value = snapshot.Blood;
-        if (progression == null || snapshot.BloodValueStage < 0)
+        if (!snapshot.NextSuppliedBaseValue.HasValue && (progression == null || snapshot.BloodValueStage < 0))
         {
             bloodValueBar?.Hide();
             return;

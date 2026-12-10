@@ -9,6 +9,7 @@ namespace MarblesECS
         public RoundPhase Phase;
         public float Blood, BloodCapacity;
         public double BloodSpent, NextMarbleBaseValue;
+        internal double? NextSuppliedBaseValue;
         public int BloodValueStage;
         public long Score;
         public long TargetScore;

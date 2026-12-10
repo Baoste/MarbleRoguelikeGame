@@ -17,9 +17,9 @@
 
 在 `GameDays.json` 顶层用 `marbleTypes` 登记特殊原料的 `typeId` 和 `initialShell`。`normal` 是内置的无壳类型。`passiveBounceScale` 可选，取值 0～1，缺省为 1。球与固定钉和装置碰撞时，系数乘在已合并球与表面系数的被动反弹分量上。
 
-当天用 `marbleSupply` 按类型填写单批原珠数量，合计须等于 `originalMarbleQuota`。单批沿用日初随机状态生成原料顺序。两个供料字段均省略时供应普通珠。Day 3 供应 75 颗普通珠和 25 颗凝血珠。Day 4 供应 60 颗普通珠、15 颗凝血珠及 25 颗滑流珠。Day 5 供应 40／30／30 颗普通、凝血、滑流珠。Day 6 供应 45／20／15／20 颗普通、凝血、滑流、硬化珠。
+当天用 `marbleSupply` 依次列出原珠。每项填写已登记的 `typeId`、正整数 `count` 和 `baseValue`。发射器从上到下发完一项再进入下一项。同一 `typeId` 可以重复出现，各项各自指定基础价值。数量合计须等于 `originalMarbleQuota`。晨间简报按球种汇总当天的配置数量。两个供料字段均省略时供应普通珠。
 
-连续供料改用 `materialBatches`。每项由 `count` 和 `marbles` 组成，`marbles` 以 `typeId` 和正整数 `count` 列出每批的原珠，零颗的类型省略。各批的类型必须存在且批内唯一，数量合计等于该批的 `count`，所有批次的 `count` 合计等于 `originalMarbleQuota`。Day 7 配置四批各 25 颗，依据局种子、稳定 `dayId` 和批次序号分别洗牌。
+连续供料用 `materialBatches`。每批由 `count` 和 `marbles` 组成，`marbles` 使用与 `marbleSupply` 相同的条目格式，并按条目顺序发射。条目数量合计须等于该批的 `count`，批次数量合计须等于 `originalMarbleQuota`。Day 7 配置四批各 25 颗。
 
 成功提交发射时同时扣血并推进原珠游标。批次进度可从 `SessionSnapshot.MarbleBatch` 读取。换批沿用同一生产回合，盘面、耐久、残料、分数和场内效果连续。当天重试复原初始盘面及供料游标，并复现顺序。发完全部原珠后，等待原珠和衍生珠离场再结算。
 
@@ -51,24 +51,13 @@ IDs 区分大小写，允许 1 至 120 个 UTF-8 字节并要求首尾无空白�
 
 `defaultProductionFeatures` 和各日的 `productionFeatures` 取并集，可配置 `Rush` 和 `GamblingWheel`。版本 3 自动接入装置安装，局外抽取由 `shopEnabled` 控制。得分区用 `rushEnabled` 控制进球是否为 RUSH 充能。使用版本 2 的库存关卡可设置 `clearCompanyScripReward` 和 `initialBiomassScrap`，并使用其原有布置流程。
 
-### 血量与血珠升值
+### 开局血量与基础价值
 
-在 `GameDays.json` 的 `defaultBloodProgression` 设置共用曲线。某天的 `bloodProgression` 可以覆盖 `initialBlood`、`stages` 或两者。当天的 `initialBlood` 同时是开局血量和回血上限。省略曲线时，基础价值沿用 `GameContent.json` 的属性配置。用 `"stages": []` 可以为单日关闭升值曲线。
+`GameDays.json` 的 `defaultInitialBlood` 设置每日开局血量和回血上限。供料条目的 `baseValue` 是这段原珠出生时的 `BALL_BASE_VALUE`，可为属性定义范围内的小数。第一章第 1–30 颗为 0.5，第 31–60 颗为 1，第 61–100 颗为 2，按已发射的原珠数量进入下一段。
 
-```json
-"bloodProgression": {
-  "initialBlood": 100,
-  "stages": [
-    { "spentBlood": 0, "baseValue": 0.5 },
-    { "spentBlood": 30, "baseValue": 1 },
-    { "spentBlood": 60, "baseValue": 2 }
-  ]
-}
-```
+血条预览下一颗原珠的基础价值，切到更高价值时会高亮并提示「升值」。双生和三重分裂钉的子珠复制母珠当前价值。经济钉将命中球的当前价值减半并产出一份残料。
 
-`spentBlood` 是发射前已实际扣掉的累计血量。第一档从 0 开始，之后的阈值严格递增。每档的 `baseValue` 可以是小数，按档位保持或上升。最小档每颗消耗 1 时，第 1–30 颗为 0.5，第 31–60 颗为 1，第 61–100 颗为 2。高发射档位按当前发射公式提升价值，并按实际扣血推进阈值。同时发射的一批弹珠使用发射前的档位。回血、RUSH 免扣血和子珠生成均不会推进累计消耗。当日重试和换日会重置消耗进度。
-
-血条标记各个阈值并预览下一颗的基础价值。越过阈值时会高亮并提示「升值」。双生和三重分裂钉的子珠复制母珠当前价值。经济钉将命中球的当前价值减半并产出一份残料。
+旧配置仍可读取 `defaultBloodProgression` 与单日的 `bloodProgression`。供料条目省略 `baseValue` 时，沿用当天的旧价值曲线或 `GameContent.json` 的属性默认值。
 
 ### 背包与权限目录
 

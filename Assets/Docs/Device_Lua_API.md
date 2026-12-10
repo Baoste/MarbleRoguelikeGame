@@ -130,7 +130,7 @@ end
 | `Range` | `number` | 只读 | C / E | `device.json.Range`，不会自动筛选范围。 |
 | `ScoreMultiplier` | `number` | 只读 | C / E | 当前装置配置倍率，不是球的累计倍率。 |
 | `BiomassScrapBalance` | `number` | 只读 | C / E | 玩家当前的血肉残料余额，供装置读取并计算效果。 |
-| `Blood` / `BloodCapacity` | `number` | 只读 | C / E | 玩家当前血量 / 容量。每日配置了 `bloodProgression.initialBlood` 时使用当天的容量。 |
+| `Blood` / `BloodCapacity` | `number` | 只读 | C / E | 玩家当前血量 / 容量。每日容量可通过 `GameDays.json` 的 `defaultInitialBlood` 配置。 |
 | `HeldCount` | `integer` | 只读 | C / E | 当前装置拥有的存活滞留球数量。 |
 | `Vectors` | [DeviceVectorApi](#devicevectorapi) | 只读 | C / E | 纯向量计算。 |
 | `Board` | [DeviceBoardApi](#deviceboardapi) | 只读 | C / E | 全盘状态与临时效果。 |

@@ -4,7 +4,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>Presents the active Day's blood milestones on the existing world-space blood slider.</summary>
+/// <summary>Shows the next marble's value and any blood milestones on the world-space blood slider.</summary>
 internal sealed class BloodValueBar
 {
     private const float FlashSeconds = 1.2f;
@@ -25,6 +25,7 @@ internal sealed class BloodValueBar
     private readonly List<Image> markers = new List<Image>();
     private BloodProgressionDefinition activeCurve;
     private int roundId, stage;
+    private double? suppliedBaseValue;
     private float flashEnd;
 
     internal BloodValueBar(Slider slider)
@@ -48,18 +49,24 @@ internal sealed class BloodValueBar
 
     internal void Refresh(MarbleSnapshot snapshot, BloodProgressionDefinition curve)
     {
-        if (activeCurve != curve || roundId != snapshot.RoundId) flashEnd = 0;
-        else if (snapshot.BloodValueStage > stage) flashEnd = Time.unscaledTime + FlashSeconds;
+        double? nextSupplied = snapshot.NextSuppliedBaseValue;
+        if (nextSupplied.HasValue) curve = null;
+        if (activeCurve != curve || roundId != snapshot.RoundId || nextSupplied.HasValue != suppliedBaseValue.HasValue ||
+            nextSupplied < suppliedBaseValue)
+            flashEnd = 0;
+        else if (nextSupplied > suppliedBaseValue || snapshot.BloodValueStage > stage)
+            flashEnd = Time.unscaledTime + FlashSeconds;
         activeCurve = curve;
         roundId = snapshot.RoundId;
         stage = snapshot.BloodValueStage;
+        suppliedBaseValue = nextSupplied;
 
         view.gameObject.SetActive(true);
         if (title) title.gameObject.SetActive(false);
         float flash = Mathf.Clamp01((flashEnd - Time.unscaledTime) / FlashSeconds);
         if (fill)
         {
-            float progress = stage / (float)Mathf.Max(1, curve.Stages.Count - 1);
+            float progress = curve == null ? 0 : stage / (float)Mathf.Max(1, curve.Stages.Count - 1);
             fill.color = Color.Lerp(Color.Lerp(normalFill, Warm, progress), FlashFill, flash);
         }
         bloodText.text = $"血量 {snapshot.Blood:0.#} / {snapshot.BloodCapacity:0.#}";
@@ -78,6 +85,7 @@ internal sealed class BloodValueBar
         if (title) title.gameObject.SetActive(titleWasVisible);
         if (fill) fill.color = normalFill;
         activeCurve = null;
+        suppliedBaseValue = null;
     }
 
     internal void Dispose()
@@ -88,7 +96,7 @@ internal sealed class BloodValueBar
 
     private void UpdateMarkers(MarbleSnapshot snapshot, BloodProgressionDefinition curve)
     {
-        int count = curve.Stages.Count - 1;
+        int count = Mathf.Max(0, (curve?.Stages.Count ?? 0) - 1);
         while (markers.Count < count)
         {
             var tick = new GameObject("Blood Value Milestone", typeof(RectTransform), typeof(Image)).GetComponent<Image>();

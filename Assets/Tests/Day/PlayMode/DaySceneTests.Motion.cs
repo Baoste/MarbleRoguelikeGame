@@ -88,7 +88,7 @@ namespace MarblesECS.Tests
             int targetReachedAt = 0;
             for (int shot = 0; shot < supply.Length; shot++)
             {
-                string type = supply[shot].TypeId;
+                string type = supply[shot].Shell.TypeId;
                 float lane = type == "normal" ? .4f : .66f;
                 var owned = game.GetOwnedDevices();
                 for (int peg = 0; peg < valuePositions.Length; peg++)

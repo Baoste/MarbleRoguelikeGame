@@ -32,7 +32,7 @@ BLOOD_COST 是先乘后加；其他可乘属性为先加后乘；分裂数量和
 |---|---|
 | BLOOD_COST | 出生前计算，每颗球收费；批量生成全部成功才一起扣血 |
 | BALL_SPAWN_COUNT | 一次发射生成一排互不重叠的球；不足容量／余额／空间则整批回滚 |
-| BALL_BASE_VALUE | 出生、价值装置及最终计分 |
+| BALL_BASE_VALUE | 出生、价值装置及最终计分。每日原珠可在供料条目中指定初始 `baseValue` |
 | BALL_GAMBLE_VALUE_MOD | 旧兼容属性，保留字典 ID |
 | BALL_RUSH_GAIN | 旧兼容属性；当前球贡献从 2 开始，每次有效装置作用 +5，通过 RushContribution API 累积 |
 | BALL_RADIUS | 球体半径，使用 Unity 世界单位。发射时按投入倍率的立方根缩放 |

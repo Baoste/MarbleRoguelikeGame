@@ -261,9 +261,10 @@ namespace MarblesECS.Presentation
         {
             var day = controller.CurrentDayDefinition;
             if (!HasSupplyBriefing(day)) return note.Text;
+            var supplyByType = day.MarbleSupply.GroupBy(entry => entry.TypeId);
             if (day.MaterialBatches.Count == 0)
             {
-                var supply = day.MarbleSupply.Select(entry => $"{MarbleTypeName(entry.TypeId)} {entry.Count} 颗");
+                var supply = supplyByType.Select(group => $"{MarbleTypeName(group.Key)} {group.Sum(entry => entry.Count)} 颗");
                 return $"{string.Join("、", supply)}。\n今日产值指标 {day.TargetScore} 分。\n\n{note.Text}";
             }
 
@@ -276,11 +277,11 @@ namespace MarblesECS.Presentation
             for (int i = 0; i < day.MaterialBatches.Count; i++)
             {
                 var batch = day.MaterialBatches[i];
-                var counts = day.MarbleSupply.Select(type =>
-                    $"{MarbleTypeName(type.TypeId)} {batch.Entries.FirstOrDefault(entry => entry.TypeId == type.TypeId).Count}");
+                var counts = supplyByType.Select(group =>
+                    $"{MarbleTypeName(group.Key)} {batch.Entries.Where(entry => entry.TypeId == group.Key).Sum(entry => entry.Count)}");
                 lines.Add($"第 {i + 1} 批（{batch.Count} 颗）  {string.Join(" / ", counts)}");
             }
-            int hardened = day.MaterialBatches.Last().Entries.FirstOrDefault(entry => entry.TypeId == "hardened").Count;
+            int hardened = day.MaterialBatches.Last().Entries.Where(entry => entry.TypeId == "hardened").Sum(entry => entry.Count);
             if (hardened > 0) lines.Add($"\n末批含 {hardened} 颗硬化珠，请预留破凝耐久。");
             return string.Join("\n", lines);
         }
@@ -295,7 +296,7 @@ namespace MarblesECS.Presentation
         };
 
         private static bool HasSupplyBriefing(DayDefinition day) =>
-            day.Production.UsesTrainingStock || day.RequireMorningPrepBeforeLoadout;
+            day.MarbleSupply.Count > 0 || day.Production.UsesTrainingStock || day.RequireMorningPrepBeforeLoadout;
 
         private void ShowShopTerminal(bool visible)
         {

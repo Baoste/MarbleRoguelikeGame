@@ -208,7 +208,7 @@ namespace MarblesECS.Tests
             const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
             var simulation = (MarbleSimulation)typeof(MarbleGameController).GetField("simulation", privateInstance).GetValue(game);
             var bridge = (MarblePhysicsBridge)typeof(MarbleGameController).GetField("bridge", privateInstance).GetValue(game);
-            var configuredSupply = simulation.Context.OriginalMarbleSupply;
+            var configuredSupply = simulation.Context.OriginalMarbleSupply.Select(marble => marble.Shell).ToArray();
             var supply = configuredSupply.Length == 0
                 ? new MarbleShell[game.Session.Production.OriginalMarbleQuota] : configuredSupply;
             var stockAtStart = game.GetDailyPegs();
@@ -427,7 +427,7 @@ namespace MarblesECS.Tests
                 Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(startingScrap));
                 Assert.That(game.GetDailyPegs().Select(peg => peg.TrainingRemaining),
                     Is.EqualTo(stockAtStart.Select(peg => peg.TrainingRemaining)));
-                Assert.That(simulation.Context.OriginalMarbleSupply.Select(shell => shell.TypeId),
+                Assert.That(simulation.Context.OriginalMarbleSupply.Select(marble => marble.Shell.TypeId),
                     Is.EqualTo(configuredSupply.Select(shell => shell.TypeId)));
                 Assert.That(File.ReadAllBytes(store.FilePath), Is.EqualTo(before));
                 yield break;

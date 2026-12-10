@@ -176,12 +176,12 @@ namespace MarblesECS
             context.Manager.GetBuffer<TrainingStockData>(context.RoundEntity).Clear();
         }
 
-        internal void PrepareDayProduction(DayDefinition day, bool firstDay, uint runSeed)
+        internal void PrepareDayProduction(DayDefinition day, bool firstDay)
         {
             if (!firstDay) ResetRound(context.Physics, resetRandom: false);
             if (context.Physics is IMarbleBoardLayoutPhysics boardPhysics) boardPhysics.ApplyBoardLayout(day.BoardLayout);
             context.BloodProgression = day.BloodProgression;
-            context.OriginalMarbleSupply = MarbleSupplyDefinition.Prepare(day, runSeed, context.Round.RandomState);
+            context.OriginalMarbleSupply = MarbleSupplyDefinition.Prepare(day);
             var campaign = context.Campaign;
             campaign.Production = day.Production;
             campaign.RepeatRounds = false;

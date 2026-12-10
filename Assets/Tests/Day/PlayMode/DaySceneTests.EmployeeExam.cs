@@ -90,7 +90,7 @@ namespace MarblesECS.Tests
             var context = simulation.Context;
             SessionSnapshot? settledSession = null;
             simulation.DayBoardResetting += CaptureSettlement;
-            var expected = context.OriginalMarbleSupply.Select(shell => shell.TypeId).ToArray();
+            var expected = context.OriginalMarbleSupply.Select(marble => marble.Shell.TypeId).ToArray();
             var layout = game.PhysicsRoot.GetComponentsInChildren<MarblePin>()
                 .Select(pin => pin.transform.localPosition).ToArray();
             game.AutoMoveLauncher = false;
@@ -181,7 +181,7 @@ namespace MarblesECS.Tests
             Assert.That(game.Snapshot.Blood, Is.EqualTo(100));
             Assert.That(game.GetOwnedDevices(), Is.Empty);
             Assert.That(game.PhysicsRoot.GetComponentsInChildren<MarblePin>().Select(pin => pin.transform.localPosition), Is.EqualTo(layout));
-            Assert.That(context.OriginalMarbleSupply.Select(shell => shell.TypeId), Is.EqualTo(expected));
+            Assert.That(context.OriginalMarbleSupply.Select(marble => marble.Shell.TypeId), Is.EqualTo(expected));
             Assert.That(File.ReadAllBytes(store.FilePath), Is.EqualTo(save));
             version = game.Day.Version;
             Assert.That(game.TryCompleteMorningPrep(game.CurrentDayDefinition.MorningPrep.Single().ObjectiveId, version), Is.True);

@@ -86,7 +86,7 @@ namespace MarblesECS
         private void RestoreCompletedChapter()
         {
             var state = State;
-            simulation.PrepareDayProduction(Current, true, state.RunSeed);
+            simulation.PrepareDayProduction(Current, true);
             CampaignWalletSystem.Set(context, GameCurrency.BiomassScrap, 0);
             context.Manager.GetBuffer<TrainingStockData>(context.RoundEntity).Clear();
             var round = context.Round;
@@ -449,7 +449,7 @@ namespace MarblesECS
         {
             var day = definition.Days[state.DayIndex];
             if (!first) simulation.BeforeDayBoardRestore();
-            simulation.PrepareDayProduction(day, first, state.RunSeed);
+            simulation.PrepareDayProduction(day, first);
             state.DayId = new FixedString128Bytes(day.DayId);
             state.Attempt = 1;
             InitializeWakeUp(ref state, day);

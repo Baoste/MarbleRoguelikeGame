@@ -113,9 +113,7 @@ namespace MarblesECS
             MaterialBatches = Array.AsReadOnly(materialBatches ?? Array.Empty<MarbleSupplyBatch>());
             MarbleSupply = Array.AsReadOnly(MaterialBatches.Count == 0
                 ? marbleSupply ?? Array.Empty<MarbleSupplyEntry>()
-                : MaterialBatches.SelectMany(batch => batch.Entries).GroupBy(entry => entry.TypeId, StringComparer.Ordinal)
-                    .Select(group => new MarbleSupplyEntry(group.Key, group.Sum(entry => entry.Count),
-                        group.First().InitialShell, group.First().PassiveBounceScale)).ToArray());
+                : MaterialBatches.SelectMany(batch => batch.Entries).ToArray());
             EmployeeQualificationOnClear = employeeQualificationOnClear;
             TrainingStock = Array.AsReadOnly(trainingStock ?? Array.Empty<TrainingStockEntry>());
             ProductionFeatures = features;

@@ -37,9 +37,13 @@ namespace MarblesECS
                 var defaultProduction = dailyLoadouts ? ProductionSettings.Daily : ProductionSettings.Inventory;
                 if (input.Has("defaultProductionSettings"))
                     defaultProduction = ReadProductionSettings(input.Object("defaultProductionSettings"), defaultProduction);
-                var defaultBlood = input.Has("defaultBloodProgression")
-                    ? ReadBloodProgression(input.Object("defaultBloodProgression"), balance, null) : null;
+                var defaultBlood = input.Has("defaultInitialBlood")
+                    ? new BloodProgressionDefinition(ReadInitialBlood(input, "defaultInitialBlood", balance.Marble.BloodCapacity),
+                        Array.Empty<BloodValueStage>()) : null;
+                if (input.Has("defaultBloodProgression"))
+                    defaultBlood = ReadBloodProgression(input.Object("defaultBloodProgression"), balance, defaultBlood);
                 var marbleTypes = ReadMarbleTypes(input);
+                var baseValueAttribute = balance.Content?.Definition(GameAttribute.BALL_BASE_VALUE);
                 var devices = balance.Devices.ToDictionary(device => device.Id);
                 DeviceUnlockCatalog unlocks = null;
                 if (input.Has("deviceUnlocks"))
@@ -93,9 +97,9 @@ namespace MarblesECS
                             throw entry.Error("productionSettings.originalMarbleQuota (one blood per original marble must be available at the start)");
                     }
                     var successRequirements = ReadSuccessRequirements(entry, devices, loadout);
-                    var materialBatches = ReadMaterialBatches(entry, marbleTypes, production.OriginalMarbleQuota);
+                    var materialBatches = ReadMaterialBatches(entry, marbleTypes, production.OriginalMarbleQuota, baseValueAttribute);
                     var marbleSupply = entry.Has("marbleSupply")
-                        ? ReadMarbleSupply(entry, "marbleSupply", marbleTypes, production.OriginalMarbleQuota)
+                        ? ReadMarbleSupply(entry, "marbleSupply", marbleTypes, production.OriginalMarbleQuota, baseValueAttribute)
                         : Array.Empty<MarbleSupplyEntry>();
                     if (successRequirements.Length != 0 && balance.Content == null)
                         throw entry.Error("successRequirements (requires GameContent)");
@@ -141,7 +145,7 @@ namespace MarblesECS
         }
 
         private static MarbleSupplyBatch[] ReadMaterialBatches(ConfigFields day,
-            Dictionary<string, (int shell, float passiveBounceScale)> types, int quota)
+            Dictionary<string, (int shell, float passiveBounceScale)> types, int quota, AttributeDefinition baseValueAttribute)
         {
             if (!day.Has("materialBatches")) return Array.Empty<MarbleSupplyBatch>();
             if (day.Has("marbleSupply")) throw day.Error("materialBatches (specify only one of materialBatches and marbleSupply)");
@@ -154,7 +158,7 @@ namespace MarblesECS
             {
                 var batch = ConfigFields.From(rows[i], $"{day.Context}/materialBatches[{i}]");
                 int count = (int)ReadInteger(batch, "count", 1, quota);
-                batches[i] = new MarbleSupplyBatch(count, ReadMarbleSupply(batch, "marbles", types, count));
+                batches[i] = new MarbleSupplyBatch(count, ReadMarbleSupply(batch, "marbles", types, count, baseValueAttribute));
                 total += count;
             }
             if (total != quota) throw day.Error("materialBatches (batch sizes must sum to originalMarbleQuota)");
@@ -162,21 +166,23 @@ namespace MarblesECS
         }
 
         private static MarbleSupplyEntry[] ReadMarbleSupply(ConfigFields source, string field,
-            Dictionary<string, (int shell, float passiveBounceScale)> types, int countRequired)
+            Dictionary<string, (int shell, float passiveBounceScale)> types, int countRequired, AttributeDefinition baseValueAttribute)
         {
             if (countRequired <= 0) throw source.Error($"{field} (requires originalMarbleQuota)");
             var rows = source.Array(field);
             var supply = new MarbleSupplyEntry[rows.Count];
-            var seen = new HashSet<string>(StringComparer.Ordinal);
             long total = 0;
             for (int i = 0; i < rows.Count; i++)
             {
                 var row = ConfigFields.From(rows[i], $"{source.Context}/{field}[{i}]");
                 string id = row.String("typeId");
-                if (!types.TryGetValue(id, out var type) || !seen.Add(id))
-                    throw row.Error("typeId (expected a unique, configured marble type)");
+                if (!types.TryGetValue(id, out var type))
+                    throw row.Error("typeId (expected a configured marble type)");
                 int count = (int)ReadInteger(row, "count", 1, countRequired);
-                supply[i] = new MarbleSupplyEntry(id, count, type.shell, type.passiveBounceScale);
+                double? baseValue = row.Has("baseValue") ? (double?)row.Number("baseValue") : null;
+                if (baseValue < (baseValueAttribute?.MinValue ?? 0) || baseValue > (baseValueAttribute?.MaxValue ?? float.MaxValue))
+                    throw row.Error("baseValue (expected a value in the BALL_BASE_VALUE range)");
+                supply[i] = new MarbleSupplyEntry(id, count, type.shell, type.passiveBounceScale, baseValue);
                 total += count;
             }
             if (total != countRequired) throw source.Error($"{field} (counts must sum to {countRequired})");
@@ -243,13 +249,18 @@ namespace MarblesECS
             return result;
         }
 
+        private static float ReadInitialBlood(ConfigFields fields, string field, float fallback)
+        {
+            float initialBlood = (float)fields.Number(field, fallback, optional: true);
+            if (!MarbleRules.IsFinite(initialBlood) || initialBlood <= 0)
+                throw fields.Error($"{field} (expected a positive finite amount)");
+            return initialBlood;
+        }
+
         private static BloodProgressionDefinition ReadBloodProgression(ConfigFields fields, GameBalance balance,
             BloodProgressionDefinition fallback)
         {
-            float initialBlood = (float)fields.Number("initialBlood",
-                fallback?.InitialBlood ?? balance.Marble.BloodCapacity, optional: true);
-            if (!MarbleRules.IsFinite(initialBlood) || initialBlood <= 0)
-                throw fields.Error("initialBlood (expected a positive finite amount)");
+            float initialBlood = ReadInitialBlood(fields, "initialBlood", fallback?.InitialBlood ?? balance.Marble.BloodCapacity);
             if (!fields.Has("stages"))
                 return new BloodProgressionDefinition(initialBlood, fallback?.Stages ?? Array.Empty<BloodValueStage>());
 

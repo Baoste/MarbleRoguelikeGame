@@ -23,8 +23,6 @@ namespace MarblesECS
             {
                 for (int i = 0; i < spawn.Count; i++)
                 {
-                    if (c.OriginalMarbleSupply.Length != 0)
-                        spawn.Shell = c.OriginalMarbleSupply[round.OriginalMarblesLaunched + i];
                     Vector3 offset = rotation * Vector3.right * ((i - (spawn.Count - 1) * .5f) * (spawn.Quote.Radius * 2 + .01f));
                     Vector3 velocity = rotation * Vector3.down * (float)spawn.Values[(int)GameAttribute.BALL_LAUNCH_SPEED];
                     if (!Create(c, spawn, position + offset, rotation, velocity, out var entity)) return;

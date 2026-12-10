@@ -14,7 +14,7 @@ namespace MarblesECS
         internal readonly GameBalance Balance;
         internal readonly GameContent Content;
         internal BloodProgressionDefinition BloodProgression;
-        internal MarbleShell[] OriginalMarbleSupply = Array.Empty<MarbleShell>();
+        internal OriginalMarble[] OriginalMarbleSupply = Array.Empty<OriginalMarble>();
         internal float BloodCapacity => BloodProgression?.InitialBlood ?? Tuning.BloodCapacity;
         internal readonly Entity RoundEntity, PlayerEntity, LauncherEntity, BoardEntity;
         internal readonly EntityQuery MarbleQuery;

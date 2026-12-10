@@ -9,7 +9,7 @@ namespace MarblesECS.Tests
     public sealed partial class DayFrameworkTests
     {
         [Test]
-        public void EmployeeExamShufflesExactlyTheConfiguredTypesWithinEachBatch()
+        public void EmployeeExamFollowsTheConfiguredOrderWithinEachBatch()
         {
             var balance = GameBalanceLoader.Load();
             var definition = GameDaysLoader.Load(balance);
@@ -22,22 +22,23 @@ namespace MarblesECS.Tests
             Assert.That(exam.MaterialBatches.Select(batch => batch.Count), Is.EqualTo(new[] { 25, 25, 25, 25 }));
             string[] types = { "normal", "clotted", "slipstream", "hardened" };
             var expected = new[] { new[] { 20, 5, 0, 0 }, new[] { 8, 15, 2, 0 }, new[] { 5, 3, 15, 2 }, new[] { 2, 2, 3, 18 } };
-            var order = MarbleSupplyDefinition.Prepare(exam, 37491, 1).Select(shell => shell.TypeId).ToArray();
+            var supply = MarbleSupplyDefinition.Prepare(exam);
+            var expectedOrder = exam.MaterialBatches.SelectMany(batch => batch.Entries)
+                .SelectMany(entry => Enumerable.Repeat((entry.TypeId, entry.BaseValue), entry.Count));
+            Assert.That(supply.Select(marble => (marble.Shell.TypeId, marble.BaseValue)), Is.EqualTo(expectedOrder));
+            var order = supply.Select(marble => marble.Shell.TypeId).ToArray();
             Assert.That(types.Select(id => order.Count(type => type == id)), Is.EqualTo(new[] { 35, 25, 20, 20 }));
             for (int i = 0; i < expected.Length; i++)
             {
                 var batch = order.Skip(i * 25).Take(25).ToArray();
                 Assert.That(types.Select(id => batch.Count(type => type == id)), Is.EqualTo(expected[i]));
             }
-            Assert.That(MarbleSupplyDefinition.Prepare(exam, 37491, 909).Select(shell => shell.TypeId), Is.EqualTo(order));
-            Assert.That(MarbleSupplyDefinition.Prepare(exam, 37492, 1).Select(shell => shell.TypeId), Is.Not.EqualTo(order));
-            var renamed = GameDaysLoader.Parse(Resources.Load<TextAsset>("GameDays").text.Replace("\"day6\"", "\"exam\""), balance).Days.Last();
-            Assert.That(MarbleSupplyDefinition.Prepare(renamed, 37491, 1).Select(shell => shell.TypeId), Is.Not.EqualTo(order));
         }
 
-        [TestCase("\"typeId\": \"clotted\", \"count\": 5", "\"typeId\": \"unknown\", \"count\": 5", "typeId")]
-        [TestCase("\"typeId\": \"clotted\", \"count\": 5", "\"typeId\": \"normal\", \"count\": 5", "typeId")]
-        [TestCase("\"typeId\": \"clotted\", \"count\": 5", "\"typeId\": \"clotted\", \"count\": 4", "counts must sum to 25")]
+        [TestCase("\"typeId\": \"normal\", \"count\": 20, \"baseValue\": 0.5",
+            "\"typeId\": \"unknown\", \"count\": 20, \"baseValue\": 0.5", "typeId")]
+        [TestCase("\"typeId\": \"normal\", \"count\": 20, \"baseValue\": 0.5",
+            "\"typeId\": \"normal\", \"count\": 19, \"baseValue\": 0.5", "counts must sum to 25")]
         [TestCase("\"materialBatches\": [", "\"materialBatches\": [{\"count\":1,\"marbles\":[{\"typeId\":\"normal\",\"count\":1}]},", "batch sizes must sum")]
         [TestCase("\"materialBatches\": [", "\"marbleSupply\": [], \"materialBatches\": [", "specify only one")]
         public void EmployeeExamRejectsInvalidBatchConfiguration(string source, string replacement, string message)

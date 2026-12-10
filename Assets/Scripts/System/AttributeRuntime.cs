@@ -82,18 +82,23 @@ namespace MarblesECS
             internal ShotQuote Quote;
             internal int Count;
             internal int BloodValueStage;
+            internal double? SuppliedBaseValue;
         }
 
         internal static Spawn Prepare(SimulationContext c, float flow)
         {
             bool fixedSupply = c.Campaign.Production.RequiresFullSupply;
+            int originalIndex = c.Round.OriginalMarblesLaunched;
+            var supplied = fixedSupply && originalIndex < c.OriginalMarbleSupply.Length
+                ? c.OriginalMarbleSupply[originalIndex] : default;
             float investment = MarbleRules.Investment(c.Tuning, fixedSupply ? 0 : flow);
             var values = new double[(int)GameAttribute.Count];
             var bases = c.Manager.GetBuffer<AttributeValue>(c.PlayerEntity);
             for (int i = 0; i < values.Length; i++) values[i] = bases[i].Base;
             var progression = c.BloodProgression;
-            int stage = progression?.StageAt(c.Player.BloodSpent) ?? -1;
-            if (stage >= 0) values[(int)GameAttribute.BALL_BASE_VALUE] = progression.Stages[stage].BaseValue;
+            int stage = supplied.BaseValue.HasValue ? -1 : progression?.StageAt(c.Player.BloodSpent) ?? -1;
+            if (supplied.BaseValue.HasValue) values[(int)GameAttribute.BALL_BASE_VALUE] = supplied.BaseValue.Value;
+            else if (stage >= 0) values[(int)GameAttribute.BALL_BASE_VALUE] = progression.Stages[stage].BaseValue;
             // Flow is a burst lever: larger shots are physically larger/heavier and gain a
             // small efficiency premium, while low flow still creates more Rush attempts.
             double investmentScale = investment / c.Tuning.MinInvestment;
@@ -112,7 +117,8 @@ namespace MarblesECS
             }
             return new Spawn
             {
-                Values = values, Features = features, Count = (int)values[(int)GameAttribute.BALL_SPAWN_COUNT], BloodValueStage = stage,
+                Values = values, Features = features, Count = (int)values[(int)GameAttribute.BALL_SPAWN_COUNT],
+                Shell = supplied.Shell, SuppliedBaseValue = supplied.BaseValue, BloodValueStage = stage,
                 Quote = new ShotQuote(investment, (float)values[(int)GameAttribute.BLOOD_COST],
                     (float)values[(int)GameAttribute.BALL_RADIUS],
                     (float)values[(int)GameAttribute.BALL_MASS], values[(int)GameAttribute.BALL_BASE_VALUE], 1)
