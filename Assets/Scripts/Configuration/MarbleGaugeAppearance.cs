@@ -8,8 +8,9 @@ namespace MarblesECS
     internal sealed class MarbleGaugeAppearance
     {
         internal readonly string Name;
-        internal readonly Material SegmentMaterial;
+        internal readonly Material LiquidMaterial;
         internal readonly Texture2D Icon;
+        internal readonly Color WarningColor;
 
         private static readonly Dictionary<string, MarbleGaugeAppearance> cache =
             new Dictionary<string, MarbleGaugeAppearance>(StringComparer.Ordinal);
@@ -17,7 +18,8 @@ namespace MarblesECS
         private MarbleGaugeAppearance(string name, Material material, Texture2D icon)
         {
             Name = name;
-            SegmentMaterial = material;
+            LiquidMaterial = material;
+            WarningColor = material ? material.GetColor("_WarningColor") : Color.yellow;
             Icon = icon;
         }
 
@@ -37,7 +39,8 @@ namespace MarblesECS
                 string label = metadata.String("shortName", metadata.String("name"), optional: true);
                 if (!string.IsNullOrWhiteSpace(label)) name = label;
                 var candidate = DeviceResourceCatalog.ReadEntry<Material>(folder, metadata, "gaugeMaterial", ".mat");
-                if (!candidate.HasProperty("_Hatch")) throw metadata.Error("gaugeMaterial (expected a blood batch UI material)");
+                if (!candidate.HasProperty("_Length") || !candidate.HasProperty("_WarningColor"))
+                    throw metadata.Error("gaugeMaterial (expected a pipeline liquid material)");
                 material = candidate;
                 if (metadata.Has("gaugeIcon"))
                     icon = DeviceResourceCatalog.ReadEntry<Texture2D>(folder, metadata, "gaugeIcon", ".png");

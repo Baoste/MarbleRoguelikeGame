@@ -25,17 +25,30 @@
 
 在 `Resources/Marbles/<typeId>/` 放置 `manifest.json`、`metadata.json`、原生表现 Prefab 和 `main.lua`。Prefab 将壳层渲染器与壳屑，或高光渲染器与尾迹，挂到共用球体上。Lua 环境提供 `assert` 和 `error`，球回池时释放脚本和播放状态。
 
-### BLOOD 仪表与换料
+### 机台供血管道与换料
 
-有供料表的日期，每条 `marbleSupply` 或 `materialBatches[].marbles` 记录占一段，宽度取该条数量占全天原珠数的比例。仪表从左向右消耗，读数来自 `MarbleSnapshot.OriginalMarblesLaunched`。BLOOD 数字显示实时血量和容量，基值采用发射器对下一颗的报价。考试日的四个大批仍由原有供料进度板显示。
+在 `TestScene` 的 `DiegeticMachineUI.BloodAnchor` 下可选中 `SupplyManifold`。左侧试管显示实时血量占容量的比例，补血时液位回升。横管中每条 `marbleSupply` 或 `materialBatches[].marbles` 记录占一个储液段，长度按该条原珠数占全天配额的比例分配。每次成功发射原珠后，仪表读取 `MarbleSnapshot.OriginalMarblesLaunched`，从左端排出对应长度的液体。机身铭牌同时显示血量、当前料段序号与名称、下一颗的基础价值，以及全天发射进度。连续供料日还显示生产大批、本批进度和目标产值。
 
-NEXT 显示下一条记录的原料和当前批剩余颗数。相邻两条使用相同类型时保留分界，价值随发射器更新。类型将改变时，机台按 `ScoreListener` 的 `Batch Warning At` 和 `Batch Imminent At` 两级阈值点亮警示灯和下一段边缘，默认分别为 5、2 颗。短批次从当前适用的最高等级开始。最终批显示 FINAL，发满后显示 EMPTY，场内弹珠继续结算。
+出口铭牌显示下批原料和当前批剩余颗数。原料即将改变时，剩余 5 颗出现 `!`、阀门灯慢闪、下段管口发亮，剩余 2 颗变为 `!!` 并加快呼吸。阈值在 `ScoreListener` 的 `Batch Warning At` 和 `Batch Imminent At` 调整。短批次直接进入适用等级。切到新类型时，阀门转过四分之一圈，试管同步换料。同类型相邻条目保留各自的卡扣、序号和基值。最终批显示 FINAL，发满后显示 EMPTY，场内弹珠继续结算。盘面底部的 `ReturnGrate` 标记得分口，长度与宽度取自布局的得分区触发器。
 
 **给新血珠配置仪表外观**
 
-1. 在该类型的资源目录中复制一个现有 `Gauge.mat`，使用 `Marbles/UI/Blood Batch Segment` Shader。Liquid 和 Markings 决定底色与标记色，Bands 的 X、Y 控制条纹方向和密度，Z、W 分别控制折线与交叉纹样。可给 Optional repeating pattern 指定平铺纹理。
-2. 在 manifest 指定的 `metadata.json` 增加 `"gaugeMaterial": "Gauge.mat"`。仪表与晨间简报共用 `name`，可选 `shortName` 提供短名称。可选 `"gaugeIcon": "Icon.png"` 指向同目录中的预告图标。普通珠沿用机器上的基础球 Prefab，仪表资源位于 `Resources/Marbles/normal/`。
-3. 在 `GameDays.json` 登记新类型并加入当天供料表。一个界面材质可供同类型的所有批次共享，仪表把每一段的消耗与预警写入自己的顶点。缺失材质时使用 `Resources/BloodGauge/Default.mat`，并按类型记录一次警告。
+1. 在 `Resources/Marbles/<typeId>/` 放入该血珠的表现 Prefab、Lua、manifest 和 metadata。普通珠沿用机器的基础球 Prefab。文件夹名与玩法中的 `typeId` 一致。
+2. 复制同类血珠的 `Gauge.mat`，选用 `Marbles/Blood Pipeline/Liquid`。设置表中材质参数。每种血珠可以使用自己的流纹贴图。
+3. 在 manifest 指定的 `metadata.json` 填写 `name`、`description` 和 `"gaugeMaterial": "Gauge.mat"`。可选 `shortName` 用于小铭牌与晨间简报，可选 `"gaugeIcon": "Icon.png"` 引用同目录的下批图标。
+4. 将新 `typeId` 登记到 `GameDays.json.marbleTypes`，并加入目标日期的供料表。管道、左侧试管、预告和警示灯均按类型查找同一份外观。缺失表现材质时使用 `Resources/BloodGauge/Default.mat`，诊断按类型缓存。
+
+| 液体材质参数 | 用途 |
+| --- | --- |
+| `_Tint`、`_Ink` | 液体底色与悬浮物颜色 |
+| `_Hatch` | X 为轴向密度，Y 为环向斜率，Z、W 分别混入折线和交叉纹样 |
+| `_FlowSpeed`、`_PatternTex` | 流动速度与可选平铺纹理 |
+| `_Suspension` | 悬浮颗粒浓度，决定液体中暗色凝团的可见程度 |
+| `_WarningColor` | 该原料即将进入时的灯色与管口亮色 |
+
+硬件资产集中于 `Art/UI3D/BloodPipeline/`。两个 FBX 位于 `Models/`，玻璃、金属、漆面和灯罩材质位于 `Materials/`，URP Shader 位于 `Shaders/`。可替换的原生 Prefab 位于 `Prefabs/Resources/BloodPipeline/`。模型在 Blender 4.3 制作并导出 FBX，Unity 的 Model Importer 已绑定各部件材质，导入项目资产时无需启动 Blender。
+
+液柱使用封口圆柱，消耗由独立 Transform 驱动，长度、当前段和预警通过 `MaterialPropertyBlock` 逐段设置。玻璃使用单面透明与掠射高光，阀门使用脚本旋转。
 
 ### 血珠 Lua 回调
 

@@ -20,6 +20,7 @@ public class ScoreListener : MonoBehaviour
     public TMP_Text ScoreStackText;
     public UnityEngine.UI.Slider ScoreStackSlider;
     private BloodValueBar bloodValueBar;
+    internal BloodBatchGauge BloodPipeline { get; set; }
 
     private void OnEnable()
     {
@@ -68,17 +69,20 @@ public class ScoreListener : MonoBehaviour
 
     private void RefreshBloodSlider(MarbleSnapshot snapshot, DayDefinition day)
     {
-        if (bloodValueBar != null && bloodValueBar.Slider != BloodSlider)
+        if (bloodValueBar != null && (bloodValueBar.Slider != BloodSlider || bloodValueBar.Pipeline != BloodPipeline))
         {
             bloodValueBar.Dispose();
             bloodValueBar = null;
         }
-        if (!BloodSlider) return;
-        BloodSlider.maxValue = snapshot.BloodCapacity;
-        BloodSlider.value = snapshot.Blood;
+        if (!BloodSlider && !BloodPipeline) return;
+        if (BloodSlider)
+        {
+            BloodSlider.maxValue = snapshot.BloodCapacity;
+            BloodSlider.value = snapshot.Blood;
+        }
         if (day != null && day.MarbleSupply.Count > 0)
         {
-            if (bloodValueBar == null) bloodValueBar = new BloodValueBar(BloodSlider);
+            if (bloodValueBar == null) bloodValueBar = new BloodValueBar(BloodSlider, BloodPipeline);
             bloodValueBar.RefreshSupply(snapshot, day, batchWarningAt, batchImminentAt);
             return;
         }
@@ -88,7 +92,7 @@ public class ScoreListener : MonoBehaviour
             bloodValueBar?.Hide();
             return;
         }
-        if (bloodValueBar == null) bloodValueBar = new BloodValueBar(BloodSlider);
+        if (bloodValueBar == null) bloodValueBar = new BloodValueBar(BloodSlider, BloodPipeline);
         bloodValueBar.Refresh(snapshot, progression);
     }
 

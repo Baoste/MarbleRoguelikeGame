@@ -49,8 +49,8 @@ public sealed class DiegeticMachineUI : MonoBehaviour
     private readonly uint[] installIds = new uint[6];
     private RectTransform walletPanel;
     private TMP_Text walletBalance;
-    private RectTransform batchPanel;
-    internal TMP_Text BatchProgressLabel { get; private set; }
+    internal BloodBatchGauge BloodPipeline { get; private set; }
+    internal TMP_Text BatchProgressLabel => BloodPipeline ? BloodPipeline.Progress : null;
     private RawImage[] installIcons;
     Quaternion leverOnRotation;
     float slide, nextRefresh;
@@ -75,6 +75,7 @@ public sealed class DiegeticMachineUI : MonoBehaviour
         Tooltip.gameObject.SetActive(false);
         if(LeverHighlight) LeverHighlight.SetActive(false);
         BindScoreListener();
+        if (BloodPipeline) BloodPipeline.Hide();
     }
     void OnEnable()
     {
@@ -90,6 +91,8 @@ public sealed class DiegeticMachineUI : MonoBehaviour
         if(!listener || ScoreValues==null || ScoreValues.Length!=3)return;
         listener.RoundScoreText=ScoreValues[0];listener.TargetScoreText=ScoreValues[1];listener.TotalScoreText=ScoreValues[2];
         listener.BloodSlider=BloodBar;
+        if (BloodAnchor && !BloodPipeline) BloodPipeline = BloodBatchGauge.Mount(BloodAnchor);
+        listener.BloodPipeline = BloodPipeline;
     }
     void Update()
     {
@@ -437,22 +440,7 @@ public sealed class DiegeticMachineUI : MonoBehaviour
 
     private void UpdateBatchProgress(SessionSnapshot session, bool visible)
     {
-        if (visible && !batchPanel && BloodBar)
-        {
-            var background = Panel(BloodBar.transform, "供料进度", new Color(.065f, .035f, .03f, .94f),
-                new Vector2(0, -62), new Vector2(880, 43));
-            background.raycastTarget = false;
-            batchPanel = background.rectTransform;
-            BatchProgressLabel = Label(batchPanel, "批次与产值", string.Empty, 27, Vector2.zero,
-                new Vector2(850, 39), TextAlignmentOptions.Center, new Color(.94f, .9f, .8f));
-            BatchProgressLabel.enableAutoSizing = true;
-            BatchProgressLabel.fontSizeMin = 20;
-            BatchProgressLabel.fontSizeMax = 27;
-            BatchProgressLabel.enableWordWrapping = false;
-        }
-        if (!batchPanel) return;
-        batchPanel.gameObject.SetActive(visible);
-        if (visible) BatchProgressLabel.text = BatchStatus(session);
+        if (BloodPipeline) BloodPipeline.SetProductionStatus(visible ? BatchStatus(session) : null);
     }
 
     // Called by the scene installer too, so all UI objects/anchors can be edited in the Hierarchy.

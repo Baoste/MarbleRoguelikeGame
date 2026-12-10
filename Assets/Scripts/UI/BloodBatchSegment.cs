@@ -1,38 +1,45 @@
 using UnityEngine;
-using UnityEngine.UI;
 
-/// <summary>A single uGUI quad. The material holds the type's artwork, UV1 holds this batch's state.</summary>
-internal sealed class BloodBatchSegment : MaskableGraphic
+/// <summary>One metered length of the sight glass. The liquid mesh is a closed Y-axis cylinder.</summary>
+internal sealed class BloodBatchSegment : MonoBehaviour
 {
-    private float spent;
-    private int warning;
-    private bool current;
+    [SerializeField] private MeshRenderer liquid;
+    [SerializeField] private Transform collar;
+    private static readonly int LiquidLength = Shader.PropertyToID("_Length");
+    private static readonly int WarningLevel = Shader.PropertyToID("_WarningLevel");
+    private static readonly int Current = Shader.PropertyToID("_Current");
+    private MaterialPropertyBlock properties;
+    private float span;
 
-    internal void SetReading(float spentFraction, int warningLevel, bool isCurrent)
+    internal void Configure(float offset, float length, Material material)
     {
-        if (spent == spentFraction && warning == warningLevel && current == isCurrent) return;
-        spent = spentFraction;
-        warning = warningLevel;
-        current = isCurrent;
-        SetVerticesDirty();
+        transform.localPosition = Vector3.right * offset;
+        span = length;
+        liquid.sharedMaterial = material;
+        var scale = collar.localScale;
+        scale.y = Mathf.Min(.017f, length * .065f);
+        collar.localScale = scale;
     }
 
-    protected override void OnPopulateMesh(VertexHelper vertices)
+    internal void SetReading(float spent, int warning, bool current)
     {
-        vertices.Clear();
-        Rect rect = rectTransform.rect;
-        var vertex = UIVertex.simpleVert;
-        vertex.color = color;
-        vertex.uv1 = new Vector4(spent, warning, rect.width / Mathf.Max(.001f, rect.height), current ? 1 : 0);
-        for (int i = 0; i < 4; i++)
-        {
-            float x = i >= 2 ? 1 : 0;
-            float y = i == 1 || i == 2 ? 1 : 0;
-            vertex.position = new Vector3(rect.xMin + x * rect.width, rect.yMin + y * rect.height);
-            vertex.uv0 = new Vector2(x, y);
-            vertices.AddVert(vertex);
-        }
-        vertices.AddTriangle(0, 1, 2);
-        vertices.AddTriangle(2, 3, 0);
+        // Empty from the inlet. Moving the capped mesh keeps a real meniscus at the boundary.
+        SetColumn(liquid, span * spent, span * (1 - spent), warning, current, ref properties);
+    }
+
+    internal static void SetColumn(MeshRenderer column, float start, float length, int warning,
+        bool current, ref MaterialPropertyBlock block)
+    {
+        column.enabled = length > 0;
+        var tube = column.transform;
+        var scale = tube.localScale;
+        scale.y = length * .5f;
+        tube.localScale = scale;
+        tube.localPosition = tube.localRotation * Vector3.up * (start + length * .5f);
+        if (block == null) block = new MaterialPropertyBlock();
+        block.SetFloat(LiquidLength, length);
+        block.SetFloat(WarningLevel, warning);
+        block.SetFloat(Current, current ? 1 : 0);
+        column.SetPropertyBlock(block);
     }
 }

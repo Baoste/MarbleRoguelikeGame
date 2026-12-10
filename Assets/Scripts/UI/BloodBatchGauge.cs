@@ -4,57 +4,52 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>Projects the committed original-shot count onto the ordered rows of one day's supply.</summary>
-internal sealed class BloodBatchGauge
+/// <summary>The manifold reads the launcher's committed original-shot count and the player's actual blood independently.</summary>
+internal sealed class BloodBatchGauge : MonoBehaviour
 {
+    [Header("Supply manifold (metres)")]
+    [SerializeField] private BloodBatchSegment chamberTemplate;
+    [SerializeField, Min(.01f)] private float chamberRun = 4.38f;
+    [SerializeField] private MeshRenderer levelLiquid;
+    [SerializeField, Min(.01f)] private float levelTravel = .32f;
+    [SerializeField] private Transform valve;
+    [SerializeField] private MeshRenderer signalLamp;
+    [Header("Instrument plate")]
+    [SerializeField] private TMP_Text blood, current, next, progress;
+    [SerializeField] private RawImage nextIcon;
+
+    private const float SwitchSeconds = .65f;
     private static readonly Color Ivory = new Color(.98f, .92f, .77f);
     private static readonly Color Amber = new Color(1f, .73f, .27f);
-    private static readonly Color Unlit = new Color(.36f, .24f, .14f);
-    private const float LabelBottom = .01f;
-    private readonly RectTransform root, track;
-    private readonly TMP_Text blood, current, next;
-    private readonly Image lamp;
-    private readonly RawImage icon;
+    private static readonly Color Unlit = new Color(.22f, .105f, .045f);
+    private static readonly int LensColor = Shader.PropertyToID("_BaseColor");
     private readonly List<BloodBatchSegment> segments = new List<BloodBatchSegment>();
     private IReadOnlyList<MarbleSupplyEntry> supply;
     private int[] ends;
     private int roundId, launched = -1, index = -1, level, lastWarning, lastImminent;
     private bool wasPlaying, wasFlashing, wasUpvalued;
-    private float flashUntil, lastBlood = float.NaN, lastCapacity;
+    private float flashUntil, valveFrom, valveTo, valveAngle, lastSignal = -1;
+    private float lastBlood = float.NaN, lastCapacity;
     private double lastValue = double.NaN;
+    private Quaternion valveRest;
+    private Color warningColor;
+    private MaterialPropertyBlock lensProperties, levelProperties;
+    private string groupStatus, dailyStatus;
 
-    internal BloodBatchGauge(Slider slider, TMP_Text title)
+    internal TMP_Text Progress => progress;
+
+    internal static BloodBatchGauge Mount(Transform anchor)
     {
-        root = Area<Image>(slider.transform, "Blood Batch Gauge", 0, 0, 1, 1).rectTransform;
-        root.GetComponent<Image>().color = new Color(.095f, .055f, .047f);
-        var canvas = slider.GetComponentInParent<Canvas>();
-        if (canvas) canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1;
-        // The raised left rail overlaps the first part of the authored canvas in the machine camera.
-        var trough = Area<Image>(root, "Supply", .09f, .53f, .988f, .94f);
-        trough.color = new Color(.085f, .06f, .05f);
-        track = trough.rectTransform;
-        blood = Label("Blood", .09f, .305f);
-        current = Label("Current", .305f, .58f);
-        lamp = Area<Image>(root, "Signal Lamp", .585f, .135f, .60f, .345f);
-        icon = Area<RawImage>(root, "Next Icon", .61f, .065f, .64f, .425f);
-        next = Label("Next", .604f, .99f);
+        var installed = anchor.GetComponentInChildren<BloodBatchGauge>(true);
+        if (installed) return installed;
+        var prefab = Resources.Load<BloodBatchGauge>("BloodPipeline/SupplyManifold");
+        return prefab ? Instantiate(prefab, anchor, false) : null;
+    }
 
-        TMP_Text Label(string name, float left, float right)
-        {
-            var text = Area<TextMeshProUGUI>(root, name, left, LabelBottom, right, .46f);
-            text.rectTransform.offsetMin = new Vector2(4, 0);
-            text.rectTransform.offsetMax = new Vector2(-4, 0);
-            if (title) text.font = title.font;
-            text.color = Ivory;
-            text.enableAutoSizing = true;
-            text.fontSizeMin = 16;
-            text.fontSizeMax = 27;
-            text.enableWordWrapping = false;
-            text.overflowMode = TextOverflowModes.Ellipsis;
-            text.richText = false;
-            text.alignment = TextAlignmentOptions.Center;
-            return text;
-        }
+    private void Awake()
+    {
+        valveRest = valve.localRotation;
+        lensProperties = new MaterialPropertyBlock();
     }
 
     internal void Refresh(MarbleSnapshot snapshot, IReadOnlyList<MarbleSupplyEntry> entries,
@@ -63,34 +58,47 @@ internal sealed class BloodBatchGauge
         if (entries == null || entries.Count == 0) { Hide(); return; }
         bool rebound = !ReferenceEquals(supply, entries);
         if (rebound) Bind(entries);
-        int fired = Mathf.Clamp(snapshot.OriginalMarblesLaunched, 0, ends[ends.Length - 1]);
+        int total = ends[ends.Length - 1];
+        int fired = Mathf.Clamp(snapshot.OriginalMarblesLaunched, 0, total);
         bool reset = rebound || snapshot.RoundId != roundId || fired < launched;
-        bool resumed = !root.gameObject.activeSelf;
-        if (resumed) root.gameObject.SetActive(true);
+        bool resumed = !gameObject.activeSelf;
+        if (resumed) gameObject.SetActive(true);
         bool playing = snapshot.Phase == RoundPhase.Playing;
         warningAt = Mathf.Max(1, warningAt);
         imminentAt = Mathf.Clamp(imminentAt, 1, warningAt);
-        bool read = reset || resumed || fired != launched || playing != wasPlaying ||
-            warningAt != lastWarning || imminentAt != lastImminent;
-        bool updateCurrent = reset || resumed;
-        if (read)
+        bool rowChanged = reset || resumed;
+        if (rowChanged || fired != launched || playing != wasPlaying || warningAt != lastWarning || imminentAt != lastImminent)
         {
-            // A boundary belongs to the next row, including adjacent rows with the same material.
             int row = reset ? 0 : index;
-            while (row < ends.Length && fired >= ends[row]) row++;
-            int remaining = row < ends.Length ? ends[row] - fired : 0;
-            bool hasNext = row + 1 < ends.Length;
+            while (row < entries.Count && fired >= ends[row]) row++;
+            int remaining = row < entries.Count ? ends[row] - fired : 0;
+            bool hasNext = row + 1 < entries.Count;
             bool changesType = hasNext && entries[row].TypeId != entries[row + 1].TypeId;
             level = !playing || !changesType || remaining > warningAt ? 0 : remaining <= imminentAt ? 2 : 1;
-            if (reset || resumed || index != row)
+            rowChanged |= index != row;
+            if (rowChanged || !playing)
             {
-                bool switched = playing && !reset && !resumed && index >= 0 && row < entries.Count &&
+                bool switched = playing && !reset && !resumed && index != row && row < entries.Count &&
                     entries[index].TypeId != entries[row].TypeId;
-                flashUntil = switched ? Time.unscaledTime + .65f : 0;
+                flashUntil = switched ? Time.unscaledTime + SwitchSeconds : 0;
+                valveFrom = valveAngle;
+                if (switched) valveTo += 90;
+                else if (reset) valveTo = 0;
             }
-            ApplySegments(row, fired, reset);
+            int first = reset || resumed ? 0 : index;
+            int limit = reset || resumed ? entries.Count : Mathf.Min(row + 2, entries.Count);
+            for (int i = first; i < limit; i++)
+            {
+                float spent = i < row ? 1 : i > row ? 0 : 1 - remaining / (float)entries[i].Count;
+                segments[i].SetReading(spent, i == row + 1 ? level : 0, i == row);
+            }
             UpdatePreview(row, remaining, hasNext);
-            updateCurrent |= index != row;
+            if (rowChanged) levelLiquid.sharedMaterial = MarbleGaugeAppearance.For(entries[Mathf.Min(row, entries.Count - 1)].TypeId).LiquidMaterial;
+            if (reset || fired != launched)
+            {
+                dailyStatus = $"全天发射  {fired}/{total}";
+                if (groupStatus == null) progress.text = dailyStatus;
+            }
             index = row;
             launched = fired;
             roundId = snapshot.RoundId;
@@ -99,32 +107,27 @@ internal sealed class BloodBatchGauge
             lastImminent = imminentAt;
         }
 
-        RefreshReadouts(snapshot, updateCurrent, valueIncreased);
-    }
-
-    private void RefreshReadouts(MarbleSnapshot snapshot, bool updateCurrent, bool valueIncreased)
-    {
-        if (snapshot.Blood != lastBlood || snapshot.BloodCapacity != lastCapacity)
+        if (rowChanged || snapshot.Blood != lastBlood || snapshot.BloodCapacity != lastCapacity)
         {
-            blood.text = $"BLOOD  {snapshot.Blood:0.#} / {snapshot.BloodCapacity:0.#}";
+            blood.text = $"血量 {snapshot.Blood:0.#} / {snapshot.BloodCapacity:0.#}";
+            float fraction = snapshot.BloodCapacity > 0 ? Mathf.Clamp01(snapshot.Blood / snapshot.BloodCapacity) : 0;
+            BloodBatchSegment.SetColumn(levelLiquid, 0, levelTravel * fraction, 0, true, ref levelProperties);
             lastBlood = snapshot.Blood;
             lastCapacity = snapshot.BloodCapacity;
         }
-        bool flashing = Time.unscaledTime < flashUntil;
-        if (updateCurrent || snapshot.NextMarbleBaseValue != lastValue || wasFlashing != flashing || wasUpvalued != valueIncreased)
+        bool switching = Time.unscaledTime < flashUntil;
+        if (rowChanged || snapshot.NextMarbleBaseValue != lastValue || wasFlashing != switching || wasUpvalued != valueIncreased)
         {
-            string feedback = flashing ? "换料 · " : valueIncreased ? "升值 · " : "";
-            current.text = index < supply.Count
-                ? $"{feedback}{MarbleGaugeAppearance.For(supply[index].TypeId).Name} · 基值 {snapshot.NextMarbleBaseValue:G4}"
-                : $"供料 {launched} / {ends[ends.Length - 1]}";
-            current.color = flashing || valueIncreased ? Amber : Ivory;
+            string feedback = switching ? "换料 " : valueIncreased ? "升值 " : "";
+            current.text = index < entries.Count
+                ? $"{feedback}{index + 1:D2} {MarbleGaugeAppearance.For(entries[index].TypeId).Name} · 基值 {snapshot.NextMarbleBaseValue:G4}"
+                : "供料结束";
+            current.color = switching || valueIncreased ? Amber : Ivory;
             lastValue = snapshot.NextMarbleBaseValue;
-            wasFlashing = flashing;
+            wasFlashing = switching;
             wasUpvalued = valueIncreased;
         }
-        float pulse = .5f - .5f * Mathf.Cos(Time.time * (level == 2 ? 8.2f : 4.7f));
-        float signal = level == 0 ? 0 : level == 2 ? .55f + .45f * pulse : .22f + .56f * pulse;
-        lamp.color = flashing ? Ivory : Color.Lerp(Unlit, Amber, signal);
+        AnimateHardware(switching);
     }
 
     private void Bind(IReadOnlyList<MarbleSupplyEntry> entries)
@@ -132,66 +135,65 @@ internal sealed class BloodBatchGauge
         supply = entries;
         ends = new int[entries.Count];
         int total = 0;
-        for (int i = 0; i < entries.Count; i++)
-        {
-            total += entries[i].Count;
-            ends[i] = total;
-        }
+        for (int i = 0; i < entries.Count; i++) ends[i] = total += entries[i].Count;
         for (int i = 0; i < entries.Count; i++)
         {
             if (i == segments.Count)
-                segments.Add(Area<BloodBatchSegment>(track, $"Batch {i + 1}", 0, 0, 1, 1));
-            var segment = segments[i];
-            segment.gameObject.SetActive(true);
-            segment.rectTransform.anchorMin = new Vector2((ends[i] - entries[i].Count) / (float)total, 0);
-            segment.rectTransform.anchorMax = new Vector2(ends[i] / (float)total, 1);
-            segment.material = MarbleGaugeAppearance.For(entries[i].TypeId).SegmentMaterial;
+            {
+                var chamber = Instantiate(chamberTemplate, chamberTemplate.transform.parent, false);
+                chamber.name = $"Chamber {i + 1:D2}";
+                segments.Add(chamber);
+            }
+            float from = chamberRun * (ends[i] - entries[i].Count) / total;
+            segments[i].Configure(from, chamberRun * entries[i].Count / total, MarbleGaugeAppearance.For(entries[i].TypeId).LiquidMaterial);
+            segments[i].gameObject.SetActive(true);
         }
         for (int i = entries.Count; i < segments.Count; i++) segments[i].gameObject.SetActive(false);
-    }
-
-    private void ApplySegments(int row, int fired, bool reset)
-    {
-        int first = reset ? 0 : index;
-        int limit = reset ? supply.Count : Mathf.Min(row + 2, supply.Count);
-        for (int i = first; i < limit; i++)
-        {
-            float spent = i < row ? 1 : i > row ? 0 : 1 - (ends[i] - fired) / (float)supply[i].Count;
-            segments[i].SetReading(spent, i == row + 1 ? level : 0, i == row);
-        }
     }
 
     private void UpdatePreview(int row, int remaining, bool hasNext)
     {
         var upcoming = hasNext ? MarbleGaugeAppearance.For(supply[row + 1].TypeId) : null;
-        icon.texture = upcoming?.Icon;
-        icon.enabled = icon.texture;
-        next.rectTransform.anchorMin = new Vector2(icon.enabled ? .65f : .604f, LabelBottom);
-        next.text = hasNext ? $"NEXT  {upcoming.Name} · 余 {remaining:D2} 颗"
-            : remaining > 0 ? $"FINAL  最终批次 · 余 {remaining:D2} 颗" : "EMPTY  原料耗尽";
+        nextIcon.texture = upcoming?.Icon;
+        nextIcon.enabled = nextIcon.texture;
+        var offset = next.rectTransform.offsetMin;
+        offset.x = nextIcon.enabled ? 19 : 0;
+        next.rectTransform.offsetMin = offset;
+        string signal = level == 2 ? "!!" : level == 1 ? "!" : "";
+        next.text = hasNext ? $"下批{signal} {upcoming.Name} · 余 {remaining:D2} 颗"
+            : remaining > 0 ? $"FINAL  最终批 · 余 {remaining:D2} 颗" : "EMPTY  原料耗尽";
+        next.color = level > 0 ? Amber : Ivory;
+        warningColor = upcoming?.WarningColor ?? Amber;
+        lastSignal = -1;
+    }
+
+    private void AnimateHardware(bool switching)
+    {
+        if (!isActiveAndEnabled) return;
+        float t = 1 - Mathf.Clamp01((flashUntil - Time.unscaledTime) / SwitchSeconds);
+        float angle = Mathf.SmoothStep(valveFrom, valveTo, t);
+        if (angle != valveAngle)
+        {
+            valveAngle = angle;
+            valve.localRotation = valveRest * Quaternion.AngleAxis(angle, Vector3.forward);
+        }
+        float pulse = .5f - .5f * Mathf.Cos(Time.time * (level == 2 ? 8.2f : 4.7f));
+        float signal = switching ? 1 : level == 0 ? 0 : level == 2 ? .60f + .40f * pulse : .26f + .48f * pulse;
+        if (signal == lastSignal) return;
+        lastSignal = signal;
+        lensProperties.SetColor(LensColor, Color.Lerp(Unlit, warningColor * 1.8f, signal));
+        signalLamp.SetPropertyBlock(lensProperties);
+    }
+
+    internal void SetProductionStatus(string status)
+    {
+        if (status == groupStatus) return;
+        groupStatus = status;
+        progress.text = status ?? dailyStatus;
     }
 
     internal void Hide()
     {
-        if (root && root.gameObject.activeSelf) root.gameObject.SetActive(false);
-    }
-
-    internal void Dispose()
-    {
-        Hide();
-        if (root) Object.Destroy(root.gameObject);
-    }
-
-    private static T Area<T>(Transform parent, string name, float left, float bottom, float right, float top)
-        where T : Graphic
-    {
-        var graphic = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(T)).GetComponent<T>();
-        var rect = graphic.rectTransform;
-        rect.SetParent(parent, false);
-        rect.anchorMin = new Vector2(left, bottom);
-        rect.anchorMax = new Vector2(right, top);
-        rect.offsetMin = rect.offsetMax = Vector2.zero;
-        graphic.raycastTarget = false;
-        return graphic;
+        if (gameObject.activeSelf) gameObject.SetActive(false);
     }
 }

@@ -7,7 +7,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Gauge - Hardened
+  m_Name: Gauge
   m_Shader: {fileID: 4800000, guid: 0b4bf5448a024560a1780be38f8eab34, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
@@ -28,8 +28,11 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
-    m_Floats: []
+    m_Floats:
+    - _FlowSpeed: .16
+    - _Suspension: .65
     m_Colors:
+    - _WarningColor: {r: 1, g: 0.58, b: 0.15, a: 1}
     - _Tint: {r: 0.39, g: 0.21, b: 0.13, a: 1}
     - _Ink: {r: 0.97, g: 0.78, b: 0.54, a: 1}
     - _Hatch: {r: 1.22, g: 1.15, b: 0, a: 1}

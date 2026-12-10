@@ -4,7 +4,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>Shows ordered supply or the blood-value progression on the machine's original slider.</summary>
+/// <summary>Routes ordered supply to the manifold and retains the blood-value display for unbatched play.</summary>
 internal sealed class BloodValueBar
 {
     private const float FlashSeconds = 1.2f;
@@ -16,30 +16,36 @@ internal sealed class BloodValueBar
     private static readonly Color UpcomingMarker = new Color(.95f, .86f, .76f);
 
     internal Slider Slider { get; }
-    private readonly RectTransform view;
+    private RectTransform view;
     private readonly TMP_Text title;
     private readonly bool titleWasVisible;
     private readonly Graphic fill;
     private readonly Color normalFill;
-    private readonly TMP_Text bloodText, valueText;
+    private TMP_Text bloodText, valueText;
     private readonly List<Image> markers = new List<Image>();
-    private BloodBatchGauge batches;
+    internal BloodBatchGauge Pipeline { get; }
+    private bool sliderHidden;
     private BloodProgressionDefinition activeCurve;
     private int roundId, stage;
     private double? suppliedBaseValue;
     private float flashEnd;
 
-    internal BloodValueBar(Slider slider)
+    internal BloodValueBar(Slider slider, BloodBatchGauge pipeline = null)
     {
         Slider = slider;
+        Pipeline = pipeline;
+        if (!slider) return;
         var titleTransform = slider.transform.Find("BLOOD");
         title = titleTransform ? titleTransform.GetComponent<TMP_Text>() : null;
         titleWasVisible = title && title.gameObject.activeSelf;
         fill = slider.fillRect ? slider.fillRect.GetComponent<Graphic>() : null;
         normalFill = fill ? fill.color : Color.red;
+    }
 
+    private void BuildValueView()
+    {
         view = new GameObject("Blood Value Progression", typeof(RectTransform)).GetComponent<RectTransform>();
-        view.SetParent(slider.transform, false);
+        view.SetParent(Slider.transform, false);
         view.anchorMin = Vector2.zero;
         view.anchorMax = Vector2.one;
         view.offsetMin = new Vector2(10, 0);
@@ -65,7 +71,10 @@ internal sealed class BloodValueBar
 
     internal void Refresh(MarbleSnapshot snapshot, BloodProgressionDefinition curve)
     {
-        batches?.Hide();
+        RestoreSlider();
+        if (Pipeline) Pipeline.Hide();
+        if (!Slider) return;
+        if (!view) BuildValueView();
         if (snapshot.NextSuppliedBaseValue.HasValue) curve = null;
         float flash = UpdateValueFlash(snapshot, curve);
         view.gameObject.SetActive(true);
@@ -86,15 +95,21 @@ internal sealed class BloodValueBar
 
     internal void RefreshSupply(MarbleSnapshot snapshot, DayDefinition day, int warningAt, int imminentAt)
     {
-        if (view.gameObject.activeSelf) Hide();
-        if (batches == null) batches = new BloodBatchGauge(Slider, title);
         var curve = snapshot.NextSuppliedBaseValue.HasValue ? null : day.BloodProgression;
-        batches.Refresh(snapshot, day.MarbleSupply, warningAt, imminentAt, UpdateValueFlash(snapshot, curve) > 0);
+        if (!Pipeline) { Refresh(snapshot, curve); return; }
+        if (view && view.gameObject.activeSelf) Hide();
+        if (Slider && Slider.gameObject.activeSelf)
+        {
+            Slider.gameObject.SetActive(false);
+            sliderHidden = true;
+        }
+        Pipeline.Refresh(snapshot, day.MarbleSupply, warningAt, imminentAt, UpdateValueFlash(snapshot, curve) > 0);
     }
 
     internal void Hide()
     {
-        batches?.Hide();
+        if (Pipeline) Pipeline.Hide();
+        RestoreSlider();
         activeCurve = null;
         suppliedBaseValue = null;
         flashEnd = 0;
@@ -107,8 +122,13 @@ internal sealed class BloodValueBar
     internal void Dispose()
     {
         Hide();
-        batches?.Dispose();
         if (view) Object.Destroy(view.gameObject);
+    }
+
+    private void RestoreSlider()
+    {
+        if (sliderHidden && Slider) Slider.gameObject.SetActive(true);
+        sliderHidden = false;
     }
 
     private void UpdateMarkers(MarbleSnapshot snapshot, BloodProgressionDefinition curve)

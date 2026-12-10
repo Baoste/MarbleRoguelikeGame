@@ -172,6 +172,14 @@ namespace MarblesECS.PhysX
             zone.ScoreStackEnabled = data.scoreStackEnabled;
 
             if (!createVisuals) return;
+            var gratePrefab = data.Kind == MarbleContactKind.Score ? Resources.Load<GameObject>("BloodPipeline/ReturnGrate") : null;
+            if (gratePrefab)
+            {
+                var grate = Object.Instantiate(gratePrefab, node.transform, false);
+                // The grate's model occupies a 1 x 1 footprint. The trigger owns the scoring dimensions.
+                grate.transform.localScale = new Vector3(data.depth, 1, data.width);
+                return;
+            }
             var marker = GameObject.CreatePrimitive(PrimitiveType.Cube);
             marker.name = "Zone Marker";
             marker.transform.SetParent(node.transform, false);
@@ -182,7 +190,7 @@ namespace MarblesECS.PhysX
             DestroyLayoutObject(markerCollider);
             var renderer = marker.GetComponent<Renderer>();
             if (zoneVisualMaterial) renderer.sharedMaterial = zoneVisualMaterial;
-            Color color = data.Kind == MarbleContactKind.Score ? new Color(.17f, .74f, .43f) : new Color(.62f, .31f, .91f);
+            Color color = data.Kind == MarbleContactKind.Score ? new Color(.38f, .27f, .18f) : new Color(.62f, .31f, .91f);
             var properties = new MaterialPropertyBlock();
             properties.SetColor(ColorProperty, color);
             properties.SetColor(BaseColorProperty, color);

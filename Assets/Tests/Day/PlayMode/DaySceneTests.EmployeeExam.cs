@@ -161,9 +161,12 @@ namespace MarblesECS.Tests
                 {
                     game.SetPaused(true);
                     yield return null;
-                    var panel = rig.BloodBar.transform.Find("Blood Batch Gauge");
-                    var next = panel.Find("Next").GetComponent<TMP_Text>();
+                    var panel = rig.BloodPipeline;
+                    var next = panel.GetComponentsInChildren<TMP_Text>().Single(t => t.name == "Next");
                     Assert.That(panel.GetComponentsInChildren<BloodBatchSegment>(), Has.Length.EqualTo(game.CurrentDayDefinition.MarbleSupply.Count));
+                    var grate = bridge.GeneratedBoardLayout.GetComponentsInChildren<MeshRenderer>().Single(r => r.name == "CollectorLouvers");
+                    Assert.That(grate.GetComponentInParent<MarbleZone>().GetComponent<BoxCollider>().isTrigger, Is.True);
+                    Assert.That(grate.GetComponent<Collider>(), Is.Null);
                     if (shot < 20) Assert.That(next.text, Does.Contain("凝血珠").And.Contain(shot == 15 ? "05" : "02"));
                     else if (shot == 20) Assert.That(next.text, Does.Contain("普通珠").And.Contain("05"));
                     else Assert.That(next.text, Does.Contain("原料耗尽"));

@@ -350,12 +350,14 @@ namespace MarblesECS.Tests
             var status = InTestScene<ScoreListener>();
             yield return Until(() => !status.RushText.enabled && !status.RushSlider.gameObject.activeSelf, "Day 1 hides RUSH");
             Assert.That(InTestScene<GamblingWheelDisplay>().DisplayGroup.alpha, Is.Zero);
-            var bloodView = rig.BloodBar.transform.Find("Blood Batch Gauge");
+            var bloodView = rig.BloodPipeline;
             Assert.That(bloodView.gameObject.activeInHierarchy, Is.True);
+            Assert.That(bloodView.transform.parent, Is.SameAs(rig.BloodAnchor));
+            Assert.That(rig.BloodBar.gameObject.activeSelf, Is.False);
             Assert.That(rig.BloodBar.maxValue, Is.EqualTo(game.Snapshot.BloodCapacity));
             Assert.That(rig.BloodBar.value, Is.EqualTo(game.Snapshot.Blood));
             Assert.That(bloodView.GetComponentsInChildren<BloodBatchSegment>(), Has.Length.EqualTo(game.CurrentDayDefinition.MarbleSupply.Count));
-            Assert.That(bloodView.Find("Current").GetComponent<TMP_Text>().text,
+            Assert.That(bloodView.GetComponentsInChildren<TMP_Text>().Single(text => text.name == "Current").text,
                 Does.EndWith($"{game.Snapshot.NextMarbleBaseValue:G4}"));
 
             var scores = new List<MarbleScoreEvent>();
@@ -688,7 +690,10 @@ namespace MarblesECS.Tests
             fill.transform.SetParent(slider.transform, false);
             slider.fillRect = fill.rectTransform;
             var originalFill = fill.color = Color.red;
-            var view = new BloodValueBar(slider);
+            var mount = new GameObject("Machine");
+            SceneManager.MoveGameObjectToScene(mount, testScene);
+            var pipeline = BloodBatchGauge.Mount(mount.transform);
+            var view = new BloodValueBar(slider, pipeline);
             var curve = new BloodProgressionDefinition(100, new[]
             {
                 new BloodValueStage(0, .5), new BloodValueStage(30, 1), new BloodValueStage(60, 2)
@@ -748,9 +753,16 @@ namespace MarblesECS.Tests
             snapshot.OriginalMarblesLaunched = day.MarbleSupply[0].Count;
             snapshot.NextSuppliedBaseValue = snapshot.NextMarbleBaseValue = 1;
             view.RefreshSupply(snapshot, day, 5, 2);
-            var instrument = slider.transform.Find("Blood Batch Gauge/Current").GetComponent<TMP_Text>();
+            var instrument = pipeline.GetComponentsInChildren<TMP_Text>().Single(text => text.name == "Current");
             Assert.That(instrument.text, Does.Contain("升值").And.Contain("基值 1").And.Not.Contain("换料"));
+            view.Refresh(snapshot, null);
+            Assert.That(slider.gameObject.activeSelf, Is.True);
+            Assert.That(pipeline.gameObject.activeSelf, Is.False);
             view.Dispose();
+            var manifoldOnly = new BloodValueBar(null, pipeline);
+            manifoldOnly.RefreshSupply(snapshot, day, 5, 2);
+            Assert.That(pipeline.gameObject.activeInHierarchy, Is.True);
+            manifoldOnly.Dispose();
             yield return null;
         }
 
