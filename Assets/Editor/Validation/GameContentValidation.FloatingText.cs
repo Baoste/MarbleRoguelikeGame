@@ -17,7 +17,7 @@ namespace MarblesECS.Editor
             {
                 var events = visible ? new FloatingTextEventBuffer(config, 32) : null;
                 f.C.FloatingText = events;
-                var mult = f.Add(f.C.Balance.Devices.Single(device => device.Id == 113));
+                var mult = f.Add(f.C.Balance.Devices.Single(device => device.Id == 9040));
                 var sandbag = f.Add(f.C.Balance.Devices.Single(device => device.Id == 9008));
                 var key = f.Launch();
                 var hit = f.Hit(key, sandbag);
@@ -78,7 +78,7 @@ namespace MarblesECS.Editor
             {
                 var events = new FloatingTextEventBuffer(config, 16);
                 f.C.FloatingText = events;
-                var device = f.Add(f.C.Balance.Devices.Single(d => d.Id == 113));
+                var device = f.Add(f.C.Balance.Devices.Single(d => d.Id == 9040));
                 var key = f.Launch();
                 CampaignStateUtility.FindDevice(f.C, device.InstanceId, out var entity);
                 using var script = new DeviceLuaScript(@"

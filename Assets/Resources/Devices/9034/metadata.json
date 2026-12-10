@@ -1,7 +1,7 @@
 {
   "name": "+3 价值钉子",
   "description": "碰撞使弹珠当前基础价值增加 3。",
-  "biomassScrapPrice": 3,
+  "biomassScrapPrice": 4,
   "rarity": "common",
   "durability": 10,
   "type": "device"

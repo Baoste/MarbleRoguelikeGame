@@ -137,8 +137,8 @@ namespace MarblesECS.Editor
                 MorePlace(f.C, placed, false); Near(2, tick.CountPlacedDevices(), "live event query sees retrieval");
                 CampaignStateUtility.FindDevice(f.C, inventory, out var removed); f.C.Manager.DestroyEntity(removed); Near(1, api.CountPlacedDevices(), "query sees entity deletion");
                 // Paired purchases are two logical device instances, counted only when individually placed.
-                var portal = f.C.Balance.Devices.Single(x => x.Id == 103); CampaignStateUtility.CreateDevice(f.C, portal, portal.InstallPrice);
-                var pair = f.Simulation.GetOwnedDevices().Where(x => x.DefinitionId == 103).ToArray();
+                var portal = f.C.Balance.Devices.Single(x => x.Id == 9039); CampaignStateUtility.CreateDevice(f.C, portal, portal.InstallPrice);
+                var pair = f.Simulation.GetOwnedDevices().Where(x => x.DefinitionId == 9039).ToArray();
                 Near(2, pair.Length, "portal purchase yields two independent instances");
                 MorePlace(f.C, pair[0].InstanceId, true); Near(2, api.CountPlacedDevices(), "one placed portal counts as one");
                 MorePlace(f.C, pair[1].InstanceId, true); Near(3, tick.CountPlacedDevices(), "both placed portals count as two");

@@ -433,7 +433,7 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 
 登记成功返回 `true`；同球同键同一步重复访问或达到次数上限返回 `false`。不扣耐久、不施加倍率、不设置公共冷却。等分默认继承全部访问记录，可用 `CreateSplitBatch(count, false)` 让子球独立计数。按价值分出继承全部访问记录，普通复制继承显式标记的记录。
 
-固定钉、区域、装置实例、Lua 自定义键、装置对与连线各自计数。传送门（103）用 `Trigger(-api.PairId)` 让一对传送门共用访问上限。
+固定钉、区域、装置实例、Lua 自定义键、装置对与连线各自计数。传送门（9039）用 `TryPrepareTrigger(-api.PairId)` 让一对门共用访问上限，成功传送后调用 `TryUse`。
 
 <a id="visitshared"></a>
 

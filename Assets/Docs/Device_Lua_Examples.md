@@ -73,7 +73,7 @@ Lua 脚本位于 `Resources/Devices/9031/main.lua`。制作源包含绿色台面
 
 核心操作是 `api.Motion:TrySetPosition(position)`。Lua 查找配对门、计算出口外侧位置，再调用只修改位置的通用接口。弹珠保留传送前的**完整世界速度向量**，不随出口旋转；零速和很低的速度不会被抬高。世界旋转、角速度、质量、重力倍率等自身物理属性保持，仍遵守当前 `BALL_MAX_SPEED` 限速。
 
-Lua 脚本位于 `Resources/Devices/103/main.lua`。
+Lua 脚本位于 `Resources/Devices/9039/main.lua`。
 
 ```lua
 function OnContact(api)
@@ -86,14 +86,15 @@ function OnContact(api)
     if offsetDirection.sqrMagnitude < 0.000000000001 then offsetDirection = exit.Forward end
     local position = exit.Position + exit.Up * (api.Radius + 0.005)
         + offsetDirection * (exit.Radius + api.Radius + 0.02)
-    if not api:Trigger(-api.PairId) then return end
+    if not api:TryPrepareTrigger(-api.PairId) then return end
     if motion:TrySetPosition(position) then
+        api:TryUse()
         api.TransportLockedUntil = api.Time + 0.5
     end
 end
 ```
 
-**一次付费安装获得两扇已配对的传送门**。`PurchaseQuantity = 2` 时，首次安装扣除整套残料价格，第二扇从剩余配件放置。两扇门共享同一个非零 `PairId`，每套装置各用一个配对 ID。两扇门可以分别放置，双方均可作为入口或出口，各自拥有独立耐久，作为入口触发时扣 1。安装整套需要两个空余库存位。出售会移除整套并返还一次，收回或耗尽其中一扇后，传送需要等到双方都可用。
+**一次付费安装获得两扇已配对的传送门**。`PurchaseQuantity = 2` 时，首次安装扣除整套残料价格，第二扇从剩余配件放置。两扇门共享同一个非零 `PairId`，每套装置各用一个配对 ID。两扇门可以分别放置，双方均可作为入口或出口。传送成功时入口扣 1 点耐久。安装整套需要两个空余库存位。出售会移除整套并返还一次，收回或耗尽其中一扇后，传送需要等到双方都可用。
 
 为选取出口位置，Lua 将当前速度投影到出口棋盘平面，沿投影方向放到门外，并留出弹珠半径和棋盘表面间隙。这只用于位置计算，不改变速度；投影长度小于 `1e-6` 时，使用出口朝向选择位置。出口被实体阻挡时 `TrySetPosition` 返回 `false`，位置、速度保持原状，也不设置传送锁。未放置、耐久耗尽或没有物理视图的配对门不会成为出口。`Trigger` 已成功登记的访问次数、公共冷却和通用修正不会回滚。
 

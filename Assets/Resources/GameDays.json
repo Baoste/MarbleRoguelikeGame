@@ -7,7 +7,7 @@
     "entries": [
       { "deviceId": 9033, "method": "Initial" },
       { "deviceId": 9034, "method": "Initial" },
-      { "deviceId": 113, "method": "DayClear", "clearDayId": "day0" },
+      { "deviceId": 9040, "method": "DayClear", "clearDayId": "day0" },
       { "deviceId": 9035, "method": "DayClear", "clearDayId": "day1" },
       { "deviceId": 9037, "method": "DayClear", "clearDayId": "day2" },
       { "deviceId": 9038, "method": "DayClear", "clearDayId": "day3" },
@@ -45,7 +45,7 @@
       "order": 1,
       "targetScore": 100,
       "clearCompanyScripReward": 2,
-      "initialBiomassScrap": 8,
+      "initialBiomassScrap": 12,
       "requiredPegIds": [9033, 9034],
       "maxLoadoutTypeCount": 2,
       "loadoutSelectionMode": "Manual",
@@ -66,9 +66,9 @@
     {
       "dayId": "day1",
       "order": 2,
-      "targetScore": 500,
+      "targetScore": 300,
       "clearCompanyScripReward": 4,
-      "initialBiomassScrap": 12,
+      "initialBiomassScrap": 16,
       "maxLoadoutTypeCount": 3,
       "loadoutSelectionMode": "Manual",
       "boardLayout": "Day0.json",
@@ -77,7 +77,7 @@
           "objectiveId": "read-build-announcement",
           "type": "ReadNote",
           "anchorId": "desk",
-          "text": "今天可以使用倍率钉。让同一颗血珠命中价值钉和倍率钉，增加价值并将得分乘以 1.5。钉子耗尽后可补装。\n\n今日指标为 500 分。发完 100 颗原珠，盘面排空后自动结算。"
+          "text": "今天可以使用倍率钉。让同一颗血珠命中价值钉和倍率钉，增加价值并将得分乘以 1.5。钉子耗尽后可补装。\n\n今日指标为 300 分。发完 100 颗原珠，盘面排空后自动结算。"
         }
       ]
     },
@@ -86,7 +86,7 @@
       "order": 3,
       "targetScore": 500,
       "clearCompanyScripReward": 6,
-      "initialBiomassScrap": 12,
+      "initialBiomassScrap": 16,
       "maxLoadoutTypeCount": 3,
       "loadoutSelectionMode": "Manual",
       "boardLayout": "Day0.json",
@@ -137,7 +137,7 @@
       "trainingStock": [
         { "deviceId": 9033, "count": 2 },
         { "deviceId": 9034, "count": 3 },
-        { "deviceId": 113, "count": 2 },
+        { "deviceId": 9040, "count": 2 },
         { "deviceId": 9035, "count": 3 },
         { "deviceId": 9037, "count": 2 },
         { "deviceId": 9038, "count": 2 },

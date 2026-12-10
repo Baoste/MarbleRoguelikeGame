@@ -29,10 +29,10 @@ namespace MarblesECS.Editor
             using (var r = new Rig(2))
             {
                 var owned = r.Owned;
-                Check(owned.Length == 4 && owned.All(x => x.DefinitionId == 103), "two purchases give four portal devices");
+                Check(owned.Length == 4 && owned.All(x => x.DefinitionId == 9039), "two purchases give four portal devices");
                 Check(owned[0].PairId > 0 && owned[0].PairId == owned[1].PairId && owned[2].PairId == owned[3].PairId &&
                     owned[0].PairId != owned[2].PairId, "each purchase has its own nonzero pair ID");
-                Near(2 * r.C.Balance.Devices.Single(d => d.Id == 103).InstallPrice,
+                Near(2 * r.C.Balance.Devices.Single(d => d.Id == 9039).InstallPrice,
                     owned.Sum(device => device.PurchasePrice), "each pair records one installation price");
                 Check(owned.All(x => x.Placed), "the two members of each purchase can be placed individually");
                 var key = r.Launch(new Vector3(0, .085f, .5f), Vector3.zero);
@@ -219,7 +219,7 @@ end";
                 balance.Marble.InitialBlood = balance.Marble.BloodCapacity = 1000; balance.Marble.FireIntervalSeconds = balance.Marble.MaxFireIntervalSeconds = .01f;
                 Simulation = new MarbleSimulation(balance); Bridge = new MarblePhysicsBridge(Scene, null, null, Simulation.EnqueueContact);
                 Simulation.StartSession(Bridge);
-                var definition = C.Balance.Devices.Single(d => d.Id == 103);
+                var definition = C.Balance.Devices.Single(d => d.Id == 9039);
                 for (int i = 0; i < pairCount; i++)
                     CampaignStateUtility.CreateDevice(C, definition, definition.InstallPrice);
                 var round = C.Round; round.Phase = (byte)RoundPhase.Build; C.Round = round;
@@ -231,7 +231,7 @@ end";
                 {
                     Check(Simulation.PlaceDevice(Owned[i].InstanceId, i * 2, 0, 0, i % 2 == 1 ? 130 : 0), "place each purchased portal independently");
                     var owned = Simulation.GetOwnedDevices().Single(item => item.InstanceId == Owned[i].InstanceId);
-                    var view = DevicePhysicsFixture.Place(Simulation, owned, Board.transform, C.DeviceScripts.Get(owned.InstanceId, 103)); Views.Add(view);
+                    var view = DevicePhysicsFixture.Place(Simulation, owned, Board.transform, C.DeviceScripts.Get(owned.InstanceId, 9039)); Views.Add(view);
                     Check(view.Root.GetComponentInChildren<MeshCollider>().isTrigger, "portal package uses a non-solid cylinder sensor");
                 }
                 Owned = Simulation.GetOwnedDevices().OrderBy(x => x.InstanceId).ToArray();

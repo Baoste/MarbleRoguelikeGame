@@ -453,12 +453,12 @@ namespace MarblesECS.Editor
             using (var f = new Fixture())
             {
                 var key = f.Launch();
-                foreach (var definition in f.C.Balance.Devices.Where(x => x.Id == 113))
+                foreach (var definition in f.C.Balance.Devices.Where(x => x.Id == 9040))
                 {
                     var contact = f.Hit(key, f.Add(definition));
                     f.Step(contact); f.Step(contact);
                 }
-                var multiplierPin = f.C.Balance.Devices.Single(x => x.Id == 113);
+                var multiplierPin = f.C.Balance.Devices.Single(x => x.Id == 9040);
                 Near(multiplierPin.ScoreMultiplier, f.C.Manager.GetComponentData<MarbleScore>(f.Ball(key)).ScoreMultiplier, "legacy multiplier pin applies once");
                 f.Simulation.ApplyAttribute(key, 900, GameAttribute.BALL_BASE_VALUE, AttributeOperation.Set, 20);
                 f.Step(new MarbleContact { Key = key, TargetId = 10, Kind = MarbleContactKind.Score, Multiplier = 1, RushDisabled = true });
@@ -467,7 +467,7 @@ namespace MarblesECS.Editor
         }
         private static void Devices()
         {
-            foreach (uint definitionId in new uint[] { 113 })
+            foreach (uint definitionId in new uint[] { 9040 })
                 using (var f = new Fixture())
                 {
                     var definition = f.C.Balance.Devices.Single(d => d.Id == definitionId);

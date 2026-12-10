@@ -39,7 +39,7 @@ namespace MarblesECS.Editor
                     var last = body.velocity; r.Step();
                     Near(last + gravity * dt, body.velocity, "ordinary gravity resumes next step", .01f);
                 }
-            foreach (uint otherId in new uint[] { 113, 9001, 9004, 9006 })
+            foreach (uint otherId in new uint[] { 9040, 9001, 9004, 9006 })
                 using (var r = new Rig())
                 {
                     var key = r.Launch(); r.Contact(key, 3);
@@ -65,7 +65,7 @@ namespace MarblesECS.Editor
                 Check(r.Active(key), "ordinary pins do not count as other devices");
                 Check(r.Simulation.ApplyAttribute(key, 987, GameAttribute.BALL_GRAVITY_MOD, AttributeOperation.Set, 2), "change underlying gravity during effect");
                 r.Step(); Check(r.Gravity(key) == -2, "temporary multiplier composes with current attributes");
-                r.Hit(key, r.Add(113, Vector3.right * 5));
+                r.Hit(key, r.Add(9040, Vector3.right * 5));
                 Check(!r.Active(key) && r.Gravity(key) == 2, "restore current gravity, not a stale snapshot");
             }
             using (var r = new Rig())
@@ -84,7 +84,7 @@ namespace MarblesECS.Editor
                 api.Close();
                 bool closed = false; try { m.TryClearGravityScale(); } catch (InvalidOperationException) { closed = true; }
                 Check(closed, "gravity API cannot escape callback lifetime");
-                r.Hit(key, r.Add(113, Vector3.right * 5));
+                r.Hit(key, r.Add(9040, Vector3.right * 5));
                 Check(r.Active(key) && r.Gravity(key) == r.DefaultGravity * .5f, "contact reset is optional");
                 api = r.Api(key);
                 Check(api.Motion.TryClearGravityScale() && !api.Motion.TryClearGravityScale() && r.Gravity(key) == r.DefaultGravity, "explicit clear only removes temporary gravity");

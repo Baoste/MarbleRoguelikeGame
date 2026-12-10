@@ -17,7 +17,7 @@ namespace MarblesECS.Tests
         public IEnumerator DayFourRunsTheConfiguredMachineThroughItsFullSupply()
         {
             const uint seed = 37491;
-            const uint bumper = 9037, value = 9034, multiplier = 113;
+            const uint bumper = 9037, value = 9034, multiplier = 9040;
             const float bumperX = 1.90f, bumperZ = .95f;
             var valuePositions = new[] { new Vector2(.6f, .53f), new Vector2(-1.55f, 1f), new Vector2(-.63f, -2.74f) };
             const float multiplierX = -.75f, multiplierZ = -1.31f;
@@ -71,7 +71,7 @@ namespace MarblesECS.Tests
             TestContext.WriteLine($"Day 4 seed {seed}. Scrap {startingScrap} at start, {startingScrap - 12} after bumper, " +
                 $"{game.Session.BiomassScrapBalance} after downstream installation.");
             TestContext.WriteLine($"Machine X/Z: 9037 ({bumperX}, {bumperZ}); 9034 {string.Join(", ", valuePositions)}; " +
-                $"113 ({multiplierX}, {multiplierZ}). Launch Z .40 for normal, .66 for clotted and slipstream.");
+                $"9040 ({multiplierX}, {multiplierZ}). Launch Z .40 for normal, .66 for clotted and slipstream.");
             Assert.That(game.BeginRound(), Is.True);
 
             // Use the scene's own launcher, unchanged board, colliders and ECS/PhysX steps. The test advances the
@@ -152,7 +152,7 @@ namespace MarblesECS.Tests
                     $"mean time={group.Average(row => row.seconds):F3}s, value uses={group.Sum(row => row.value)}, " +
                     $"multiplier uses={group.Sum(row => row.multiplier)}, bumper uses={group.Sum(row => row.bumper)}.");
             TestContext.WriteLine($"Day 4 score {runningScore}, target reached at original {targetReachedAt}, originals {rows.Count}. " +
-                $"Pre-settlement scrap {productionScrap}; installed 9037 ×{purchases[bumper]}, 9034 ×{purchases[value]}, 113 ×{purchases[multiplier]}; " +
+                $"Pre-settlement scrap {productionScrap}; installed 9037 ×{purchases[bumper]}, 9034 ×{purchases[value]}, 9040 ×{purchases[multiplier]}; " +
                 $"shell exits {game.Session.UnbrokenShellMarblesExited}/{game.Session.ShellMarblesExited} with shell.");
             string directory = Environment.GetEnvironmentVariable("MARBLES_PHASE4_REPORTS");
             if (!string.IsNullOrEmpty(directory))

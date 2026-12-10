@@ -29,21 +29,21 @@ namespace MarblesECS.Tests
         public IEnumerator DayTwoUsesTheConfiguredSupplyAndBudget() =>
             RunChapterMachine(1, "Day2-configured", new MachineTrial
             {
-                slots = new[] { Slot(9034, .60f, .53f), Slot(113, -.75f, -1.31f) }
+                slots = new[] { Slot(9034, .60f, .53f), Slot(9040, -.75f, -1.31f) }
             });
 
         [UnityTest]
         public IEnumerator DayThreeUsesTheConfiguredSupplyAndBudget() =>
             RunChapterMachine(2, "Day3-configured", new MachineTrial
             {
-                slots = new[] { Slot(9035, 1.90f, .95f), Slot(9034, .60f, .53f), Slot(113, -.75f, -1.31f) }
+                slots = new[] { Slot(9035, 1.90f, .95f), Slot(9034, .60f, .53f), Slot(9040, -.75f, -1.31f) }
             });
 
         [UnityTest]
         public IEnumerator DayFourUsesTheConfiguredSupplyAndBudget() =>
             RunChapterMachine(3, "Day4-configured", new MachineTrial
             {
-                slots = new[] { Slot(9037, 1.90f, .95f), Slot(9034, .60f, .53f), Slot(113, -.75f, -1.31f) }
+                slots = new[] { Slot(9037, 1.90f, .95f), Slot(9034, .60f, .53f), Slot(9040, -.75f, -1.31f) }
             });
 
         [UnityTest]
@@ -112,8 +112,8 @@ namespace MarblesECS.Tests
                 Slot(9035, 1.90f, .95f), Slot(9035, 1.08f, .06f), Slot(9034, .40f, .68f),
                 Slot(9034, -1.55f, 1f), Slot(9034, .35f, -.55f)
             };
-            if (training) slots.Add(Slot(113, -.75f, -1.31f));
-            slots.Add(Slot(113, -1.56f, -.23f));
+            if (training) slots.Add(Slot(9040, -.75f, -1.31f));
+            slots.Add(Slot(9040, -1.56f, -.23f));
             slots.Add(Slot(9038, -.58f, -.37f));
             return slots.ToArray();
         }

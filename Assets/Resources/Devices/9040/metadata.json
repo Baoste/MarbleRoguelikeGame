@@ -1,7 +1,7 @@
 {
   "name": "Multi Ding",
   "description": "每颗弹珠首次撞击本装置时，得分倍率乘以 1.5。",
-  "biomassScrapPrice": 4,
+  "biomassScrapPrice": 6,
   "rarity": "common",
   "durability": 14,
   "type": "device"

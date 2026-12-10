@@ -77,7 +77,7 @@ IDs 区分大小写，允许 1 至 120 个 UTF-8 字节并要求首尾无空白�
 | `method` | 配置方式 |
 | --- | --- |
 | `Initial` | 初始可用。第一章配置了经济钉 `9033` 和价值钉 `9034`。 |
-| `DayClear` | 填写 `clearDayId`，引用指定日期的稳定 `dayId`。倍率钉 `113` 引用 Day 1 的 `day0`。 |
+| `DayClear` | 填写 `clearDayId`，引用指定日期的稳定 `dayId`。倍率钉 `9040` 引用 Day 1 的 `day0`。 |
 | `CompanyScrip` | 可用 `companyScripPrice` 覆盖默认价，可用 `earliestDayId` 指定最早开放日。复制体 `9018` 的原型价为 2 工票，开放日为 Day 2 的 `day1`。其他工票项目前默认 3 工票。 |
 
 权限目录每天默认允许从全部已解锁类型中选背包，可用 `unlockedPegIds` 收窄当天可携带范围。`requiredPegIds` 从初始权限选出必带类型。工票购买保存后的晨间入口以及通关保存后的下一日入口会随配置启动恢复。

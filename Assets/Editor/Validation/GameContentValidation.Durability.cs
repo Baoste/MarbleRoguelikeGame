@@ -23,7 +23,7 @@ namespace MarblesECS.Editor
             }
             using (var f = new Fixture())
             {
-                var definition = f.C.Balance.Devices.Single(d => d.Id == 113);
+                var definition = f.C.Balance.Devices.Single(d => d.Id == 9040);
                 definition.Durability = 20;
                 var device = f.Add(definition);
                 var second = f.Add(f.C.Balance.Devices.Single(d => d.Id == 9000));
@@ -41,7 +41,7 @@ namespace MarblesECS.Editor
             }
             using (var f = new Fixture())
             {
-                var definition = f.C.Balance.Devices.Single(d => d.Id == 113); definition.Durability = -1;
+                var definition = f.C.Balance.Devices.Single(d => d.Id == 9040); definition.Durability = -1;
                 var device = f.Add(definition);
                 for (int i = 0; i < 25; i++)
                 {
@@ -55,22 +55,24 @@ namespace MarblesECS.Editor
             }
             using (var f = new Fixture())
             {
-                var peg = f.Add(f.C.Balance.Devices.Single(device => device.Id == 9033));
+                var definition = f.C.Balance.Devices.Single(device => device.Id == 9033);
+                definition.Durability = 2;
+                var peg = f.Add(definition);
                 var key = f.Launch();
                 AttributeRuntime.SetBase(f.C, f.Ball(key), GameAttribute.BALL_BASE_VALUE, 0);
                 CampaignWalletSystem.Set(f.C, GameCurrency.BiomassScrap, CampaignWalletSystem.MaxBalance);
                 f.Step(GoldMineHit(f, key, peg));
-                Near(12, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "zero value and a full wallet cost no wear");
+                Near(2, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "zero value and a full wallet cost no wear");
                 AttributeRuntime.SetBase(f.C, f.Ball(key), GameAttribute.BALL_BASE_VALUE, 4);
                 f.Step(GoldMineHit(f, key, peg));
                 Near(2, f.Simulation.GetMarbleAttribute(key, GameAttribute.BALL_BASE_VALUE), "a full wallet still permits the value change");
-                Near(11, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "the value change spends one use");
+                Near(1, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "the value change spends one use");
                 AttributeRuntime.SetBase(f.C, f.Ball(key), GameAttribute.BALL_BASE_VALUE, 0);
                 CampaignWalletSystem.Set(f.C, GameCurrency.BiomassScrap, 0);
                 var contact = GoldMineHit(f, key, peg);
                 f.Step(contact, contact);
                 Near(1, f.C.Player.BiomassScrapBalance, "the peg credits scrap once for an effective zero-value contact");
-                Near(10, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "scrap credit spends one use");
+                Near(0, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "scrap credit spends the last use");
             }
             DeferredDurabilityApi();
             Debug.Log("METADATA_DURABILITY_VALIDATION_PASSED: " + (assertions - start) + " assertions; metadata authority, exact wear, deferred batch uses, and unlimited use.");
@@ -80,7 +82,7 @@ namespace MarblesECS.Editor
         {
             using (var f = new Fixture())
             {
-                var definition = f.C.Balance.Devices.Single(d => d.Id == 113); definition.Durability = 1;
+                var definition = f.C.Balance.Devices.Single(d => d.Id == 9040); definition.Durability = 1;
                 var owned = f.Add(definition);
                 CampaignStateUtility.FindDevice(f.C, owned.InstanceId, out var device);
                 var first = new DeviceEventContext(f.C, device);

@@ -159,7 +159,7 @@ namespace MarblesECS.Tests
                 simulation.EnqueueContact(contact);
             }, createVisuals: false);
             simulation.StartSession(bridge);
-            int id = AddInventory(simulation, 113);
+            int id = AddInventory(simulation, 9040);
             Assert.That(id, Is.EqualTo(1));
             Assert.That(simulation.PlaceDevice(id, 0, 0), Is.True);
             Assert.That(bridge.TryGetDeviceBody(id, out var device), Is.True);
@@ -237,7 +237,7 @@ namespace MarblesECS.Tests
         public IEnumerator FailedPaidInstallationLeavesWalletAndPairUnchanged()
         {
             var balance = Balance();
-            var pair = balance.Devices.Single(item => item.Id == 103);
+            var pair = balance.Devices.Single(item => item.Id == 9039);
             var source = GameDaysLoader.Load(balance);
             var ids = new[] { pair.Id };
             var loadout = new DailyLoadoutDefinition(ids, ids, Array.Empty<uint>(), 1, 1, LoadoutSelectionMode.AutoSelectAvailable, null);

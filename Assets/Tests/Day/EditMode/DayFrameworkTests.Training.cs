@@ -26,7 +26,7 @@ namespace MarblesECS.Tests
             Assert.That(training.Production.DestroyExhaustedDevices && training.Production.ClearDevicesOnDaySettlement, Is.True);
             Assert.That(training.TrainingStock.Select(row => (row.DeviceId, row.Count, row.RequiresPermanentPermission)), Is.EqualTo(new[]
             {
-                (9033u, 2, false), (9034u, 3, false), (113u, 2, false), (9035u, 3, false),
+                (9033u, 2, false), (9034u, 3, false), (9040u, 2, false), (9035u, 3, false),
                 (9037u, 2, false), (9038u, 2, false), (9018u, 1, true)
             }));
             var hardened = definition.Days[5];
@@ -81,7 +81,7 @@ namespace MarblesECS.Tests
                 Is.EqualTo(DevicePermissionStatus.Unlocked), "version 1 save clears restore a later fixed permission");
             Assert.That(simulation.TryOpenShop(simulation.Day.Version), Is.True);
             Assert.That(simulation.TryToggleLoadoutPeg(simulation.Day.Version, economy), Is.False);
-            Assert.That(simulation.TryBuyDevicePermission(simulation.Day.Version, 103, out _), Is.False);
+            Assert.That(simulation.TryBuyDevicePermission(simulation.Day.Version, 9039, out _), Is.False);
             Assert.That(simulation.TryBuyDevicePermission(simulation.Day.Version, copy, out _), Is.False);
             Assert.That(simulation.BuyOffer(0), Is.False);
             Assert.That(simulation.RefreshShop(), Is.False);
@@ -137,7 +137,7 @@ namespace MarblesECS.Tests
                     Assert.That(simulation.GetOwnedDevices().Single(peg => peg.InstanceId == replacement).RemainingDurability, Is.EqualTo(wear));
                     Assert.That(Left(economy), Is.Zero);
                     Assert.That(simulation.TryInstallDevice(economy, 2, 1, 0, 0, out _), Is.False, "scrap cannot buy more training stock");
-                    Assert.That(simulation.TryInstallDevice(103, -2, 1, 0, 0, out _), Is.False);
+                    Assert.That(simulation.TryInstallDevice(9039, -2, 1, 0, 0, out _), Is.False);
                 }
             }
             Assert.That(replacement, Is.Positive);
@@ -206,7 +206,7 @@ namespace MarblesECS.Tests
             Assert.That(resumed.TryOpenShop(version), Is.False);
             Assert.That(resumed.TryCompleteMorningPrep("read-hardened-supply", version), Is.True);
             Assert.That(resumed.TryOpenShop(version), Is.True);
-            foreach (uint id in new[] { 9033u, 9034u, 113u, heavy, 9035u })
+            foreach (uint id in new[] { 9033u, 9034u, 9040u, heavy, 9035u })
                 Assert.That(resumed.TryToggleLoadoutPeg(version, id), Is.True);
             Assert.That(resumed.TryToggleLoadoutPeg(version, 9038), Is.False);
             Assert.That(resumed.DailyLoadout.SelectedCount, Is.EqualTo(5));
@@ -218,11 +218,11 @@ namespace MarblesECS.Tests
             Assert.That(resumed.TryInstallDevice(9034, 0, 0, 0, 0, out int first), Is.True);
             Assert.That(resumed.TryInstallDevice(9034, 2, 0, 0, 0, out int second), Is.True);
             Assert.That(first, Is.Not.EqualTo(second));
-            int valueDurability = balance.Devices.Single(device => device.Id == 9034).Durability;
-            Assert.That(resumed.GetDailyPegs().Single(peg => peg.DefinitionId == 9034).Durability, Is.EqualTo(valueDurability));
+            var value = balance.Devices.Single(device => device.Id == 9034);
+            Assert.That(resumed.GetDailyPegs().Single(peg => peg.DefinitionId == 9034).Durability, Is.EqualTo(value.Durability));
             Assert.That(resumed.GetOwnedDevices().Select(device => device.RemainingDurability),
-                Is.EqualTo(new[] { valueDurability, valueDurability }));
-            Assert.That(resumed.Session.BiomassScrapBalance, Is.EqualTo(balanceBefore - 6));
+                Is.EqualTo(new[] { value.Durability, value.Durability }));
+            Assert.That(resumed.Session.BiomassScrapBalance, Is.EqualTo(balanceBefore - 2 * value.InstallPrice));
             Assert.That(File.ReadAllBytes(store.FilePath), Is.EqualTo(committed));
         }
     }

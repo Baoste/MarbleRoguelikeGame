@@ -122,7 +122,7 @@ namespace MarblesECS.Editor
         {
             using (var f = new Fixture())
             {
-                var pig = AddPiggyBank(f); var multi = f.Add(f.C.Balance.Devices.Single(d => d.Id == 113));
+                var pig = AddPiggyBank(f); var multi = f.Add(f.C.Balance.Devices.Single(d => d.Id == 9040));
                 var key = f.Launch(); SetScrap(f, 25);
                 f.Step(PiggyHit(f, key, pig)); f.Step(f.Hit(key, multi)); f.Step(PiggyHit(f, key, pig));
                 Near(2.16, f.C.Manager.GetComponentData<MarbleScore>(f.Ball(key)).ScoreMultiplier, "pig and Multi Ding give 1.2 * 1.5 * 1.2");
@@ -157,7 +157,7 @@ namespace MarblesECS.Editor
             }
             using (var f = new Fixture())
             {
-                var pig = AddPiggyBank(f); var multi = f.Add(f.C.Balance.Devices.Single(d => d.Id == 113));
+                var pig = AddPiggyBank(f); var multi = f.Add(f.C.Balance.Devices.Single(d => d.Id == 9040));
                 var key = f.Launch(); SetScrap(f, 25); f.Step(PiggyHit(f, key, pig)); f.Step(f.Hit(key, multi));
                 Check(ContentSpawnSystem.Children(f.C, f.Ball(key), 1, false, Vector3.forward, Vector3.up), "create a child after multiple device contributions");
                 var child = f.C.Marbles.Keys.Single(k => !k.Equals(key)); f.Step(PiggyHit(f, child, pig));

@@ -147,7 +147,7 @@ namespace MarblesECS.Tests
             File.WriteAllText(store.FilePath, $@"{{
                 ""version"": 1, ""revision"": 12, ""sequenceId"": ""campaign"", ""dayId"": ""day6"",
                 ""recoveryEntry"": ""{entry}"", ""companyScripBalance"": 12, ""runSeed"": 37491, ""randomState"": 689,
-                ""purchasedDeviceIds"": [], ""fixedDeviceIds"": [113, 9035, 9037, 9038, 9036],
+                ""purchasedDeviceIds"": [], ""fixedDeviceIds"": [9040, 9035, 9037, 9038, 9036],
                 ""clears"": [
                     {{""dayId"":""day0"",""companyScripAwarded"":2}}, {{""dayId"":""day1"",""companyScripAwarded"":4}},
                     {{""dayId"":""day2"",""companyScripAwarded"":6}}, {{""dayId"":""day3"",""companyScripAwarded"":0}},

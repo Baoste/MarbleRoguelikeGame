@@ -186,14 +186,14 @@ namespace MarblesECS.Editor
             Check(game.Session.Phase == RoundPhase.Build, "settlement returns to placement");
             foreach (var starter in game.GetOwnedDevices())
                 Check(game.SellDevice(starter.InstanceId), "clear starter gear from the test inventory");
-            foreach (uint definitionId in new uint[] { 9002, 103 })
+            foreach (uint definitionId in new uint[] { 9002, 9039 })
             {
                 var definition = game.Balance.Devices.Single(device => device.Id == definitionId);
                 CampaignStateUtility.CreateDevice(context, definition, definition.InstallPrice);
             }
             while (!rig.IsBoardOpen || !rig.ItemGroup.interactable) yield return null;
             int id = game.GetOwnedDevices().Single(d => d.DefinitionId == 9002).InstanceId;
-            int[] portals = game.GetOwnedDevices().Where(d => d.DefinitionId == 103).Select(d => d.InstanceId).ToArray();
+            int[] portals = game.GetOwnedDevices().Where(d => d.DefinitionId == 9039).Select(d => d.InstanceId).ToArray();
             int pairId = 0;
             Check(portals.Length == 2, "purchased portals retain two independent instances");
 
@@ -321,7 +321,7 @@ namespace MarblesECS.Editor
                 Check(game.Session.BiomassScrapBalance == scrapBeforePortal + portalPrice, "selling the portal pair credits one value");
 
                 var bagDefinition = context.Balance.Devices.Single(d => d.Id == 9026);
-                var foodDefinition = context.Balance.Devices.Single(d => d.Id == 103);
+                var foodDefinition = context.Balance.Devices.Single(d => d.Id == 9039);
                 CampaignStateUtility.CreateDevice(context, bagDefinition, bagDefinition.InstallPrice);
                 int bag = context.Campaign.NextDeviceId;
                 CampaignStateUtility.CreateDevice(context, foodDefinition, foodDefinition.InstallPrice);

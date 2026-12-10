@@ -1,8 +1,8 @@
 {
   "name": "破凝钉",
   "description": "有效撞击削减 2 点外壳。仅在实际削壳时消耗耐久。",
-  "biomassScrapPrice": 10,
+  "biomassScrapPrice": 2,
   "rarity": "common",
-  "durability": 25,
+  "durability": 10,
   "type": "device"
 }

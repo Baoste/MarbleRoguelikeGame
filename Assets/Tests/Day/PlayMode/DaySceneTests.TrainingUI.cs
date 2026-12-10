@@ -110,7 +110,7 @@ namespace MarblesECS.Tests
             yield return Until(() => shop.ShopCanvasGroup.interactable, "Day 6 loadout terminal");
             var daily = shop.ShopCanvasGroup.transform.Find("Daily Loadout");
             var action = daily.Find("装置详情/装置操作").GetComponent<Button>();
-            foreach (uint id in new[] { 9033u, 9034u, 113u, 9035u, 9038u })
+            foreach (uint id in new[] { 9033u, 9034u, 9040u, 9035u, 9038u })
             {
                 PermissionCard(daily, id).onClick.Invoke();
                 Assert.That(action.IsInteractable(), Is.True);

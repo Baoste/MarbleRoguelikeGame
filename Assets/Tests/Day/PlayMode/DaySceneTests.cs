@@ -43,7 +43,7 @@ namespace MarblesECS.Tests
             {
                 sequenceId = campaign.SequenceId, dayId = campaign.Days[0].DayId, runSeed = seed, randomState = seed
             };
-            var secondDay = firstDay.WithClear(campaign.Days[0], campaign.Days[1], seed, new[] { 113u });
+            var secondDay = firstDay.WithClear(campaign.Days[0], campaign.Days[1], seed, new[] { 9040u });
             Assert.That(store.TryCommit(firstDay, secondDay, out string error), Is.True, error);
 
             yield return LoadTestScene(controller => controller.ChapterSaveStoreOverride = store);
@@ -54,13 +54,13 @@ namespace MarblesECS.Tests
             var shop = InTestScene<ShopUI>();
             yield return Until(() => shop.ShopCanvasGroup.interactable, "permission catalog opens");
             var daily = shop.ShopCanvasGroup.transform.Find("Daily Loadout");
-            AssertPermissionOrder(daily, game.Balance, 113, 9033, 9034);
+            AssertPermissionOrder(daily, game.Balance, 9033, 9034, 9040);
 
             PermissionCard(daily, 9018).onClick.Invoke();
             var action = daily.Find("装置详情/装置操作").GetComponent<Button>();
             Assert.That(action.IsInteractable(), Is.True);
             action.onClick.Invoke();
-            AssertPermissionOrder(daily, game.Balance, 113, 9018, 9033, 9034);
+            AssertPermissionOrder(daily, game.Balance, 9018, 9033, 9034, 9040);
             Assert.That(PermissionDetail(daily, "名称"), Is.EqualTo("复制体"));
             Assert.That(action.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("加入背包"));
         }
@@ -180,7 +180,7 @@ namespace MarblesECS.Tests
                     Is.EquivalentTo(controller.Balance.Devices.Select(device => device.Id)));
                 long wallet = controller.Session.BiomassScrapBalance;
                 Assert.That(wallet, Is.EqualTo(99999));
-                var pair = controller.Balance.Devices.Single(device => device.Id == 103);
+                var pair = controller.Balance.Devices.Single(device => device.Id == 9039);
                 var installed = new List<int>();
                 for (int i = -6; i <= 6 && installed.Count < 2; i++)
                     for (int j = -6; j <= 6 && installed.Count < 2; j++)
@@ -307,7 +307,7 @@ namespace MarblesECS.Tests
             Assert.That(daily.Find("今日背包").GetComponentsInChildren<RawImage>().All(icon => icon.texture), Is.True);
             Assert.That(game.GetDailyPegs().Where(peg => peg.Permitted).Select(peg => (peg.Required, peg.Selected)),
                 Is.EqualTo(new[] { (true, true), (true, true) }));
-            PermissionCard(daily, 113).onClick.Invoke();
+            PermissionCard(daily, 9040).onClick.Invoke();
             Assert.That(PermissionDetail(daily, "权限条件"), Does.Contain("通关 Day 1 后自动解锁"));
             Assert.That(daily.Find("装置详情/装置操作").gameObject.activeSelf, Is.False);
             PermissionCard(daily, 9018).onClick.Invoke();
@@ -402,12 +402,12 @@ namespace MarblesECS.Tests
             AssertChapterDaySettled(game, 100);
             Assert.That(game.Snapshot.RushMeter, Is.Zero);
             Assert.That(game.Session.CompanyScripBalance, Is.EqualTo(2));
-            Assert.That(game.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 113).Status,
+            Assert.That(game.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 9040).Status,
                 Is.EqualTo(DevicePermissionStatus.Unlocked));
             Assert.That(store.TryLoad(game.Day.SequenceId, out var firstSave, out string saveError), Is.True, saveError);
             Assert.That(firstSave.dayId, Is.EqualTo("day1"));
-            Assert.That(firstSave.fixedDeviceIds, Is.EqualTo(new uint[] { 113 }));
-            TestContext.WriteLine($"Day 1 score {game.Session.RoundScore}, originals {game.Session.OriginalMarblesLaunched}, fixed unlock 113, Scrip 2");
+            Assert.That(firstSave.fixedDeviceIds, Is.EqualTo(new uint[] { 9040 }));
+            TestContext.WriteLine($"Day 1 score {game.Session.RoundScore}, originals {game.Session.OriginalMarblesLaunched}, fixed unlock 9040, Scrip 2");
             Assert.That(prep.TryInteract(), Is.True);
             Assert.That(prep.TryInteract(), Is.True);
             Assert.That(game.Day.DayId, Is.EqualTo("day1"));
@@ -444,7 +444,7 @@ namespace MarblesECS.Tests
             Assert.That(game.RefreshShop(), Is.False);
             Assert.That(game.Day.RandomState, Is.EqualTo(beforeCatalog));
             var beforePurchase = game.GetDevicePermissionCatalog();
-            PermissionCard(daily, 103).onClick.Invoke();
+            PermissionCard(daily, 9039).onClick.Invoke();
             Assert.That(PermissionDetail(daily, "权限条件"), Does.Contain("工票不足"));
             PermissionCard(daily, 9018).onClick.Invoke();
             var action = daily.Find("装置详情/装置操作").GetComponent<Button>();
@@ -480,7 +480,7 @@ namespace MarblesECS.Tests
             Assert.That(game.Session.CompanyScripBalance, Is.Zero);
             Assert.That(game.Day.RandomState, Is.EqualTo(beforeCatalog));
             Assert.That(game.GetDailyPegs().Where(peg => peg.Permitted).Select(peg => peg.DefinitionId),
-                Is.EquivalentTo(new uint[] { 9033, 9034, 113, 9018 }));
+                Is.EquivalentTo(new uint[] { 9033, 9034, 9040, 9018 }));
 
             prep = InTestScene<MorningPrepController>();
             walker = InTestScene<RoomCameraMovement>();
@@ -497,8 +497,8 @@ namespace MarblesECS.Tests
             daily = shop.ShopCanvasGroup.transform.Find("Daily Loadout");
             PermissionCard(daily, 9018).onClick.Invoke();
             Assert.That(PermissionDetail(daily, "权限条件"), Does.Contain("已解锁").And.Contain("23 血肉残料"));
-            TestContext.WriteLine($"Resume fixture {morningFixture}: Day 2 Morning, fixed 113, purchased 9018, Scrip 0");
-            Assert.That(game.TryToggleLoadoutPeg(game.Day.Version, 113), Is.True);
+            TestContext.WriteLine($"Resume fixture {morningFixture}: Day 2 Morning, fixed 9040, purchased 9018, Scrip 0");
+            Assert.That(game.TryToggleLoadoutPeg(game.Day.Version, 9040), Is.True);
             Assert.That(game.TryToggleLoadoutPeg(game.Day.Version, 9034), Is.True);
             daily.Find("确认背包").GetComponent<Button>().onClick.Invoke();
             yield return Until(() => walker.CanMove, "Day1 loadout returns to the room");
@@ -522,12 +522,12 @@ namespace MarblesECS.Tests
                 if (!installed.Any(device => device.InstanceId == valuePeg))
                     Assert.That(game.TryInstallDevice(9034, .6f, .53f, 0, out valuePeg), Is.True);
                 if (!installed.Any(device => device.InstanceId == multiplierPeg))
-                    Assert.That(game.TryInstallDevice(113, -.75f, -1.31f, 0, out multiplierPeg), Is.True);
+                    Assert.That(game.TryInstallDevice(9040, -.75f, -1.31f, 0, out multiplierPeg), Is.True);
                 yield return FireChapterMarble(game);
             }
             Assert.That(scores.Count(item => item.BaseValue >= 3.5 && item.DeviceMultiplier > 1), Is.Positive,
                 "valued marbles reached the exit carrying the real Multi Ding multiplier");
-            AssertChapterDaySettled(game, 500);
+            AssertChapterDaySettled(game, game.CurrentDayDefinition.TargetScore);
             Assert.That(game.Session.CompanyScripBalance, Is.EqualTo(4));
             TestContext.WriteLine($"Day 2 score {game.Session.RoundScore}, originals {game.Session.OriginalMarblesLaunched}");
             Assert.That(prep.TryInteract(), Is.True);
@@ -538,39 +538,47 @@ namespace MarblesECS.Tests
                 Is.EqualTo(DevicePermissionStatus.Unlocked));
             Assert.That(game.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 9036).Status,
                 Is.EqualTo(DevicePermissionStatus.DayClear));
-            Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(74));
+            long dayThreeBudget = game.CurrentDayDefinition.InitialBiomassScrap;
+            Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(dayThreeBudget));
             Assert.That(game.TryCompleteMorningPrep(game.CurrentDayDefinition.MorningPrep.Single().ObjectiveId, game.Day.Version), Is.True);
             Assert.That(game.TryOpenShop(game.Day.Version), Is.True);
-            foreach (uint type in new[] { 9035u, 9034u, 113u })
+            foreach (uint type in new[] { 9035u, 9034u, 9040u })
                 Assert.That(game.TryToggleLoadoutPeg(game.Day.Version, type), Is.True);
             Assert.That(game.TryConfirmLoadout(game.Day.Version), Is.True);
             Assert.That(game.TryCloseShop(game.Day.Version), Is.True);
             Assert.That(game.TryCompleteWakeUp(game.Day.Version, out var error), Is.True, error);
             Assert.That(game.TryInstallDevice(9035, 1.90f, .95f, 0, out int light), Is.True, "breaker fits between the two fixed rows");
-            Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(64));
+            var lightDefinition = game.Balance.Devices.Single(device => device.Id == 9035);
+            Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(dayThreeBudget - lightDefinition.InstallPrice));
             Assert.That(game.BeginRound(), Is.True);
             game.AutoMoveLauncher = false;
             var supply = MarbleSupplyDefinition.Prepare(game.CurrentDayDefinition, game.Day.RunSeed, game.Day.RandomState);
             valuePeg = multiplierPeg = 0;
-            int lightWear = 25;
+            int lightUses = 0;
             for (int launched = 0; launched < 100; launched++)
             {
                 var installed = game.GetOwnedDevices();
+                if (!installed.Any(device => device.InstanceId == light))
+                    Assert.That(game.TryInstallDevice(9035, 1.90f, .95f, 0, out light), Is.True);
                 if (!installed.Any(device => device.InstanceId == valuePeg))
                     Assert.That(game.TryInstallDevice(9034, .6f, .53f, 0, out valuePeg), Is.True);
                 if (!installed.Any(device => device.InstanceId == multiplierPeg))
-                    Assert.That(game.TryInstallDevice(113, -.75f, -1.31f, 0, out multiplierPeg), Is.True);
+                    Assert.That(game.TryInstallDevice(9040, -.75f, -1.31f, 0, out multiplierPeg), Is.True);
                 // The second lane is aimed through the breaker between the fixed rows.
                 game.SetLauncherPosition(supply[launched].RemainingPoints > 0 ? .66f : .4f);
+                Assert.That(game.TryGetOwnedDevice(light, out var beforeShot), Is.True);
                 yield return FireChapterMarble(game);
                 if (launched < 99)
-                    lightWear = game.GetOwnedDevices().SingleOrDefault(device => device.InstanceId == light).RemainingDurability;
+                {
+                    game.TryGetOwnedDevice(light, out var afterShot);
+                    lightUses += beforeShot.RemainingDurability - afterShot.RemainingDurability;
+                }
             }
             TestContext.WriteLine($"Day 3 score {game.Session.RoundScore}, originals {game.Session.OriginalMarblesLaunched}, " +
-                $"unbroken exits {game.Session.UnbrokenShellMarblesExited}/{game.Session.ShellMarblesExited}, light peg uses {25 - lightWear}");
-            AssertChapterDaySettled(game, 500);
+                $"unbroken exits {game.Session.UnbrokenShellMarblesExited}/{game.Session.ShellMarblesExited}, light peg uses {lightUses} before the last shot");
+            AssertChapterDaySettled(game, game.CurrentDayDefinition.TargetScore);
             Assert.That(game.Session.ShellMarblesExited, Is.EqualTo(25));
-            Assert.That(lightWear, Is.LessThan(25));
+            Assert.That(lightUses, Is.Positive);
         }
 
         [UnityTest]
@@ -586,7 +594,7 @@ namespace MarblesECS.Tests
                 File.WriteAllText(path, @"{
                     ""version"": 1, ""revision"": 2, ""sequenceId"": ""campaign"", ""dayId"": ""day1"",
                     ""recoveryEntry"": ""Morning"", ""companyScripBalance"": 0, ""runSeed"": 12345, ""randomState"": 12345,
-                    ""purchasedDeviceIds"": [9018], ""fixedDeviceIds"": [113],
+                    ""purchasedDeviceIds"": [9018], ""fixedDeviceIds"": [9040],
                     ""clears"": [{ ""dayId"": ""day0"", ""companyScripAwarded"": 2 }]
                 }");
             }
@@ -602,9 +610,9 @@ namespace MarblesECS.Tests
             Assert.That(game.Day.RandomState, Is.EqualTo(12345));
             Assert.That(game.Session.CompanyScripBalance, Is.Zero);
             Assert.That(game.GetDailyPegs().Where(peg => peg.Permitted).Select(peg => peg.DefinitionId),
-                Is.EquivalentTo(new uint[] { 9033, 9034, 113, 9018 }));
+                Is.EquivalentTo(new uint[] { 9033, 9034, 9040, 9018 }));
             Assert.That(File.ReadAllBytes(path), Is.EqualTo(saved), "startup does not grant the Day 1 reward again");
-            TestContext.WriteLine($"Loaded {path}: Day 2 Morning, fixed 113, purchased 9018, Scrip 0, RNG 12345");
+            TestContext.WriteLine($"Loaded {path}: Day 2 Morning, fixed 9040, purchased 9018, Scrip 0, RNG 12345");
             TestContext.WriteLine($"Default player save: {ChapterSaveStore.ForSequence(game.Day.SequenceId).FilePath}");
         }
 
@@ -614,13 +622,13 @@ namespace MarblesECS.Tests
 
         private static DayCampaignDefinition WithChapterRegressionBudgets(GameBalance _, DayCampaignDefinition campaign)
         {
-            // Replay the recorded Phase 2–4 routes with their original budgets independently of the current content balance.
+            // Give the clear and unlock fixtures enough scrap for their planned replacements.
+            const long replayBudget = 200;
             var days = campaign.Days.ToArray();
-            long[] budgets = { 64, 74, 98 };
-            for (int i = 0; i < budgets.Length; i++)
+            for (int i = 1; i <= 3; i++)
             {
-                var day = days[i + 1];
-                days[i + 1] = day.WithSetup(day.BoardLayoutFile, day.BoardLayout, budgets[i], day.DailyLoadout, day.SkipMorningPrep);
+                var day = days[i];
+                days[i] = day.WithSetup(day.BoardLayoutFile, day.BoardLayout, replayBudget, day.DailyLoadout, day.SkipMorningPrep);
             }
             return campaign.WithDays(days);
         }
@@ -727,7 +735,10 @@ namespace MarblesECS.Tests
         public IEnumerator ExhaustedPegCanBeReinstalledDuringLivePhysXProduction()
         {
             var balance = GameBalanceLoader.Load();
-            balance.Devices.Single(peg => peg.Id == 9033).Durability = 1;
+            var economy = balance.Devices.Single(peg => peg.Id == 9033);
+            economy.Durability = 1;
+            economy.BiomassScrapPrice = 2;
+            balance.Devices.Single(peg => peg.Id == 9034).BiomassScrapPrice = 3;
             var game = CreateMachine(balance);
             game.PlacementSurface = board.AddComponent<BoardPlacementSurface>();
             yield return Until(() => game.IsReady, "fixture machine ready");
@@ -896,7 +907,7 @@ namespace MarblesECS.Tests
             Assert.That(terminalAnchor.childCount, Is.EqualTo(1));
             var enabled = GameDaysLoader.Parse(@"{""schemaVersion"":3,""sequenceId"":""shop-test"",""startingCompanyScrip"":100,""days"":[
                 {""dayId"":""fixture-shop"",""order"":1,""targetScore"":50,""initialBiomassScrap"":8,""clearCompanyScripReward"":0,
-                ""unlockedPegIds"":[9033,9034,113],""defaultPegIds"":[9033],""requiredPegIds"":[9033],""maxLoadoutTypeCount"":2,
+                ""unlockedPegIds"":[9033,9034,9040],""defaultPegIds"":[9033],""requiredPegIds"":[9033],""maxLoadoutTypeCount"":2,
                 ""shopEnabled"":true,""shopDrawCost"":2,""shopOfferCount"":2,
                 ""morningPrep"":[{""objectiveId"":""read-note"",""type"":""ReadNote"",""anchorId"":""desk"",""text"":""fixture note""}]}]}", balance);
             var closed = GameDaysLoader.Parse(@"{""schemaVersion"":2,""sequenceId"":""closed-test"",""days"":[

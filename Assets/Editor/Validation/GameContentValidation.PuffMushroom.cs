@@ -131,7 +131,7 @@ namespace MarblesECS.Editor
                     var uphill = -BallInteractionSystem.Down(pose); var spawn = pose.Position + pose.Up * .12f - uphill * .9f;
                     void Step() { simulation.BeforePhysics(dt, bridge, spawn, Quaternion.identity); bridge.Simulate(dt); simulation.AfterPhysics(bridge); }
 
-                    var multiplier = c.Balance.Devices.Single(d => d.Id == 113);
+                    var multiplier = c.Balance.Devices.Single(d => d.Id == 9040);
                     CampaignStateUtility.CreateDevice(c, multiplier, multiplier.InstallPrice);
                     Check(CampaignStateUtility.FindDevice(c, c.Campaign.NextDeviceId, out var multiplierEntity), "create Multi Ding in the test scene");
                     var multiplierData = c.Manager.GetComponentData<OwnedDeviceData>(multiplierEntity);

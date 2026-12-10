@@ -29,7 +29,7 @@ namespace MarblesECS.Editor
                     var scale = volume.lossyScale;
                     Near(sphere.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z)), radius,
                         "serialized hierarchy gives the real scaled sphere radius");
-                    if (definition.Id == 113 || definition.Id == 9033 || definition.Id == 9034)
+                    if (definition.Id == 9040 || definition.Id == 9033 || definition.Id == 9034)
                     {
                         Physics.SyncTransforms();
                         var colliderBounds = root.GetComponent<CapsuleCollider>().bounds;

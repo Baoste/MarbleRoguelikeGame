@@ -192,7 +192,7 @@ end");
         {
             var balance = GameBalanceLoader.Load();
             var source = GameDaysLoader.Load(balance);
-            var pair = balance.Devices.Single(device => device.Id == 103);
+            var pair = balance.Devices.Single(device => device.Id == 9039);
             var ids = new[] { pair.Id };
             var loadout = new DailyLoadoutDefinition(ids, ids, Array.Empty<uint>(), 1, 1,
                 LoadoutSelectionMode.AutoSelectAvailable, null);
@@ -284,7 +284,7 @@ end");
         {
             var definition = GameDaysLoader.Load(GameBalanceLoader.Load());
             Assert.That(definition.Days.Select(day => day.Order), Is.EqualTo(Enumerable.Range(1, 7)));
-            Assert.That(definition.Days.Take(2).Select(day => day.TargetScore), Is.EqualTo(new[] { 100L, 500L }));
+            Assert.That(definition.Days.Take(2).Select(day => day.TargetScore), Is.EqualTo(new[] { 100L, 300L }));
             foreach (var day in definition.Days)
             {
                 Assert.That(day.BoardLayoutFile, Is.EqualTo("Day0.json"));
@@ -314,13 +314,13 @@ end");
             Assert.That(catalog.Select(entry => entry.DeviceId), Is.EqualTo(balance.Devices.Select(device => device.Id)));
             Assert.That(catalog.Where(entry => entry.Status == DevicePermissionStatus.Unlocked).Select(entry => entry.DeviceId),
                 Is.EquivalentTo(new uint[] { 9033, 9034 }));
-            Assert.That(catalog.Single(entry => entry.DeviceId == 113).ConditionDayId, Is.EqualTo("day0"));
+            Assert.That(catalog.Single(entry => entry.DeviceId == 9040).ConditionDayId, Is.EqualTo("day0"));
             var copy = catalog.Single(entry => entry.DeviceId == 9018);
             Assert.That(copy.Status, Is.EqualTo(DevicePermissionStatus.CompanyScrip));
             Assert.That(copy.ConditionDayId, Is.EqualTo("day1"));
             Assert.That(copy.PurchaseDayReached, Is.False);
             Assert.That(copy.CompanyScripPrice, Is.EqualTo(2));
-            Assert.That(catalog.Single(entry => entry.DeviceId == 103).CompanyScripPrice, Is.EqualTo(3));
+            Assert.That(catalog.Single(entry => entry.DeviceId == 9039).CompanyScripPrice, Is.EqualTo(3));
             Assert.Throws<ArgumentException>(() => GameDaysLoader.Parse(json.Replace("\"clearDayId\": \"day0\"",
                 "\"clearDayId\": \"unknown\""), balance));
             Assert.Throws<ArgumentException>(() => GameDaysLoader.Parse(json.Replace("\"earliestDayId\": \"day1\"",
@@ -340,10 +340,6 @@ end");
             using var simulation = new MarbleSimulation(balance);
             Assert.That(simulation.TryStartDayCampaign(definition, physics, out var error, 17,
                 retry => retry.CheckpointState + 29, store), Is.True, error);
-            var light = balance.Devices.Single(item => item.Id == 9035);
-            Assert.That((light.InstallPrice, light.Durability), Is.EqualTo((10L, 25)));
-            var heavy = balance.Devices.Single(item => item.Id == 9036);
-            Assert.That((heavy.InstallPrice, heavy.Durability), Is.EqualTo((20L, 10)));
             var selected = balance.Devices.Single(item => item.Id == device);
             Assert.That(simulation.CurrentDayDefinition.InitialBiomassScrap, Is.GreaterThanOrEqualTo(selected.InstallPrice));
 
@@ -368,6 +364,9 @@ end");
                     Assert.That(simulation.TryCompleteWakeUp(version, out var resumeError), Is.True, resumeError);
                 }
                 Assert.That(simulation.TryInstallDevice(device, 0, 0, .1f, 0, out _), Is.True);
+                var installed = simulation.GetOwnedDevices().Single();
+                Assert.That(installed.PurchasePrice, Is.EqualTo(selected.InstallPrice));
+                Assert.That(installed.RemainingDurability, Is.EqualTo(selected.Durability));
                 Assert.That(simulation.BeginRound(), Is.True);
                 if (rejectFirstSpawn)
                 {
@@ -515,7 +514,7 @@ end");
                 var day = definition.Days[i];
                 var next = save.WithClear(day, definition.Days[i + 1], 17,
                     definition.DeviceUnlocks.Entries.Where(unlock => unlock.Method == DeviceUnlockMethod.DayClear &&
-                        unlock.DayId == day.DayId && (!phaseTwoPermissions || unlock.DeviceId == 113)).Select(unlock => unlock.DeviceId));
+                        unlock.DayId == day.DayId && (!phaseTwoPermissions || unlock.DeviceId == 9040)).Select(unlock => unlock.DeviceId));
                 Assert.That(store.TryCommit(save, next, out var error), Is.True, error);
                 save = next;
             }
@@ -544,7 +543,7 @@ end");
                 Assert.That(simulation.TryOpenShop(day.Version), Is.True);
                 Assert.That(simulation.TryBuyDevicePermission(day.Version, 9018, out string error), Is.False);
                 Assert.That(error, Does.Contain("尚未开放"));
-                Assert.That(simulation.TryBuyDevicePermission(day.Version, 113, out error), Is.False);
+                Assert.That(simulation.TryBuyDevicePermission(day.Version, 9040, out error), Is.False);
                 Assert.That(error, Does.Contain("通关后"));
                 Assert.That(simulation.TryBuyDevicePermission(day.Version, 9000, out error), Is.True, error);
                 Assert.That(simulation.Day.RandomState, Is.EqualTo(day.RandomState));
@@ -571,7 +570,7 @@ end");
                 Assert.That(simulation.Session.TotalScore, Is.Zero);
                 Assert.That(simulation.Snapshot.ActiveMarbles, Is.Zero);
                 Assert.That(simulation.Session.CompanyScripBalance, Is.Zero);
-                Assert.That(simulation.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 113).Status,
+                Assert.That(simulation.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 9040).Status,
                     Is.EqualTo(DevicePermissionStatus.DayClear));
                 Assert.That(simulation.ChapterProgressSaveError, Does.Contain("写入失败"));
                 Assert.That(File.ReadAllBytes(store.FilePath), Is.EqualTo(beforeClear));
@@ -586,7 +585,7 @@ end");
                 Assert.That(simulation.Day.CompletedDays, Is.EqualTo(1));
                 Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(2));
                 Assert.That(simulation.Session.LastCompanyScripReward, Is.EqualTo(2));
-                Assert.That(simulation.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 113).Status,
+                Assert.That(simulation.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 9040).Status,
                     Is.EqualTo(DevicePermissionStatus.Unlocked));
                 CompleteSettlement(simulation);
                 Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(2));
@@ -608,7 +607,7 @@ end");
                 Assert.That(simulation.TryCompleteDaySettlement(day.Version, out _), Is.False);
                 Assert.That(simulation.TryOpenShop(day.Version), Is.True);
                 byte[] beforePurchase = File.ReadAllBytes(store.FilePath);
-                Assert.That(simulation.TryBuyDevicePermission(day.Version, 103, out string error), Is.False);
+                Assert.That(simulation.TryBuyDevicePermission(day.Version, 9039, out string error), Is.False);
                 Assert.That(error, Does.Contain("工票不足"));
 
                 using (new FileStream(store.FilePath + ".lock", FileMode.Open, FileAccess.Write, FileShare.None))
@@ -650,7 +649,7 @@ end");
             Assert.That(restored.Day.DayId, Is.EqualTo("day1"));
             Assert.That(restored.Session.CompanyScripBalance, Is.Zero);
             Assert.That(restored.GetDailyPegs().Where(peg => peg.Permitted).Select(peg => peg.DefinitionId),
-                Is.EquivalentTo(new uint[] { 9033, 9034, 113, 9000, 9018 }));
+                Is.EquivalentTo(new uint[] { 9033, 9034, 9040, 9000, 9018 }));
             Assert.That(restored.DailyLoadout.SelectedCount, Is.Zero, "cross-start resumes before loadout selection");
         }
 
@@ -824,7 +823,7 @@ end");
             Assert.That(simulation.TryCompleteRest(CompleteSettlement(simulation), out _), Is.True);
             Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(first.ClearCompanyScripReward));
             Assert.That(simulation.Day.DayId, Is.EqualTo("day1"));
-            Assert.That(simulation.Session.TargetScore, Is.EqualTo(500));
+            Assert.That(simulation.Session.TargetScore, Is.EqualTo(definition.Days[1].TargetScore));
             Assert.That(simulation.Session.OriginalMarblesLaunched, Is.Zero);
         }
 
@@ -958,9 +957,9 @@ end");
                 {""dayId"":""day0"",""order"":1,""targetScore"":200,""initialBiomassScrap"":8,""clearCompanyScripReward"":2,
                  ""unlockedPegIds"":[9033,9034],""defaultPegIds"":[9033,9034],""maxLoadoutTypeCount"":2},
                 {""dayId"":""day1"",""order"":2,""targetScore"":500,""initialBiomassScrap"":8,""clearCompanyScripReward"":4,
-                 ""unlockedPegIds"":[9033,9034,113,9018],""defaultPegIds"":[9033,9034,113,9018],""maxLoadoutTypeCount"":3},
+                 ""unlockedPegIds"":[9033,9034,9040,9018],""defaultPegIds"":[9033,9034,9040,9018],""maxLoadoutTypeCount"":3},
                 {""dayId"":""day2"",""order"":3,""targetScore"":1000,""initialBiomassScrap"":8,""clearCompanyScripReward"":6,
-                 ""unlockedPegIds"":[9033,9034,113,9018],""defaultPegIds"":[9033],""maxLoadoutTypeCount"":3,
+                 ""unlockedPegIds"":[9033,9034,9040,9018],""defaultPegIds"":[9033],""maxLoadoutTypeCount"":3,
                  ""shopEnabled"":true,""shopDrawCost"":2,""shopOfferCount"":3,""shopSelectionLimit"":4}]}", balance);
             using var simulation = new MarbleSimulation(balance);
             var physics = new PhysicsStub();
@@ -974,7 +973,7 @@ end");
             long version = simulation.Day.Version;
             Assert.That(simulation.TryOpenShop(version), Is.True);
             Assert.That(simulation.GetShopOffers(), Is.Empty);
-            foreach (uint id in new uint[] { 113, 9034, 9018 })
+            foreach (uint id in new uint[] { 9040, 9034, 9018 })
                 Assert.That(simulation.TryToggleLoadoutPeg(version, id), Is.True);
             Assert.That(simulation.TryToggleLoadoutPeg(version, 9033), Is.False);
             Assert.That(simulation.TryToggleLoadoutPeg(version, 9034), Is.True);
@@ -993,7 +992,7 @@ end");
             version = simulation.Day.Version;
             Assert.That(simulation.TryOpenShop(version), Is.True);
             var offers = simulation.GetShopOffers();
-            Assert.That(offers.Select(offer => offer.DefinitionId), Is.EquivalentTo(new uint[] { 9034, 113, 9018 }));
+            Assert.That(offers.Select(offer => offer.DefinitionId), Is.EquivalentTo(new uint[] { 9034, 9040, 9018 }));
             foreach (var _ in offers) MarbleRules.NextRandom(ref expectedRandom);
             Assert.That(simulation.Day.RandomState, Is.EqualTo(expectedRandom));
             uint acquired = offers[0].DefinitionId;
@@ -1014,7 +1013,8 @@ end");
             Assert.That(simulation.TryInstallDevice(9033, 2, 0, .15f, 0, out int second), Is.True);
             Assert.That(second, Is.Not.EqualTo(first));
             Assert.That(simulation.TryInstallDevice(offers[1].DefinitionId, 4, 0, .15f, 0, out _), Is.False);
-            Assert.That(simulation.Session.BiomassScrapBalance, Is.EqualTo(startScrap - 4));
+            long economyPrice = balance.Devices.Single(device => device.Id == 9033).InstallPrice;
+            Assert.That(simulation.Session.BiomassScrapBalance, Is.EqualTo(startScrap - 2 * economyPrice));
             var player = simulation.Context.Player;
             player.Blood = 0;
             simulation.Context.Player = player;
@@ -1050,7 +1050,7 @@ end");
         {
             var balance = GameBalanceLoader.Load();
             string json = @"{""schemaVersion"":3,""sequenceId"":""permissions"",""startingCompanyScrip"":8,""days"":[
-                {""dayId"":""first"",""order"":1,""targetScore"":20,""unlockedPegIds"":[9033,9034,113,9018],
+                {""dayId"":""first"",""order"":1,""targetScore"":20,""unlockedPegIds"":[9033,9034,9040,9018],
                 ""defaultPegIds"":[9033],""requiredPegIds"":[9033],""maxLoadoutTypeCount"":3,
                 ""initialBiomassScrap"":4,""clearCompanyScripReward"":0,""shopEnabled"":true,""shopDrawCost"":2,
                 ""shopRefreshCost"":1,""shopOfferCount"":2,""shopGuaranteedPegIds"":[9018],""shopSelectionLimit"":2,
@@ -1277,7 +1277,7 @@ end");
 
         [TestCase(9033u)]
         [TestCase(9034u)]
-        [TestCase(113u)]
+        [TestCase(9040u)]
         public void DailyPegLuaAppliesTheLastUseBeforeBreaking(uint id)
         {
             var balance = GameBalanceLoader.Load();
@@ -1295,7 +1295,7 @@ end");
             simulation.BeforePhysics(.01f, physics, Vector3.zero, Quaternion.identity);
             var ball = physics.Last;
             double value = AttributeRuntime.Get(simulation.Context, simulation.Context.Marbles[ball], GameAttribute.BALL_BASE_VALUE);
-            if (id != 113) simulation.EnqueueContact(DeviceHit(ball, installed, impact: false));
+            if (id != 9040) simulation.EnqueueContact(DeviceHit(ball, installed, impact: false));
             simulation.AfterPhysics(physics);
             Assert.That(broken, Is.Empty);
             Assert.That(simulation.GetOwnedDevices().Single().RemainingDurability, Is.EqualTo(1));
@@ -1314,14 +1314,14 @@ end");
             Assert.That(context.Marbles.Count, Is.EqualTo(1));
             double expectedValue = id == 9033 ? value / 2 : id == 9034 ? value + 3 : value;
             Assert.That(AttributeRuntime.Get(context, parent, GameAttribute.BALL_BASE_VALUE), Is.EqualTo(expectedValue).Within(1e-6));
-            Assert.That(context.Manager.GetComponentData<MarbleScore>(parent).DeviceMultiplier.Value, Is.EqualTo(id == 113 ? 1.5 : 1));
+            Assert.That(context.Manager.GetComponentData<MarbleScore>(parent).DeviceMultiplier.Value, Is.EqualTo(id == 9040 ? 1.5 : 1));
         }
 
         [TestCase(1.5d)]
         [TestCase(.5d)]
         public void FixedPinsAndInstalledPegsCompoundUntilSettlement(double factor)
         {
-            const uint pegId = 113;
+            const uint pegId = 9040;
             var balance = GameBalanceLoader.Load();
             var peg = balance.Devices.Single(device => device.Id == pegId);
             peg.ScoreMultiplier = factor;
@@ -1545,7 +1545,7 @@ end");
         [Test]
         public void LuaVisitsSeparateNumericCustomKeysFromPairAndLinkAliases()
         {
-            const uint portal = 103;
+            const uint portal = 9039;
             using var simulation = new MarbleSimulation(GameBalanceLoader.Load());
             var physics = new PhysicsStub();
             simulation.StartSession(physics);

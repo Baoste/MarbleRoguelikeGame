@@ -160,7 +160,7 @@ function Verify() assert(not pcall(function() return saved.RoundId end)) end");
             using (var f = new Fixture())
             {
                 var bag = AddGluttonBag(f);
-                var portal = f.C.Balance.Devices.Single(device => device.Id == 103);
+                var portal = f.C.Balance.Devices.Single(device => device.Id == 9039);
                 CampaignStateUtility.CreateDevice(f.C, portal, portal.InstallPrice);
                 CampaignStateUtility.CreateDevice(f.C, portal, portal.InstallPrice);
                 var portals = f.Simulation.GetOwnedDevices().Where(device => device.DefinitionId == portal.Id).ToArray();

@@ -14,7 +14,7 @@ namespace MarblesECS.Tests
 {
     public sealed partial class MarbleShellPhysicsTests
     {
-        private const uint Light = 9035, Heavy = 9036, Economy = 9033, Value = 9034, Multiplier = 113;
+        private const uint Light = 9035, Heavy = 9036, Economy = 9033, Value = 9034, Multiplier = 9040;
         private static readonly Vector3 Parking = new Vector3(0, .24f, 6);
         private readonly List<Scene> scenes = new List<Scene>();
 
@@ -38,6 +38,8 @@ namespace MarblesECS.Tests
             pin.AddComponent<SphereCollider>().radius = .22f;
             pin.AddComponent<MarblePin>().ScoreMultiplier = 1;
             rig.Begin();
+            int firstWear = rig.Wear(first);
+            int secondWear = rig.Wear(second);
             rig.Simulation.ApplyGlobalAttribute(2, GameAttribute.BALL_BOUNCE, AttributeOperation.Set, .5);
 
             var ball = rig.Fire();
@@ -53,8 +55,8 @@ namespace MarblesECS.Tests
             rig.Hit(ball, last);
             Assert.That(rig.State(ball).RemainingShell, Is.Zero);
             Assert.That(rig.Broken, Is.EqualTo(new[] { last }));
-            Assert.That(rig.Wear(first), Is.EqualTo(24));
-            Assert.That(rig.Wear(second), Is.EqualTo(24));
+            Assert.That(rig.Wear(first), Is.EqualTo(firstWear - 1));
+            Assert.That(rig.Wear(second), Is.EqualTo(secondWear - 1));
             rig.Exit(ball);
 
             ball = rig.Fire();
@@ -62,7 +64,7 @@ namespace MarblesECS.Tests
             Assert.That(rig.Hit(ball, heavy).LinearVelocity.x, Is.Positive);
             Assert.That(rig.Hit(ball, first).LinearVelocity.x, Is.Positive);
             Assert.That(rig.Wear(heavy), Is.EqualTo(1));
-            Assert.That(rig.Wear(first), Is.EqualTo(24));
+            Assert.That(rig.Wear(first), Is.EqualTo(firstWear - 1));
             rig.Exit(ball);
 
             ball = rig.Fire();
@@ -83,13 +85,14 @@ namespace MarblesECS.Tests
             int value = rig.Place(Value, 0, wear: 1);
             int multiplier = rig.Place(Multiplier, 3);
             rig.Begin();
+            int economyWear = rig.Wear(economy);
             var ball = rig.Fire();
             var original = rig.State(ball);
             Assert.That(original.RemainingShell, Is.EqualTo(2));
             rig.Hit(ball, economy);
             Assert.That(rig.State(ball).RemainingShell, Is.EqualTo(1));
             Assert.That(rig.State(ball).BaseScore, Is.EqualTo(original.BaseScore));
-            Assert.That(rig.Wear(economy), Is.EqualTo(11));
+            Assert.That(rig.Wear(economy), Is.EqualTo(economyWear - 1));
             Assert.That(rig.Simulation.Session.BiomassScrapBalance, Is.Zero);
             rig.Hit(ball, value);
             Assert.That(rig.State(ball).RemainingShell, Is.Zero);
@@ -253,6 +256,7 @@ namespace MarblesECS.Tests
             using var rig = Open(new[] { "clotted" }, visuals: true);
             int light = rig.Place(Light, 0);
             rig.Begin();
+            int lightWear = rig.Wear(light);
             var ball = rig.Fire();
             Assert.That(rig.Bridge.TryGetState(ball, out var state), Is.True);
             var view = rig.Body(state.BodyHandle).GetComponentInChildren<MarbleShellView>();
@@ -272,7 +276,7 @@ namespace MarblesECS.Tests
             Assert.That(distance, Is.GreaterThan(.51f));
             rig.Hit(ball, light);
             Assert.That(shard.localPosition.magnitude, Is.EqualTo(distance));
-            Assert.That(rig.Wear(light), Is.EqualTo(24));
+            Assert.That(rig.Wear(light), Is.EqualTo(lightWear - 1));
         }
 
 #if UNITY_EDITOR
@@ -395,6 +399,7 @@ namespace MarblesECS.Tests
             int value = rig.Place(Value, -3);
             int light = rig.Place(Light, 0);
             rig.Begin();
+            int lightWear = rig.Wear(light);
 
             var ball = rig.Fire();
             Assert.That(rig.Bridge.TryGetState(ball, out var start), Is.True);
@@ -423,7 +428,7 @@ namespace MarblesECS.Tests
                 Assert.That(shell.transform.Find("Shell fragment 1").gameObject.activeInHierarchy, Is.EqualTo(mode == "visible"));
             }
             rig.Hit(ball, light); // An unarmored re-contact leaves the same effect and spends no wear.
-            Assert.That(rig.Wear(light), Is.EqualTo(24));
+            Assert.That(rig.Wear(light), Is.EqualTo(lightWear - 1));
             double naked = rig.Exit(ball).BaseValue;
             if (shell != null)
             {
