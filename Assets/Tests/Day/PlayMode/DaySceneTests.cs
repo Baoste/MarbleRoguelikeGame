@@ -56,13 +56,41 @@ namespace MarblesECS.Tests
             var daily = shop.ShopCanvasGroup.transform.Find("Daily Loadout");
             AssertPermissionOrder(daily, game.Balance, 9033, 9034, 9040);
 
+            shop.ConfirmLoadoutAndClose();
+            Assert.That(game.ShopOpen, Is.True, "the shortcut keeps an incomplete backpack open");
+            Assert.That(game.LoadoutConfirmed, Is.False);
+            Assert.That(daily.Find("反馈").GetComponent<TMP_Text>().text, Does.Contain("至少选择 1 种装置"));
+
             PermissionCard(daily, 9018).onClick.Invoke();
             var action = daily.Find("装置详情/装置操作").GetComponent<Button>();
             Assert.That(action.IsInteractable(), Is.True);
+            Assert.That(game.Session.CompanyScripBalance, Is.EqualTo(secondDay.companyScripBalance));
+            Assert.That(game.DailyLoadout.SelectedCount, Is.Zero);
             action.onClick.Invoke();
             AssertPermissionOrder(daily, game.Balance, 9018, 9033, 9034, 9040);
             Assert.That(PermissionDetail(daily, "名称"), Is.EqualTo("复制体"));
-            Assert.That(action.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("加入背包"));
+            Assert.That(action.gameObject.activeSelf, Is.False);
+            Assert.That(game.DailyLoadout.SelectedCount, Is.Zero);
+            Assert.That(PermissionCardState(daily, 9018), Is.EqualTo("点击加入"));
+
+            var catalogCard = PermissionCard(daily, 9018);
+            catalogCard.onClick.Invoke();
+            Assert.That(game.DailyLoadout.SelectedCount, Is.EqualTo(1));
+            Assert.That(PermissionCardState(daily, 9018), Does.Contain("背包中"));
+            var backpackCard = daily.Find("今日背包/装置列表/视窗/卡片/装置 9018").GetComponent<Button>();
+            Assert.That(backpackCard.IsInteractable(), Is.True);
+            catalogCard.onClick.Invoke();
+            Assert.That(backpackCard.gameObject.activeSelf, Is.False);
+            Assert.That(game.DailyLoadout.SelectedCount, Is.Zero);
+            catalogCard.onClick.Invoke();
+            backpackCard.onClick.Invoke();
+            Assert.That(game.DailyLoadout.SelectedCount, Is.Zero);
+
+            catalogCard.onClick.Invoke();
+            shop.ConfirmLoadoutAndClose();
+            Assert.That(game.LoadoutConfirmed, Is.True);
+            Assert.That(game.ShopOpen, Is.False);
+            Assert.That(shop.ShopCanvasGroup.blocksRaycasts, Is.False);
         }
 
         [UnityTest]
@@ -310,6 +338,9 @@ namespace MarblesECS.Tests
             Assert.That(daily.Find("今日背包").GetComponentsInChildren<RawImage>().All(icon => icon.texture), Is.True);
             Assert.That(game.GetDailyPegs().Where(peg => peg.Permitted).Select(peg => (peg.Required, peg.Selected)),
                 Is.EqualTo(new[] { (true, true), (true, true) }));
+            PermissionCard(daily, 9033).onClick.Invoke();
+            Assert.That(PermissionCardState(daily, 9033), Is.EqualTo("必选"));
+            Assert.That(game.DailyLoadout.SelectedCount, Is.EqualTo(2));
             PermissionCard(daily, 9040).onClick.Invoke();
             Assert.That(PermissionDetail(daily, "权限条件"), Does.Contain("通关 Day 1 后自动解锁"));
             Assert.That(daily.Find("装置详情/装置操作").gameObject.activeSelf, Is.False);
@@ -464,7 +495,7 @@ namespace MarblesECS.Tests
                 .Where(pair => pair.after.Status != pair.before.Status).Select(pair => pair.after.DeviceId), Is.EqualTo(new uint[] { 9018 }));
             Assert.That(game.Session.CompanyScripBalance, Is.Zero);
             Assert.That(game.GetOwnedDevices(), Is.Empty);
-            Assert.That(action.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("加入背包"));
+            Assert.That(PermissionCardState(daily, 9018), Is.EqualTo("点击加入"));
             Assert.That(game.Day.RandomState, Is.EqualTo(beforeCatalog));
             string morningFixture = Path.Combine(saveDirectory, "day2-morning.json");
             File.Copy(store.FilePath, morningFixture);
@@ -500,8 +531,10 @@ namespace MarblesECS.Tests
             PermissionCard(daily, 9018).onClick.Invoke();
             Assert.That(PermissionDetail(daily, "权限条件"), Does.Contain("已解锁").And.Contain("23 血肉残料"));
             TestContext.WriteLine($"Resume fixture {morningFixture}: Day 2 Morning, fixed 9040, purchased 9018, Scrip 0");
-            Assert.That(game.TryToggleLoadoutPeg(game.Day.Version, 9040), Is.True);
-            Assert.That(game.TryToggleLoadoutPeg(game.Day.Version, 9034), Is.True);
+            PermissionCard(daily, 9040).onClick.Invoke();
+            PermissionCard(daily, 9034).onClick.Invoke();
+            Assert.That(game.GetDailyPegs().Where(peg => peg.Selected).Select(peg => peg.DefinitionId),
+                Is.EquivalentTo(new[] { 9018u, 9034u, 9040u }));
             daily.Find("确认背包").GetComponent<Button>().onClick.Invoke();
             yield return Until(() => walker.CanMove, "Day1 loadout returns to the room");
 
@@ -637,6 +670,9 @@ namespace MarblesECS.Tests
 
         private static Button PermissionCard(Transform daily, uint id) =>
             daily.Find($"装置目录/装置列表/视窗/卡片/装置 {id}").GetComponent<Button>();
+
+        private static string PermissionCardState(Transform daily, uint id) =>
+            PermissionCard(daily, id).transform.Find("状态").GetComponent<TMP_Text>().text;
 
         private static void AssertPermissionOrder(Transform daily, GameBalance balance, params uint[] unlockedIds)
         {

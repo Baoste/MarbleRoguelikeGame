@@ -76,7 +76,8 @@ namespace MarblesECS.Presentation
                 UpdateAfterWakeUp(day);
 
 #if ENABLE_LEGACY_INPUT_MANAGER
-            if (Input.GetKeyDown(KeyCode.E) || ((IsReading || day.ShopOpen) && Input.GetKeyDown(KeyCode.Escape))) TryInteract();
+            bool escapePressed = Input.GetKeyDown(KeyCode.Escape);
+            if (escapePressed ? IsReading && !day.ShopOpen : Input.GetKeyDown(KeyCode.E)) TryInteract();
 #endif
         }
 

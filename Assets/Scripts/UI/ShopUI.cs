@@ -10,7 +10,14 @@ public sealed partial class ShopUI : MonoBehaviour
     public TMP_FontAsset TerminalFont;
 
     private void OnEnable() => RefreshView();
-    private void Update() => RefreshView();
+
+    private void Update()
+    {
+        RefreshView();
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if (Controller && Controller.ShopOpen && Input.GetKeyDown(KeyCode.Escape)) ConfirmLoadoutAndClose();
+#endif
+    }
 
     private void RefreshView()
     {

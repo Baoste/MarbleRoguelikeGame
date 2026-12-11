@@ -41,12 +41,14 @@ namespace MarblesECS.Tests
             PermissionCard(daily, 9018).onClick.Invoke();
             Assert.That(PermissionDetail(daily, "权限条件"), Does.Contain("剩余 1 件"));
             Assert.That(daily.Find("装置详情/装置操作").gameObject.activeSelf, Is.False);
+            Assert.That(game.DailyLoadout.SelectedCount, Is.Zero);
             stock.GetComponentInParent<ScrollRect>().verticalNormalizedPosition = 0;
             yield return null;
             CapturePhaseFiveView("Day5-terminal");
 
-            daily.Find("确认背包").GetComponent<Button>().onClick.Invoke();
+            shop.ConfirmLoadoutAndClose();
             Assert.That(game.LoadoutConfirmed, Is.True);
+            Assert.That(game.ShopOpen, Is.False);
             Assert.That(game.TryCompleteMorningPrep(game.CurrentDayDefinition.MorningPrep.Single().ObjectiveId, version), Is.True);
             yield return Until(() => walker.CanMove, "return from training terminal");
             var prep = InTestScene<MorningPrepController>();
@@ -109,19 +111,18 @@ namespace MarblesECS.Tests
             var shop = InTestScene<ShopUI>();
             yield return Until(() => shop.ShopCanvasGroup.interactable, "Day 6 loadout terminal");
             var daily = shop.ShopCanvasGroup.transform.Find("Daily Loadout");
-            var action = daily.Find("装置详情/装置操作").GetComponent<Button>();
             foreach (uint id in new[] { 9033u, 9034u, 9040u, 9035u, 9038u })
-            {
                 PermissionCard(daily, id).onClick.Invoke();
-                Assert.That(action.IsInteractable(), Is.True);
-                action.onClick.Invoke();
-            }
             PermissionCard(daily, 9036).onClick.Invoke();
-            Assert.That(action.IsInteractable(), Is.False);
-            Assert.That(action.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("背包已满"));
-            Assert.That(game.TryToggleLoadoutPeg(version, 9036), Is.False);
+            Assert.That(PermissionCardState(daily, 9036), Is.EqualTo("背包已满"));
+            Assert.That(game.GetDailyPegs().Single(peg => peg.DefinitionId == 9036).Selected, Is.False);
             Assert.That(game.DailyLoadout.SelectedCount, Is.EqualTo(5));
             CapturePhaseFiveView("Day6-five-types");
+
+            PermissionCard(daily, 9033).onClick.Invoke();
+            Assert.That(game.DailyLoadout.SelectedCount, Is.EqualTo(4));
+            PermissionCard(daily, 9036).onClick.Invoke();
+            Assert.That(game.GetDailyPegs().Single(peg => peg.DefinitionId == 9036).Selected, Is.True);
         }
 
         private void CapturePhaseFiveView(string title)

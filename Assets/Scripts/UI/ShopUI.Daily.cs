@@ -52,7 +52,7 @@ public sealed partial class ShopUI
             ticketBalance.text = $"公司工票  {session.CompanyScripBalance}";
             if (!Controller.UsesPermissionCatalog) ticketBalance.text += "\n用于抽取装置使用权限";
             backpackTitle.text = training ? "实训库存" : $"今日背包  {loadout.SelectedCount} / {loadout.Capacity}";
-            confirmLoadoutLabel.text = training ? "确认实训物资" : "确认背包";
+            confirmLoadoutLabel.text = training ? "确认实训物资 [Esc]" : "确认背包 [Esc]";
             confirmLoadout.interactable = loadout.CanConfirm;
             var config = Controller.CurrentDayDefinition.DailyLoadout.Shop;
             RefreshDailyCards(day.Version, loadout, session.CompanyScripBalance, config);
@@ -131,20 +131,33 @@ public sealed partial class ShopUI
             .ToArray();
         if (selectedPermissionId == 0 && catalog.Length > 0) selectedPermissionId = catalog[0].DeviceId;
         bool training = Controller.Session.Production.UsesTrainingStock;
+        bool hasRoom = loadout.SelectedCount < loadout.Capacity;
         for (int i = 0; i < catalog.Length; i++)
         {
             var entry = catalog[i];
+            bool unlocked = entry.Status == DevicePermissionStatus.Unlocked;
+            var peg = unlocked && !training && entry.EligibleForLoadout
+                ? Array.Find(pegs, item => item.DefinitionId == entry.DeviceId) : default;
+            bool canToggle = peg.Permitted && !peg.Required && (peg.Selected || hasRoom);
             string status = entry.Status switch
             {
-                DevicePermissionStatus.Unlocked => "已解锁",
+                DevicePermissionStatus.Unlocked when training => "已解锁",
+                DevicePermissionStatus.Unlocked when !peg.Permitted => "今日不可携带",
+                DevicePermissionStatus.Unlocked when peg.Required => "必选",
+                DevicePermissionStatus.Unlocked when peg.Selected => "背包中 · 点击移除",
+                DevicePermissionStatus.Unlocked => hasRoom ? "点击加入" : "背包已满",
                 DevicePermissionStatus.CompanyScrip => training ? "实训期间停购" : $"工票购买 · {entry.CompanyScripPrice} 张",
                 _ => "通关解锁"
             };
-            permissionCards.Bind(i, entry.DeviceId, entry.Name, entry.Description, status, selectedPermissionId == entry.DeviceId,
-                () => SelectPermission(entry.DeviceId), locked: entry.Status != DevicePermissionStatus.Unlocked);
+            bool highlighted = peg.Permitted ? peg.Selected : selectedPermissionId == entry.DeviceId;
+            permissionCards.Bind(i, entry.DeviceId, entry.Name, entry.Description, status, highlighted, () =>
+            {
+                if (canToggle) Controller.TryToggleLoadoutPeg(version, entry.DeviceId);
+                SelectPermission(entry.DeviceId);
+            }, locked: !unlocked);
         }
         permissionCards.Trim(catalog.Length);
-        RefreshPermissionDetails(version, loadout, scrip, pegs, catalog.FirstOrDefault(entry => entry.DeviceId == selectedPermissionId));
+        RefreshPermissionDetails(version, scrip, pegs, catalog.FirstOrDefault(entry => entry.DeviceId == selectedPermissionId));
     }
 
     private void SelectPermission(uint id)
@@ -154,7 +167,7 @@ public sealed partial class ShopUI
         RefreshDailyView(Controller.ShopOpen);
     }
 
-    private void RefreshPermissionDetails(long version, DailyLoadoutSnapshot loadout, long scrip, DailyPegSnapshot[] pegs,
+    private void RefreshPermissionDetails(long version, long scrip, DailyPegSnapshot[] pegs,
         DevicePermissionSnapshot entry)
     {
         permissionName.text = entry.Name;
@@ -194,10 +207,8 @@ public sealed partial class ShopUI
                 }
                 var peg = pegs.First(item => item.DefinitionId == entry.DeviceId);
                 permissionCondition.text = $"已解锁\n安装 {peg.InstallPrice} 血肉残料";
-                bool hasRoom = loadout.SelectedCount < loadout.Capacity;
                 if (peg.Required) permissionCondition.text += "\n今日必选";
-                else ShowPermissionAction(peg.Selected ? "从背包移除" : hasRoom ? "加入背包" : "背包已满",
-                    peg.Selected || hasRoom ? (Action)(() => ToggleDailyPeg(version, peg.DefinitionId)) : null);
+                else if (peg.Selected) permissionCondition.text += "\n背包中";
                 break;
         }
     }
@@ -231,6 +242,17 @@ public sealed partial class ShopUI
         RefreshDailyView(Controller.ShopOpen);
     }
 
+    internal void ConfirmLoadoutAndClose()
+    {
+        if (!Controller || !Controller.ShopCommandsAvailable) return;
+        long version = Controller.Day.Version;
+        bool confirmed = Controller.TryConfirmLoadout(version);
+        if (confirmed) Controller.TryCloseShop(version);
+        RefreshView();
+        if (!confirmed && dailyFeedback)
+            dailyFeedback.text = $"至少选择 {Controller.CurrentDayDefinition.DailyLoadout.MinLoadoutTypeCount} 种装置。";
+    }
+
     private void BuildDailyView()
     {
         var group = ShopCanvasGroup.transform;
@@ -248,11 +270,8 @@ public sealed partial class ShopUI
 
         dailyFeedback = Label(dailyRoot, "反馈", new Rect(.025f, .022f, .64f, .057f), 23, TicketColor);
         DailyButton(dailyRoot, "返回房间", new Rect(.671f, .022f, .128f, .056f), "返回房间", HandleCloseClicked, out _);
-        confirmLoadout = DailyButton(dailyRoot, "确认背包", new Rect(.811f, .022f, .164f, .056f), "确认背包", () =>
-        {
-            long version = Controller.Day.Version;
-            if (Controller.TryConfirmLoadout(version)) HandleCloseClicked();
-        }, out confirmLoadoutLabel);
+        confirmLoadout = DailyButton(dailyRoot, "确认背包", new Rect(.811f, .022f, .164f, .056f), "确认背包",
+            ConfirmLoadoutAndClose, out confirmLoadoutLabel);
         confirmLoadout.targetGraphic.color = TerminalSelected;
     }
 

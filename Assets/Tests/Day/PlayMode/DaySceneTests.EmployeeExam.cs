@@ -9,7 +9,6 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace MarblesECS.Tests
@@ -52,17 +51,11 @@ namespace MarblesECS.Tests
             var shop = InTestScene<ShopUI>();
             yield return Until(() => shop.ShopCanvasGroup.interactable, "exam terminal");
             var daily = shop.ShopCanvasGroup.transform.Find("Daily Loadout");
-            var action = daily.Find("装置详情/装置操作").GetComponent<Button>();
             var otherTypes = game.GetDailyPegs().Where(peg => peg.Permitted && peg.DefinitionId != 9036).Select(peg => peg.DefinitionId);
             foreach (uint id in new[] { 9033u, 9034u }.Concat(otherTypes).Distinct().Take(capacity))
-            {
                 PermissionCard(daily, id).onClick.Invoke();
-                Assert.That(action.IsInteractable(), Is.True);
-                action.onClick.Invoke();
-            }
             PermissionCard(daily, 9036).onClick.Invoke();
-            Assert.That(action.IsInteractable(), Is.False);
-            Assert.That(action.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("背包已满"));
+            Assert.That(PermissionCardState(daily, 9036), Is.EqualTo("背包已满"));
             Assert.That(game.TryToggleLoadoutPeg(version, 9036), Is.False);
             Assert.That(game.TryToggleLoadoutPeg(version, 9018), Is.False);
             Assert.That(game.DailyLoadout.SelectedCount, Is.EqualTo(capacity));
