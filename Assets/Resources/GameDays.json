@@ -10,6 +10,7 @@
       { "deviceId": 9040, "method": "DayClear", "clearDayId": "day0" },
       { "deviceId": 9035, "method": "DayClear", "clearDayId": "day1" },
       { "deviceId": 9037, "method": "DayClear", "clearDayId": "day2" },
+      { "deviceId": 9041, "method": "DayClear", "clearDayId": "day2" },
       { "deviceId": 9038, "method": "DayClear", "clearDayId": "day3" },
       { "deviceId": 9036, "method": "DayClear", "clearDayId": "day4" },
       { "deviceId": 9018, "method": "CompanyScrip", "companyScripPrice": 2, "earliestDayId": "day1" }
@@ -19,7 +20,7 @@
   "marbleTypes": [
     { "typeId": "clotted", "initialShell": 2 },
     { "typeId": "hardened", "initialShell": 6 },
-    { "typeId": "slipstream", "initialShell": 0, "passiveBounceScale": 0.12 }
+    { "typeId": "corrupted", "initialShell": 0, "extraDeviceDurabilityCost": 1 }
   ],
   "defaultProductionSettings": {
     "deviceSupply": "SelectedTypes",
@@ -28,8 +29,7 @@
     "destroyExhaustedDevices": true,
     "allowDeviceReturn": false,
     "allowDeviceSale": false,
-    "clearDevicesOnDaySettlement": true,
-    "originalMarbleQuota": 100
+    "clearDevicesOnDaySettlement": true
   },
   "defaultInitialBlood": 100,
   "days": [
@@ -48,8 +48,7 @@
         { "deviceId": 9034, "benefit": "MarbleValueIncreased", "minimumCount": 1 }
       ],
       "marbleSupply": [
-        { "typeId": "normal", "count": 30, "baseValue": 0.5 },
-        { "typeId": "normal", "count": 30, "baseValue": 1 },
+        { "typeId": "normal", "count": 60, "baseValue": 1 },
         { "typeId": "normal", "count": 40, "baseValue": 2 }
       ],
       "morningPrep": [
@@ -71,8 +70,7 @@
       "loadoutSelectionMode": "Manual",
       "boardLayout": "Day0.json",
       "marbleSupply": [
-        { "typeId": "normal", "count": 30, "baseValue": 0.5 },
-        { "typeId": "normal", "count": 30, "baseValue": 1 },
+        { "typeId": "normal", "count": 60, "baseValue": 1 },
         { "typeId": "normal", "count": 40, "baseValue": 2 }
       ],
       "morningPrep": [
@@ -94,10 +92,8 @@
       "loadoutSelectionMode": "Manual",
       "boardLayout": "Day0.json",
       "marbleSupply": [
-        { "typeId": "normal", "count": 22, "baseValue": 0.5 },
-        { "typeId": "clotted", "count": 8, "baseValue": 0.5 },
-        { "typeId": "normal", "count": 15, "baseValue": 1 },
-        { "typeId": "clotted", "count": 15, "baseValue": 1 },
+        { "typeId": "normal", "count": 35, "baseValue": 1 },
+        { "typeId": "clotted", "count": 25, "baseValue": 1 },
         { "typeId": "normal", "count": 10, "baseValue": 2 },
         { "typeId": "clotted", "count": 30, "baseValue": 2 }
       ],
@@ -113,35 +109,32 @@
     {
       "dayId": "day3",
       "order": 4,
-      "targetScore": 600,
+      "targetScore": 500,
       "clearCompanyScripReward": 0,
       "initialBiomassScrap": 12,
       "maxLoadoutTypeCount": 5,
       "boardLayout": "Day0.json",
       "marbleSupply": [
-        { "typeId": "normal", "count": 18, "baseValue": 0.5 },
-        { "typeId": "clotted", "count": 5, "baseValue": 0.5 },
-        { "typeId": "slipstream", "count": 7, "baseValue": 0.5 },
-        { "typeId": "normal", "count": 18, "baseValue": 1 },
-        { "typeId": "clotted", "count": 4, "baseValue": 1 },
-        { "typeId": "slipstream", "count": 8, "baseValue": 1 },
-        { "typeId": "normal", "count": 24, "baseValue": 2 },
-        { "typeId": "clotted", "count": 6, "baseValue": 2 },
-        { "typeId": "slipstream", "count": 10, "baseValue": 2 }
+        { "typeId": "normal", "count": 30, "baseValue": 1 },
+        { "typeId": "clotted", "count": 10, "baseValue": 1 },
+        { "typeId": "corrupted", "count": 10, "baseValue": 1 },
+        { "typeId": "normal", "count": 10, "baseValue": 2 },
+        { "typeId": "clotted", "count": 20, "baseValue": 2 },
+        { "typeId": "corrupted", "count": 20, "baseValue": 2 }
       ],
       "morningPrep": [
         {
-          "objectiveId": "read-slipstream-supply",
+          "objectiveId": "read-corrupted-supply",
           "type": "ReadNote",
           "anchorId": "desk",
-          "text": "带青白高光的滑流血珠反弹较弱，容易快速穿过盘面。用新解锁的强弹器，把滑流血珠弹向下游的收益装置。\n\n发完原珠，盘面排空后自动结算。"
+          "text": "暗红色、带黄绿色颗粒的是污染血珠。它们能正常产出收益，每次生效会额外损耗装置耐久。把过滤器装在收益装置上游，可以净化血珠并回收血肉残料。\n\n发完原珠，盘面排空后自动结算。"
         }
       ]
     },
     {
       "dayId": "day4",
       "order": 5,
-      "targetScore": 600,
+      "targetScore": 200,
       "clearCompanyScripReward": 0,
       "initialBiomassScrap": 0,
       "maxLoadoutTypeCount": 3,
@@ -153,19 +146,19 @@
         { "deviceId": 9040, "count": 2 },
         { "deviceId": 9035, "count": 3 },
         { "deviceId": 9037, "count": 2 },
-        { "deviceId": 9038, "count": 2 },
+        { "deviceId": 9041, "count": 2 },
         { "deviceId": 9018, "count": 1, "requiresPermanentPermission": true }
       ],
       "marbleSupply": [
         { "typeId": "normal", "count": 12, "baseValue": 0.5 },
         { "typeId": "clotted", "count": 9, "baseValue": 0.5 },
-        { "typeId": "slipstream", "count": 9, "baseValue": 0.5 },
+        { "typeId": "corrupted", "count": 9, "baseValue": 0.5 },
         { "typeId": "normal", "count": 12, "baseValue": 1 },
         { "typeId": "clotted", "count": 9, "baseValue": 1 },
-        { "typeId": "slipstream", "count": 9, "baseValue": 1 },
+        { "typeId": "corrupted", "count": 9, "baseValue": 1 },
         { "typeId": "normal", "count": 16, "baseValue": 2 },
         { "typeId": "clotted", "count": 12, "baseValue": 2 },
-        { "typeId": "slipstream", "count": 12, "baseValue": 2 }
+        { "typeId": "corrupted", "count": 12, "baseValue": 2 }
       ],
       "morningPrep": [
         {
@@ -179,7 +172,7 @@
     {
       "dayId": "day5",
       "order": 6,
-      "targetScore": 800,
+      "targetScore": 500,
       "clearCompanyScripReward": 0,
       "initialBiomassScrap": 50,
       "maxLoadoutTypeCount": 5,
@@ -189,15 +182,15 @@
       "marbleSupply": [
         { "typeId": "normal", "count": 14, "baseValue": 0.5 },
         { "typeId": "clotted", "count": 6, "baseValue": 0.5 },
-        { "typeId": "slipstream", "count": 4, "baseValue": 0.5 },
+        { "typeId": "corrupted", "count": 4, "baseValue": 0.5 },
         { "typeId": "hardened", "count": 6, "baseValue": 0.5 },
         { "typeId": "normal", "count": 13, "baseValue": 1 },
         { "typeId": "clotted", "count": 6, "baseValue": 1 },
-        { "typeId": "slipstream", "count": 5, "baseValue": 1 },
+        { "typeId": "corrupted", "count": 5, "baseValue": 1 },
         { "typeId": "hardened", "count": 6, "baseValue": 1 },
         { "typeId": "normal", "count": 18, "baseValue": 2 },
         { "typeId": "clotted", "count": 8, "baseValue": 2 },
-        { "typeId": "slipstream", "count": 6, "baseValue": 2 },
+        { "typeId": "corrupted", "count": 6, "baseValue": 2 },
         { "typeId": "hardened", "count": 8, "baseValue": 2 }
       ],
       "morningPrep": [
@@ -215,36 +208,28 @@
       "targetScore": 1000,
       "clearCompanyScripReward": 0,
       "initialBiomassScrap": 50,
-      "maxLoadoutTypeCount": 5,
+      "maxLoadoutTypeCount": 6,
       "loadoutSelectionMode": "Manual",
       "boardLayout": "Day0.json",
       "requireMorningPrepBeforeLoadout": true,
       "employeeQualificationOnClear": true,
-      "materialBatches": [
-        { "count": 25, "marbles": [
-          { "typeId": "normal", "count": 20, "baseValue": 0.5 },
-          { "typeId": "clotted", "count": 5, "baseValue": 0.5 }
-        ] },
-        { "count": 25, "marbles": [
-          { "typeId": "normal", "count": 5, "baseValue": 0.5 },
-          { "typeId": "normal", "count": 3, "baseValue": 1 },
-          { "typeId": "clotted", "count": 15, "baseValue": 1 },
-          { "typeId": "slipstream", "count": 2, "baseValue": 1 }
-        ] },
-        { "count": 25, "marbles": [
-          { "typeId": "normal", "count": 5, "baseValue": 1 },
-          { "typeId": "clotted", "count": 3, "baseValue": 1 },
-          { "typeId": "slipstream", "count": 2, "baseValue": 1 },
-          { "typeId": "slipstream", "count": 13, "baseValue": 2 },
-          { "typeId": "hardened", "count": 2, "baseValue": 2 }
-        ] },
-        { "count": 25, "marbles": [
-          { "typeId": "normal", "count": 1, "baseValue": 2 },
-          { "typeId": "clotted", "count": 2, "baseValue": 2 },
-          { "typeId": "slipstream", "count": 3, "baseValue": 2 },
-          { "typeId": "hardened", "count": 18, "baseValue": 2 },
-          { "typeId": "normal", "count": 1, "baseValue": 2 }
-        ] }
+      "marbleSupply": [
+        { "typeId": "normal", "count": 20, "baseValue": 0.5 },
+        { "typeId": "clotted", "count": 5, "baseValue": 0.5 },
+        { "typeId": "normal", "count": 5, "baseValue": 0.5 },
+        { "typeId": "normal", "count": 3, "baseValue": 1 },
+        { "typeId": "clotted", "count": 15, "baseValue": 1 },
+        { "typeId": "corrupted", "count": 2, "baseValue": 1 },
+        { "typeId": "normal", "count": 5, "baseValue": 1 },
+        { "typeId": "clotted", "count": 3, "baseValue": 1 },
+        { "typeId": "corrupted", "count": 2, "baseValue": 1 },
+        { "typeId": "corrupted", "count": 13, "baseValue": 2 },
+        { "typeId": "hardened", "count": 2, "baseValue": 2 },
+        { "typeId": "normal", "count": 1, "baseValue": 2 },
+        { "typeId": "clotted", "count": 2, "baseValue": 2 },
+        { "typeId": "corrupted", "count": 3, "baseValue": 2 },
+        { "typeId": "hardened", "count": 18, "baseValue": 2 },
+        { "typeId": "normal", "count": 1, "baseValue": 2 }
       ],
       "morningPrep": [
         {

@@ -37,13 +37,13 @@ flowchart LR
 
 每次尝试运行一个生产回合。`CampaignSettlementSystem` 用该回合最终分数判定是否达成 `targetScore`。主动拨动开关会停止供血并进入排空。独立机台及版本 2 Day 可以使用实例库存。装置出售按实付血肉残料计算返还，每日达标奖励由外层结算发放公司工票。
 
-`defaultProductionFeatures` 启用整段序列共用的功能，各日可以通过 `productionFeatures` 增设功能。第一章七天关闭 RUSH 和转盘，Day 1–2 的目标分别为 100 和 500 分。章节默认 `originalMarbleQuota` 为 100，发射提交累加原珠产量，排空后按分数和 `successRequirements` 判定。
+`defaultProductionFeatures` 启用整段序列共用的功能，各日可以通过 `productionFeatures` 增设功能。第一章七天关闭 RUSH 和转盘。各日原珠总量取自 `marbleSupply` 的 `count` 合计，发射提交累加原珠产量，排空后按 `targetScore` 和 `successRequirements` 判定。
 
 适配器在现有 `BeginRound`、`CashOut` 和完整的 `AfterPhysics` 边界取结果。`SettlementComplete` 首次生效时发布 `RoundSettled`。若同一步进入排空并完成结算，先发 `DrainingEntered`，再发 `RoundSettled`。`Won` 和 `Lost` 分别触发 `ProductionSucceeded` 和 `ProductionFailed`。外层发射和布置命令只在无待处理生命周期的 Production 阶段可用。
 
 ## Morning Prep
 
-Morning Prep 属于 `WakeUp`。ECS 保存当前尝试的目标完成记录，剩余目标为零且背包已确认后，`TryCompleteWakeUp` 才可进入生产。`MorningPrepController` 按配置生成房间物件，在进入事件结束和自由相机就绪后淡入。玩家用 WASD 行走，按住鼠标右键转视角，靠近纸条按 E 阅读，关闭阅读窗口时提交目标。靠近弹珠机后按 E，镜头切换完成后由生产控制器接手。重试恢复晨间目标和相机起点。
+Morning Prep 属于 `WakeUp`。ECS 保存晨间目标的完成记录，剩余目标为零且背包已确认后，`TryCompleteWakeUp` 才可进入生产。`MorningPrepController` 按配置生成房间物件，在进入事件结束和自由相机就绪后淡入。玩家用 WASD 行走，按住鼠标右键转视角，靠近纸条按 E 阅读，关闭阅读窗口时提交目标。靠近弹珠机后按 E，镜头切换完成后由生产控制器接手。同日重试回到晨间相机起点，纸条目标视为已完成，玩家可以直接使用弹珠机，也可以再读纸条。进入下一天时按该日配置初始化晨间目标。
 
 晨间仍复用 `Prefabs/ShopTerminal.prefab`、`ShopUI` 和 `ShopEntered`。第一章按 `GameContent.Devices` 顺序展示完整目录，按装置 ID 购买权限。背包按当天的种类限制选择已解锁装置，确认后进入机台。配置了随机商店的序列仍由 `CampaignShopSystem` 生成货架，关闭重开和失败重试共用当天的货架记录。
 

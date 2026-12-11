@@ -17,7 +17,7 @@ public sealed partial class ShopUI
     private static readonly Color TerminalLocked = new Color(.19f, .2f, .2f);
     private static readonly Color TerminalLockedSelected = new Color(.32f, .33f, .33f);
     private RectTransform dailyRoot;
-    private DailyCards backpackCards, availableCards, shopCards, permissionCards;
+    private DailyCards backpackCards, availableCards, shopCards, permissionCards, productionToolCards;
     private TMP_Text dayTitle, ticketBalance, backpackTitle, shopTitle, dailyFeedback, refreshLabel;
     private TMP_Text permissionName, permissionDescription, permissionCondition, permissionActionLabel;
     private TMP_Text confirmLoadoutLabel;
@@ -25,7 +25,7 @@ public sealed partial class ShopUI
     private Button permissionActionButton;
     private Action permissionAction;
     private uint selectedPermissionId;
-    private (long dayVersion, int loadoutRevision, int refresh, bool commands, uint permissionId) lastDailyView;
+    private (long dayVersion, int loadoutRevision, int refresh, bool commands, uint permissionId, long scrip) lastDailyView;
     private bool dailyWasOpen;
 
     private void RefreshDailyView(bool open)
@@ -41,7 +41,8 @@ public sealed partial class ShopUI
         var loadout = Controller.DailyLoadout;
         var session = Controller.Session;
         bool training = session.Production.UsesTrainingStock;
-        var current = (day.Version, loadout.Revision, session.ShopRefreshCount, Controller.ShopCommandsAvailable, selectedPermissionId);
+        var current = (day.Version, loadout.Revision, session.ShopRefreshCount, Controller.ShopCommandsAvailable,
+            selectedPermissionId, session.CompanyScripBalance);
         if (!dailyWasOpen || !lastDailyView.Equals(current))
         {
             if (!dailyWasOpen) dailyFeedback.text = string.Empty;
@@ -60,6 +61,7 @@ public sealed partial class ShopUI
         availableCards?.Resize();
         shopCards?.Resize();
         permissionCards?.Resize();
+        productionToolCards?.Resize(minHeight: 126);
     }
 
     private void RefreshDailyCards(long version, DailyLoadoutSnapshot loadout, long scrip, DailyShopDefinition shop)
@@ -92,6 +94,7 @@ public sealed partial class ShopUI
         if (Controller.UsesPermissionCatalog)
         {
             RefreshPermissions(version, loadout, scrip, pegs);
+            RefreshProductionToolCards(version, scrip);
             return;
         }
         availableCards.Trim(available);
@@ -255,16 +258,46 @@ public sealed partial class ShopUI
 
     private void BuildPermissionCatalog()
     {
-        var catalog = Panel("装置目录", dailyRoot, new Rect(.334f, .107f, .394f, .754f), TerminalPanel);
+        bool hasTools = Controller.ProductionTools.Count != 0;
+        float bottom = hasTools ? .354f : .107f;
+        float height = .861f - bottom;
+        var catalog = Panel("装置目录", dailyRoot, new Rect(.334f, bottom, .394f, height), TerminalPanel);
         Label(catalog, "标题", new Rect(.045f, .899f, .91f, .085f), 32, TerminalInk).text = "装置目录";
         permissionCards = new DailyCards(this, catalog, new Rect(.043f, .03f, .914f, .862f), 2);
-        var detail = Panel("装置详情", dailyRoot, new Rect(.744f, .107f, .232f, .754f), TerminalPanel);
+        var detail = Panel("装置详情", dailyRoot, new Rect(.744f, bottom, .232f, height), TerminalPanel);
         permissionName = Label(detail, "名称", new Rect(.07f, .833f, .86f, .13f), 32, TerminalInk);
         permissionDescription = Label(detail, "说明", new Rect(.07f, .49f, .86f, .31f), 26, TerminalMuted);
         permissionDescription.alignment = TextAlignmentOptions.TopLeft;
         permissionCondition = Label(detail, "权限条件", new Rect(.07f, .19f, .86f, .27f), 25, TicketColor);
         permissionActionButton = DailyButton(detail, "装置操作", new Rect(.07f, .055f, .86f, .098f), "",
             () => permissionAction?.Invoke(), out permissionActionLabel);
+        if (hasTools)
+        {
+            var shelf = Panel("生产工具", dailyRoot, new Rect(.334f, .107f, .642f, .228f), TerminalPanel);
+            Label(shelf, "标题", new Rect(.028f, .765f, .944f, .20f), 31, TerminalInk).text = "生产工具";
+            productionToolCards = new DailyCards(this, shelf, new Rect(.028f, .08f, .944f, .67f), 2, "工具列表");
+        }
+    }
+
+    private void RefreshProductionToolCards(long version, long scrip)
+    {
+        if (productionToolCards == null) return;
+        int index = 0;
+        foreach (var tool in Controller.ProductionTools)
+        {
+            bool unlocked = Controller.IsProductionToolUnlocked(tool.ToolId);
+            bool affordable = scrip >= tool.UnlockCost;
+            string state = unlocked ? "已解锁" : $"{tool.UnlockCost} 张工票 · {(affordable ? "购买" : "工票不足")}";
+            Action buy = unlocked || !affordable ? null : () =>
+            {
+                dailyFeedback.text = Controller.TryBuyProductionTool(version, tool.ToolId, out var error)
+                    ? $"已解锁「{tool.Name}」。生产时可在工具栏使用。" : error;
+                RefreshDailyView(Controller.ShopOpen);
+            };
+            productionToolCards.Bind(index++, $"工具 {tool.ToolId}", tool.Icon, tool.Name, tool.Description,
+                state, unlocked, buy, locked: !unlocked && !affordable);
+        }
+        productionToolCards.Trim(index);
     }
 
     private void BuildOfferShelves()
@@ -336,11 +369,11 @@ public sealed partial class ShopUI
         private readonly int columns;
         private int visibleCount;
 
-        internal DailyCards(ShopUI owner, Transform parent, Rect area, int columns)
+        internal DailyCards(ShopUI owner, Transform parent, Rect area, int columns, string listName = "装置列表")
         {
             this.owner = owner;
             this.columns = columns;
-            var scroll = Area("装置列表", parent, area).gameObject.AddComponent<ScrollRect>();
+            var scroll = Area(listName, parent, area).gameObject.AddComponent<ScrollRect>();
             viewport = Panel("视窗", scroll.transform, new Rect(0, 0, 1, 1), Color.clear);
             viewport.gameObject.AddComponent<RectMask2D>();
             content = Area("卡片", viewport, new Rect(0, 1, 1, 0));
@@ -357,22 +390,26 @@ public sealed partial class ShopUI
             scroll.movementType = ScrollRect.MovementType.Clamped;
         }
 
-        internal void Resize(bool compact = false)
+        internal void Resize(bool compact = false, float minHeight = 92)
         {
             float width = Mathf.Max(1, (viewport.rect.width - (columns - 1) * grid.spacing.x) / columns);
             float height = compact && visibleCount > 0
                 ? Mathf.Clamp((viewport.rect.height + grid.spacing.y) / visibleCount - grid.spacing.y, 66, 100)
-                : Mathf.Clamp(viewport.rect.height * .42f, 92, 136);
+                : Mathf.Clamp(viewport.rect.height * .42f, minHeight, 136);
             var desired = new Vector2(width, height);
             if (grid.cellSize != desired) grid.cellSize = desired;
         }
 
         internal void Bind(int index, uint id, string title, string description, string state, bool selected, Action action,
-            bool locked = false)
+            bool locked = false) =>
+            Bind(index, $"装置 {id}", DeviceResourceCatalog.Current.Get(id).Icon, title, description, state, selected, action, locked);
+
+        internal void Bind(int index, string objectName, Texture2D icon, string title, string description, string state,
+            bool selected, Action action, bool locked)
         {
             while (cards.Count <= index) cards.Add(new Card(owner, content));
             var card = cards[index];
-            card.Button.gameObject.name = $"装置 {id}";
+            card.Button.gameObject.name = objectName;
             card.Button.gameObject.SetActive(true);
             card.Click = action;
             card.Button.interactable = action != null;
@@ -381,7 +418,6 @@ public sealed partial class ShopUI
             card.Title.text = title;
             card.Description.text = description;
             card.State.text = state;
-            var icon = DeviceResourceCatalog.Current.Get(id).Icon;
             card.Icon.texture = icon;
             card.Icon.color = locked ? TerminalMuted : Color.white;
             card.Icon.enabled = icon;

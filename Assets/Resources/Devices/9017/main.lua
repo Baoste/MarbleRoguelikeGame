@@ -28,9 +28,10 @@ function OnFuseEnd(api)
     flights[info.Id] = nil
     if flight == nil or api.RemainingDurability == 0 then return end
     -- Keep the final explosion active for the entire synchronous query, including its visual flash.
-    if not api:TryKeepActive(0.2) or not api:TryUse() then return end
+    local useKey = "blast:" .. info.Id
+    if not api:TryKeepActive(0.2) or not api:TryUseOnce(useKey) then return end
     api:TrySpawnVisual("BlastTemplate", info.Position, info.Velocity * 0, 0.18, "")
-    blast = { center = info.Position, up = flight.up, forward = flight.forward, affected = 0 }
+    blast = { center = info.Position, up = flight.up, forward = flight.forward, useKey = useKey, affected = 0 }
     api:ForEachBallInRadius(info.Position, api.Range, "OnBlastBall")
     api:SetStatus(string.format("炸弹 · 炸散%d颗", blast.affected))
     blast = nil
@@ -52,5 +53,8 @@ function OnBlastBall(api)
         local direction = api.Vectors:Rotate(away, blast.up, i * 360 / pieces)
         if not batch:TryAdd(center + direction * distance, direction * scatterSpeed) then return end
     end
-    if batch:TryCommit() then blast.affected = blast.affected + 1 end
+    if batch:TryCommit() then
+        api:TryUseOnce(blast.useKey)
+        blast.affected = blast.affected + 1
+    end
 end

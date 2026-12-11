@@ -22,7 +22,7 @@ namespace MarblesECS
         internal static double FireInterval(SimulationContext c, double baseInterval) => Active(c)
             ? 1 / (1 / baseInterval + ExtraShotsPerSecond) : baseInterval;
         internal static double ShotCost(SimulationContext c, double cost) =>
-            Active(c) && !c.Campaign.Production.RequiresFullSupply ? 0 : cost;
+            Active(c) && !c.HasMarbleSupply ? 0 : cost;
         internal static void Tick(SimulationContext c)
         {
             var round = c.Round;

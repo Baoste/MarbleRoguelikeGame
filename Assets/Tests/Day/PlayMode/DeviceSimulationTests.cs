@@ -53,7 +53,7 @@ namespace MarblesECS.Tests
             Assert.That(ContentSpawnSystem.Create(context, spawn, new Vector3(-6, 3, 0), Quaternion.identity, Vector3.zero, out _), Is.True);
             var calls = new List<int>();
             int added = 0;
-            bridge.BindDeviceUsage(id => DeviceDurabilitySystem.CanRun(context, id), id =>
+            bridge.BindDeviceUsage(id => DeviceDurabilitySystem.CanRun(context, id), (id, _) =>
             {
                 calls.Add(id);
                 if (id != first || added != 0) return true;

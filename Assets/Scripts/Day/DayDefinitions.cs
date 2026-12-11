@@ -80,7 +80,7 @@ namespace MarblesECS
         public DailyLoadoutDefinition DailyLoadout { get; }
         public BloodProgressionDefinition BloodProgression { get; }
         public IReadOnlyList<MarbleSupplyEntry> MarbleSupply { get; }
-        public IReadOnlyList<MarbleSupplyBatch> MaterialBatches { get; }
+        public int MarbleSupplyCount { get; }
         internal bool EmployeeQualificationOnClear { get; }
         public IReadOnlyList<TrainingStockEntry> TrainingStock { get; }
         public ProductionFeature ProductionFeatures { get; }
@@ -97,8 +97,7 @@ namespace MarblesECS
             BloodProgressionDefinition bloodProgression, long initialBiomassScrap, long clearCompanyScripReward, bool skipMorningPrep,
             ProductionSettings production, DaySuccessRequirement[] successRequirements = null,
             MarbleSupplyEntry[] marbleSupply = null, TrainingStockEntry[] trainingStock = null,
-            bool requireMorningPrepBeforeLoadout = false,
-            MarbleSupplyBatch[] materialBatches = null, bool employeeQualificationOnClear = false)
+            bool requireMorningPrepBeforeLoadout = false, bool employeeQualificationOnClear = false)
         {
             DayId = id;
             Order = order;
@@ -110,10 +109,10 @@ namespace MarblesECS
             Production = production;
             DailyLoadout = dailyLoadout;
             BloodProgression = bloodProgression;
-            MaterialBatches = Array.AsReadOnly(materialBatches ?? Array.Empty<MarbleSupplyBatch>());
-            MarbleSupply = Array.AsReadOnly(MaterialBatches.Count == 0
-                ? marbleSupply ?? Array.Empty<MarbleSupplyEntry>()
-                : MaterialBatches.SelectMany(batch => batch.Entries).ToArray());
+            MarbleSupply = Array.AsReadOnly(marbleSupply ?? Array.Empty<MarbleSupplyEntry>());
+            long supplyCount = MarbleSupply.Sum(entry => (long)entry.Count);
+            if (supplyCount > int.MaxValue) throw new ArgumentException("marbleSupply counts exceed the supported total.", nameof(marbleSupply));
+            MarbleSupplyCount = (int)supplyCount;
             EmployeeQualificationOnClear = employeeQualificationOnClear;
             TrainingStock = Array.AsReadOnly(trainingStock ?? Array.Empty<TrainingStockEntry>());
             ProductionFeatures = features;
@@ -129,14 +128,12 @@ namespace MarblesECS
             DailyLoadoutDefinition loadout, bool skipMorningPrep, ProductionSettings? production = null)
         {
             var settings = production ?? Production;
-            if (MarbleSupply.Count > 0 && settings.OriginalMarbleQuota != Production.OriginalMarbleQuota)
-                throw new ArgumentException("A configured marble supply must match originalMarbleQuota.", nameof(production));
             if (settings.UsesTrainingStock != (TrainingStock.Count > 0))
                 throw new ArgumentException("Training stock must match the production supply mode.", nameof(production));
             return new DayDefinition(DayId, Order, TargetScore, ProductionFeatures, boardLayoutFile, boardLayout,
                 MorningPrep.ToArray(), Events.ToArray(), Rules.ToArray(), loadout, BloodProgression, initialBiomassScrap, ClearCompanyScripReward,
                 skipMorningPrep, settings, SuccessRequirements.ToArray(), MarbleSupply.ToArray(), TrainingStock.ToArray(),
-                RequireMorningPrepBeforeLoadout && !skipMorningPrep, MaterialBatches.ToArray(), EmployeeQualificationOnClear);
+                RequireMorningPrepBeforeLoadout && !skipMorningPrep, EmployeeQualificationOnClear);
         }
     }
 

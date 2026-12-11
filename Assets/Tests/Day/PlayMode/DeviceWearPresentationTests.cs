@@ -50,19 +50,19 @@ namespace MarblesECS.Tests
 
             var stages = new[]
             {
-                (Uses: 1, Remaining: .7f, Cutoff: .8f, Frequency: 0f),
-                (Uses: 4, Remaining: .5f, Cutoff: .6f, Frequency: 0f),
-                (Uses: 5, Remaining: .25f, Cutoff: .39f, Frequency: .65f),
-                (Uses: 3, Remaining: .1f, Cutoff: .19f, Frequency: 1.6f)
+                (Uses: 1, Remaining: .7f, Cutoff: .8f, TintStrength: 0f),
+                (Uses: 4, Remaining: .5f, Cutoff: .6f, TintStrength: 0f),
+                (Uses: 5, Remaining: .25f, Cutoff: .39f, TintStrength: .85f),
+                (Uses: 3, Remaining: .1f, Cutoff: .19f, TintStrength: .97f)
             };
             foreach (var stage in stages)
             {
                 for (int i = 0; i < stage.Uses; i++) Assert.That(DeviceDurabilitySystem.TryUse(context, id), Is.True);
                 Assert.That(context.ChangedDeviceDurability, Is.EquivalentTo(new[] { id }));
                 presentation.SyncModels();
-                AssertWear(source, stage.Remaining, stage.Cutoff);
+                AssertWear(source, stage.Remaining, stage.Cutoff, stage.TintStrength);
                 AssertWear(other, 1f, 0f);
-                Assert.That(Outline(view.Root).Pulse.z, Is.EqualTo(stage.Frequency));
+                Assert.That(Outline(view.Root).Renderer, Is.Null);
             }
 
             var checkpoint = new DayCheckpoint(context, Array.Empty<DayRuleData>(), preserveMorningProgress: false);
@@ -75,7 +75,7 @@ namespace MarblesECS.Tests
             Assert.That(view.Root, Is.Null);
             view = presentation.GetView(id);
             source = Surface(view);
-            AssertWear(source, .1f, .19f);
+            AssertWear(source, .1f, .19f, .97f);
 
             Assert.That(simulation.RemoveDevicePlacement(id), Is.True);
             presentation.SyncModels();
@@ -84,7 +84,7 @@ namespace MarblesECS.Tests
             presentation.SyncModels();
             view = presentation.GetView(id);
             source = Surface(view);
-            AssertWear(source, .1f, .19f);
+            AssertWear(source, .1f, .19f, .97f);
             Assert.That(simulation.BeginRound(), Is.True);
             presentation.SyncModels();
             AssertWear(source, 1f, 0f);
@@ -97,7 +97,7 @@ namespace MarblesECS.Tests
             AssertWear(source, 1f, 0f);
             DeviceDurabilitySystem.SetLimit(context, entity, 0);
             presentation.SyncModels();
-            AssertWear(source, 0f, .19f);
+            AssertWear(source, 0f, .19f, .97f);
 
             var campaign = context.Campaign;
             campaign.Production = ProductionSettings.Daily;
@@ -111,7 +111,7 @@ namespace MarblesECS.Tests
         }
 
         [Test]
-        public void OutlinePrioritiesRestoreCurrentPulseAndRebindingClearsTheView()
+        public void InteractionOutlinesStayIndependentOfWearAndRebindingClearsTheView()
         {
             var parent = new GameObject("Wear preview parent");
             try
@@ -122,35 +122,35 @@ namespace MarblesECS.Tests
                 }, parent.transform);
                 view.Root.SetActive(true);
                 var appearance = view.Appearance;
-                var slow = Outline(view.Root);
-                Assert.That(slow.Pulse.z, Is.EqualTo(.65f));
+                AssertWear(Surface(view), .25f, .39f, .85f);
+                Assert.That(Outline(view.Root).Renderer, Is.Null);
                 appearance.SetOutline(DeviceOutlineReason.Hover, true);
-                Assert.That(Vector4.Distance(Outline(view.Root).Color, QuickOutline.HoverColor), Is.LessThan(.002f));
+                var hover = Outline(view.Root);
+                Assert.That(Vector4.Distance(hover.Color, QuickOutline.HoverColor), Is.LessThan(.002f));
                 appearance.SetOutline(DeviceOutlineReason.ValidPlacement, true);
                 var green = Outline(view.Root).Color;
                 Assert.That(green.g, Is.GreaterThan(green.r));
                 appearance.SetOutline(DeviceOutlineReason.InvalidPlacement, true);
                 var illegal = Outline(view.Root);
                 Assert.That(illegal.Color.r, Is.GreaterThan(illegal.Color.g));
-                Assert.That(illegal.Pulse, Is.EqualTo(new Vector4(1f, 1f, 0f, 0f)));
 
                 appearance.SetDurability(20, 2);
+                AssertWear(Surface(view), .1f, .19f, .97f);
                 Assert.That(Outline(view.Root).Color, Is.EqualTo(illegal.Color));
                 appearance.SetOutline(DeviceOutlineReason.InvalidPlacement, false);
                 Assert.That(Outline(view.Root).Color, Is.EqualTo(green));
                 appearance.SetOutline(DeviceOutlineReason.ValidPlacement, false);
                 Assert.That(Vector4.Distance(Outline(view.Root).Color, QuickOutline.HoverColor), Is.LessThan(.002f));
                 appearance.SetOutline(DeviceOutlineReason.Hover, false);
-                var fast = Outline(view.Root);
-                Assert.That(fast.Renderer, Is.SameAs(slow.Renderer));
-                Assert.That(fast.Pulse.z, Is.GreaterThan(slow.Pulse.z));
-                Assert.That(fast.Pulse.y, Is.GreaterThan(slow.Pulse.y));
+                Assert.That(Outline(view.Root).Renderer, Is.Null);
+                AssertWear(Surface(view), .1f, .19f, .97f);
 
+                appearance.SetOutline(DeviceOutlineReason.Hover, true);
                 var node = new DeviceLuaObject(view.Root, null);
                 Assert.That(node.TrySetRenderersVisible("", false), Is.True);
                 Assert.That(Outline(view.Root).Renderer, Is.Null);
                 Assert.That(node.TrySetRenderersVisible("", true), Is.True);
-                Assert.That(Outline(view.Root).Renderer, Is.SameAs(slow.Renderer));
+                Assert.That(Outline(view.Root).Renderer, Is.SameAs(hover.Renderer));
 
                 appearance.Initialize(null);
                 appearance.SetDurability(20, 20);
@@ -181,7 +181,6 @@ namespace MarblesECS.Tests
             presentation.SyncModels();
             var first = presentation.GetView(ids[0]);
             var sharedSurface = Surface(first).sharedMaterial;
-            var sharedOutline = Outline(presentation.GetModel(ids[1])).Renderer;
             int materialsBefore = Resources.FindObjectsOfTypeAll<Material>().Length;
             for (int i = 0; i < 16; i++)
             {
@@ -206,24 +205,22 @@ namespace MarblesECS.Tests
             {
                 var view = presentation.GetView(ids[i]);
                 Assert.That(Surface(view).sharedMaterial, Is.SameAs(sharedSurface));
-                var overlay = Outline(view.Root).Renderer;
-                Assert.That(overlay.sharedMaterials[1], Is.SameAs(sharedOutline.sharedMaterials[1]));
-                Assert.That(overlay.GetComponent<MeshFilter>().sharedMesh,
-                    Is.SameAs(sharedOutline.GetComponent<MeshFilter>().sharedMesh));
+                Assert.That(Outline(view.Root).Renderer, Is.Null);
             }
             Debug.Log($"DEVICE_WEAR_STRESS {count} devices, {frames} iterations, {allocated} managed B, " +
                 $"{ticks * 1000.0 / Stopwatch.Frequency / frames:f4} ms/iteration CPU, {materialsAfter - materialsBefore} new materials.");
         }
 
-        [UnityTest]
-        public IEnumerator UrpRendersWearInObjectSpaceAndPulsesOnTheGpu()
+        [Test]
+        public void UrpRendersWearInObjectSpaceAndTintsSurfaceRed()
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) Assert.Ignore("Requires a graphics device.");
             using var rig = new RenderRig();
             rig.Appearance.SetDurability(20, 20);
             var clean = rig.Capture();
+            Assert.That(RenderRig.Center(clean).g, Is.GreaterThan(80));
             int previousCoverage = 0;
-            foreach (int remaining in new[] { 14, 10, 5, 2 })
+            foreach (int remaining in new[] { 14, 10 })
             {
                 rig.Appearance.SetDurability(20, remaining);
                 var worn = rig.Capture();
@@ -237,17 +234,16 @@ namespace MarblesECS.Tests
             rig.Root.transform.SetPositionAndRotation(new Vector3(4, -.3f, 2), Quaternion.Euler(12, 51, 39));
             Assert.That(RenderRig.ChangedInterior(reference, rig.Capture()), Is.LessThan(40));
 
-            int minimum = int.MaxValue, maximum = 0;
-            for (int i = 0; i < 9; i++)
-            {
-                yield return new WaitForSeconds(.08f);
-                int signal = RenderRig.RedSignal(rig.Capture());
-                minimum = Math.Min(minimum, signal);
-                maximum = Math.Max(maximum, signal);
-            }
-            Debug.Log($"DEVICE_WEAR_RENDER {SystemInfo.graphicsDeviceType}: critical pixels={previousCoverage}, outline red signal {minimum}–{maximum}.");
-            Assert.That(minimum, Is.GreaterThan(0));
-            Assert.That(maximum, Is.GreaterThan(minimum * 1.12f));
+            rig.Appearance.GetComponent<MeshRenderer>().sharedMaterial.SetColor("_BaseColor", new Color(.35f, .65f, 1f));
+            rig.Appearance.SetDurability(20, 5);
+            var heavy = RenderRig.Center(rig.Capture());
+            rig.Appearance.SetDurability(20, 2);
+            var critical = RenderRig.Center(rig.Capture());
+            int heavyRed = heavy.r - Math.Max(heavy.g, heavy.b);
+            int criticalRed = critical.r - Math.Max(critical.g, critical.b);
+            Assert.That(heavyRed, Is.GreaterThan(40));
+            Assert.That(criticalRed, Is.GreaterThan(heavyRed + 20));
+            Assert.That(Outline(rig.Root).Renderer, Is.Null);
         }
 
         [Test]
@@ -264,7 +260,10 @@ namespace MarblesECS.Tests
             Assert.That(RenderRig.ChangedInterior(original, rig.Capture()), Is.LessThan(10));
             Assert.That(rig.PassCount, Is.EqualTo(originalPasses));
             rig.Appearance.SetDurability(20, 5);
-            Assert.That(RenderRig.ChangedInterior(original, rig.Capture()), Is.GreaterThan(200));
+            var worn = rig.Capture();
+            var center = RenderRig.Center(worn);
+            Assert.That(center.r, Is.GreaterThan(Math.Max(center.g, center.b) + 20));
+            Assert.That(RenderRig.ChangedInterior(original, worn), Is.GreaterThan(200));
 
 #if UNITY_EDITOR
             var settings = rig.Appearance.gameObject.AddComponent<DeviceWearOverride>();
@@ -277,7 +276,7 @@ namespace MarblesECS.Tests
             rig.Appearance.GetComponent<MeshRenderer>().GetPropertyBlock(block);
             Assert.That(block.GetVector("_DamageSettings").w, Is.EqualTo(1f));
             Assert.That(block.GetTexture("_DamageMask"), Is.SameAs(Texture2D.whiteTexture));
-            Assert.That(RenderRig.ChangedInterior(original, rig.Capture()), Is.GreaterThan(10000));
+            Assert.That(RenderRig.ChangedInterior(worn, rig.Capture()), Is.GreaterThan(200));
 #endif
         }
 
@@ -310,21 +309,24 @@ namespace MarblesECS.Tests
         private static MeshRenderer Surface(DeviceViewHandle view) =>
             view.Root.GetComponentsInChildren<MeshRenderer>(true).First(renderer => renderer.sharedMaterial.HasProperty("_Durability01"));
 
-        private void AssertWear(MeshRenderer source, float expected, float cutoff)
+        private void AssertWear(MeshRenderer source, float expected, float cutoff, float tintStrength = 0f)
         {
             source.GetPropertyBlock(block);
             float durability = block.isEmpty ? source.sharedMaterial.GetFloat("_Durability01") : block.GetFloat("_Durability01");
             Assert.That(durability, Is.EqualTo(expected).Within(1e-6f));
             Assert.That(block.GetVector("_DamageSettings").x, Is.EqualTo(cutoff));
+            var tint = block.GetColor("_WearWarningTint");
+            Assert.That(tint.a, Is.EqualTo(tintStrength).Within(1e-6f));
+            if (tintStrength > 0f) Assert.That(tint.r, Is.GreaterThan(Math.Max(tint.g, tint.b)));
         }
 
-        private (MeshRenderer Renderer, Color Color, Vector4 Pulse) Outline(GameObject root)
+        private (MeshRenderer Renderer, Color Color) Outline(GameObject root)
         {
             var renderer = root.GetComponentsInChildren<MeshRenderer>()
                 .FirstOrDefault(item => item.enabled && item.gameObject.name == QuickOutline.NodeName);
             if (!renderer) return default;
             renderer.GetPropertyBlock(block, 1);
-            return (renderer, block.GetColor("_OutlineColor"), block.GetVector("_OutlinePulse"));
+            return (renderer, block.GetColor("_OutlineColor"));
         }
 
         private sealed class RenderRig : IDisposable
@@ -394,11 +396,11 @@ namespace MarblesECS.Tests
                 return changed;
             }
 
-            internal static int RedSignal(Color32[] image) => image.Sum(pixel => Math.Max(0, pixel.r - pixel.g - 15));
             internal static Color32 Center(Color32[] image) => image[(Size / 2) * (Size + 1)];
 
             public void Dispose()
             {
+                Root.SetActive(false);
                 camera.targetTexture = null;
                 Object.Destroy(Root);
                 Object.Destroy(target);

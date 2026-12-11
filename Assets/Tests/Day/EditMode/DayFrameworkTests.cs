@@ -288,11 +288,11 @@ end");
             {
                 Assert.That(day.BoardLayoutFile, Is.EqualTo("Day0.json"));
                 Assert.That(day.BoardLayout.Zones, Has.Count.EqualTo(1));
-                Assert.That(day.Production.OriginalMarbleQuota, Is.EqualTo(100));
+                Assert.That(day.MarbleSupplyCount, Is.EqualTo(day.MarbleSupply.Sum(entry => entry.Count)));
                 Assert.That(day.BloodProgression.InitialBlood, Is.EqualTo(100));
                 Assert.That(day.BloodProgression.Stages, Is.Empty);
                 var supply = MarbleSupplyDefinition.Prepare(day);
-                Assert.That(supply, Has.Length.EqualTo(day.Production.OriginalMarbleQuota));
+                Assert.That(supply, Has.Length.EqualTo(day.MarbleSupplyCount));
                 Assert.That(supply.Select(marble => marble.BaseValue), Is.All.Not.Null);
                 Assert.That(day.ProductionFeatures.HasFlag(ProductionFeature.Rush), Is.False);
                 Assert.That(day.DailyLoadout.Shop, Is.Null);
@@ -357,8 +357,7 @@ end");
                 else
                 {
                     long version = simulation.Day.Version;
-                    foreach (var note in simulation.CurrentDayDefinition.MorningPrep)
-                        Assert.That(simulation.TryCompleteMorningPrep(note.ObjectiveId, version), Is.True);
+                    Assert.That(simulation.Day.MorningPrepRemaining, Is.Zero);
                     Assert.That(simulation.TryCompleteWakeUp(version, out var resumeError), Is.True, resumeError);
                 }
                 Assert.That(simulation.TryInstallDevice(device, 0, 0, .1f, 0, out _), Is.True);
@@ -393,6 +392,7 @@ end");
 
         [TestCase(1, 9035u)]
         [TestCase(2, 9037u)]
+        [TestCase(2, 9041u)]
         [TestCase(3, 9038u)]
         [TestCase(4, 9036u)]
         public void FixedPermissionUsesTheConfiguredClearAndPersists(int clearIndex, uint device)
@@ -431,16 +431,16 @@ end");
                 Is.EqualTo(DevicePermissionStatus.Unlocked));
         }
 
-        [TestCase("normal", 21, "0.5", "marbleSupply")]
         [TestCase("normal", 0, "0.5", "count")]
-        [TestCase("undefined", 22, "0.5", "typeId")]
-        [TestCase("normal", 22, "-1", "baseValue")]
-        [TestCase("normal", 22, "10001", "baseValue")]
-        public void MaterialSupplyRejectsInvalidReferencesValuesAndTotals(string firstType, int firstCount, string value, string field)
+        [TestCase("undefined", 2, "0.5", "typeId")]
+        [TestCase("normal", 2, "-1", "baseValue")]
+        [TestCase("normal", 2, "10001", "baseValue")]
+        public void MarbleSupplyRejectsInvalidTypesCountsAndValues(string typeId, int count, string value, string field)
         {
-            string json = Resources.Load<TextAsset>("GameDays").text.Replace(
-                "\"typeId\": \"normal\", \"count\": 22, \"baseValue\": 0.5",
-                $"\"typeId\": \"{firstType}\", \"count\": {firstCount}, \"baseValue\": {value}");
+            string json = $@"{{""schemaVersion"":2,""sequenceId"":""invalid-supply"",
+                ""defaultInitialBlood"":2,
+                ""days"":[{{""dayId"":""first"",""order"":1,""targetScore"":1,
+                    ""marbleSupply"":[{{""typeId"":""{typeId}"",""count"":{count},""baseValue"":{value}}}]}}]}}";
             StringAssert.Contains(field, Assert.Throws<ArgumentException>(() => GameDaysLoader.Parse(json, GameBalanceLoader.Load())).Message);
         }
 
@@ -448,8 +448,8 @@ end");
         public void HardShellPointsComeFromTheSameMaterialTypesAndItsPackageImports()
         {
             string json = Resources.Load<TextAsset>("GameDays").text.Replace(
-                "\"typeId\": \"clotted\", \"count\": 8, \"baseValue\": 0.5",
-                "\"typeId\": \"hardened\", \"count\": 8, \"baseValue\": 0.5");
+                "\"typeId\": \"clotted\", \"count\": 25, \"baseValue\": 1",
+                "\"typeId\": \"hardened\", \"count\": 25, \"baseValue\": 1");
             var definition = GameDaysLoader.Parse(json, GameBalanceLoader.Load());
             Assert.That(definition.Days[2].MarbleSupply.Single(entry => entry.TypeId == "hardened").InitialShell, Is.EqualTo(6));
             foreach (string id in new[] { "clotted", "hardened" })
@@ -461,27 +461,41 @@ end");
         }
 
         [Test]
-        public void SlipstreamImportsItsAppearanceAndBothMovementDevices()
+        public void CorruptedSupplyAndFilterImportWithTheirConfiguredValues()
         {
             var balance = GameBalanceLoader.Load();
             var config = GameDaysLoader.Load(balance);
-            var slipstream = config.Days[3].MarbleSupply.First(entry => entry.TypeId == "slipstream");
-            Assert.That(slipstream.InitialShell, Is.Zero);
-            Assert.That(slipstream.PassiveBounceScale, Is.InRange(0f, .99f));
-            var appearance = MarbleAppearanceResource.Load(slipstream.TypeId);
-            Assert.That(appearance.Prefab.TryGetComponent<MarbleTrailView>(out var trail) && trail.IsConfigured, Is.True);
-            Assert.That(appearance.LuaSource, Does.Contain("OnPassiveBounceChanged"));
+            var corrupted = config.Days[3].MarbleSupply.First(entry => entry.TypeId == "corrupted");
+            Assert.That((corrupted.InitialShell, corrupted.PassiveBounceScale, corrupted.ExtraDeviceDurabilityCost), Is.EqualTo((0, 1f, 1)));
+            var appearance = MarbleAppearanceResource.Load(corrupted.TypeId);
+            Assert.That(appearance.Prefab.TryGetComponent<MarbleShellView>(out var surface) && surface.IsConfigured, Is.True);
+            Assert.That(appearance.Prefab.GetComponentInChildren<Renderer>().sharedMaterial.GetColor("_InclusionColor").a, Is.Positive);
+            Assert.That(MarbleGaugeAppearance.For(corrupted.TypeId).Icon, Is.Not.Null);
+            var filter = DeviceResourceCatalog.Current.Get(9041);
+            Assert.That(filter.Definition.SourceId, Is.EqualTo("filter"));
+            Assert.That((filter.Definition.InstallPrice, filter.Definition.Durability, filter.Definition.Value, filter.Definition.Strength),
+                Is.EqualTo((8L, 20, 1d, 1f)));
+            Assert.That(filter.Icon, Is.Not.Null);
+            var feedback = filter.Prefab.transform.Find("PurificationFeedback");
+            Assert.That(feedback.gameObject.activeSelf, Is.False);
+            Assert.That(feedback.GetComponent<MeshRenderer>().sharedMaterial, Is.Not.Null);
             Assert.That(balance.Devices.Where(device => device.Id == 9037 || device.Id == 9038)
                 .Select(device => (device.Id, device.InstallPrice, device.Durability)), Is.EqualTo(new[] { (9037u, 12L, 30), (9038u, 12L, 25) }));
             string json = Resources.Load<TextAsset>("GameDays").text;
-            var invalid = System.Text.RegularExpressions.Regex.Replace(json, "\"passiveBounceScale\": [0-9.]+",
-                "\"passiveBounceScale\": 1.01");
-            Assert.That(Assert.Throws<ArgumentException>(() => GameDaysLoader.Parse(invalid, balance)).Message,
-                Does.Contain("passiveBounceScale"));
+            var changed = GameDaysLoader.Parse(json.Replace("\"extraDeviceDurabilityCost\": 1", "\"extraDeviceDurabilityCost\": 3"), balance);
+            Assert.That(MarbleSupplyDefinition.Prepare(changed.Days[3]).First(marble => marble.Shell.TypeId == "corrupted")
+                .Shell.ExtraDeviceDurabilityCost, Is.EqualTo(3));
+            foreach (string invalidCost in new[] { "-1", "1.5", "10001" })
+            {
+                var invalid = json.Replace("\"extraDeviceDurabilityCost\": 1", "\"extraDeviceDurabilityCost\": " + invalidCost);
+                Assert.That(Assert.Throws<ArgumentException>(() => GameDaysLoader.Parse(invalid, balance)).Message,
+                    Does.Contain("extraDeviceDurabilityCost"));
+            }
         }
 
         [TestCase(2, 9035u)]
         [TestCase(3, 9037u)]
+        [TestCase(3, 9041u)]
         [TestCase(4, 9038u)]
         [TestCase(5, 9036u)]
         public void PhaseTwoSaveKeepsItsClearAndReceivesTheNewFixedPermission(int completed, uint device)
@@ -664,13 +678,14 @@ end");
                     { ""deviceId"": 9033, ""method"": ""Initial"" },
                     { ""deviceId"": 9000, ""method"": ""DayClear"", ""clearDayId"": ""training-complete"" }
                 ] },
-                ""defaultProductionSettings"": { ""originalMarbleQuota"": 1 },
                 ""days"": [
                     { ""dayId"": ""training-complete"", ""order"": 40, ""targetScore"": 1,
                       ""initialBiomassScrap"": 0, ""clearCompanyScripReward"": 0, ""maxLoadoutTypeCount"": 1,
+                      ""marbleSupply"": [{ ""typeId"": ""normal"", ""count"": 1 }],
                       ""requiredPegIds"": [9033], ""skipMorningPrep"": true },
                     { ""dayId"": ""training-start"", ""order"": 10, ""targetScore"": 1,
                       ""initialBiomassScrap"": 0, ""clearCompanyScripReward"": 1, ""maxLoadoutTypeCount"": 1,
+                      ""marbleSupply"": [{ ""typeId"": ""normal"", ""count"": 1 }],
                       ""requiredPegIds"": [9033], ""skipMorningPrep"": true }
                 ] }";
             var balance = GameBalanceLoader.Load();
@@ -803,8 +818,8 @@ end");
             Assert.That(physics.LayoutChanges, Is.EqualTo(1), "retry keeps the generated geometry");
             foreach (var item in simulation.Context.Manager.GetBuffer<DayBenefitProgress>(simulation.Context.RoundEntity))
                 Assert.That(item.Count, Is.Zero);
-            Assert.That(simulation.IsMorningPrepComplete(note.ObjectiveId), Is.False);
-            Assert.That(simulation.TryCompleteMorningPrep(note.ObjectiveId, simulation.Day.Version), Is.True);
+            Assert.That(simulation.Day.MorningPrepRemaining, Is.Zero);
+            Assert.That(simulation.IsMorningPrepComplete(note.ObjectiveId), Is.True);
             Assert.That(simulation.TryCompleteWakeUp(simulation.Day.Version, out _), Is.True);
             Assert.That(simulation.TryInstallDevice(9033, 0, 0, .1f, 0, out economy), Is.True);
             Assert.That(simulation.TryInstallDevice(9034, 2, 0, .1f, 0, out value), Is.True);
@@ -831,8 +846,8 @@ end");
 
         private static void FinishSupply(MarbleSimulation simulation, PhysicsStub physics)
         {
-            int quota = simulation.Session.Production.OriginalMarbleQuota;
-            for (int launched = simulation.Session.OriginalMarblesLaunched; launched < quota; launched++)
+            int total = simulation.Session.MarbleSupplyCount;
+            for (int launched = simulation.Session.OriginalMarblesLaunched; launched < total; launched++)
             {
                 simulation.FireOnce();
                 simulation.BeforePhysics(.01f, physics, Vector3.zero, Quaternion.identity);
@@ -855,9 +870,9 @@ end");
             balance.Marble.MaxFireIntervalSeconds = .005f;
             var definition = GameDaysLoader.Parse($@"{{
                 ""schemaVersion"":3,""sequenceId"":""supply-test"",
-                ""defaultProductionSettings"":{{""originalMarbleQuota"":3}},
-                ""defaultBloodProgression"":{{""initialBlood"":3}},
+                ""defaultBloodProgression"":{{""initialBlood"":4}},
                 ""days"":[{{""dayId"":""first"",""order"":1,""targetScore"":10,""initialBiomassScrap"":100,
+                    ""marbleSupply"":[{{""typeId"":""normal"",""count"":3}}],
                     ""clearCompanyScripReward"":2,""unlockedPegIds"":[{device}],""defaultPegIds"":[{device}],""maxLoadoutTypeCount"":1}}]
             }}", balance);
             using var simulation = new MarbleSimulation(balance);
@@ -887,17 +902,17 @@ end");
 
             simulation.FireOnce();
             Step(simulation, physics);
-            Assert.That(simulation.Session.OriginalMarblesLaunched, Is.EqualTo(2), "the last failed spawn does not consume the quota");
+            Assert.That(simulation.Session.OriginalMarblesLaunched, Is.EqualTo(2), "the last failed spawn leaves the supply position unchanged");
             Assert.That(simulation.Snapshot.OriginalMarblesLaunched, Is.EqualTo(2));
             Assert.That(simulation.Snapshot.BloodSpent, Is.EqualTo(2));
-            Assert.That(simulation.Snapshot.Blood, Is.EqualTo(1));
+            Assert.That(simulation.Snapshot.Blood, Is.EqualTo(2));
             Assert.That(simulation.Snapshot.ActiveMarbles, Is.Zero);
             Assert.That(simulation.Session.Phase, Is.EqualTo(RoundPhase.Playing));
 
             simulation.FireOnce();
             Step(simulation, physics);
             Assert.That(simulation.Session.OriginalMarblesLaunched, Is.EqualTo(3));
-            Assert.That(simulation.Snapshot.Blood, Is.Zero);
+            Assert.That(simulation.Snapshot.Blood, Is.EqualTo(1), "the supply drains even with blood left over");
             Assert.That(simulation.Session.Phase, Is.EqualTo(RoundPhase.Draining));
             var parent = physics.Last;
             var hit = DeviceHit(parent, installed, impact: device == 9018);
@@ -940,17 +955,17 @@ end");
             Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(2));
         }
 
-        [TestCase(-1, 100)]
-        [TestCase(100, 99)]
-        public void InvalidOriginalQuotaNamesTheConfigurationField(int quota, int blood)
+        [TestCase("[]", "at least one entry")]
+        [TestCase("[{\"typeId\":\"normal\",\"count\":100}]", "one blood per original marble")]
+        [TestCase("[{\"typeId\":\"normal\",\"count\":2147483647},{\"typeId\":\"normal\",\"count\":1}]", "supported total")]
+        public void InvalidMarbleSupplyTotalsNameTheConfigurationField(string supply, string message)
         {
             var balance = GameBalanceLoader.Load();
             string json = $@"{{""schemaVersion"":2,""sequenceId"":""supply-test"",
-                ""defaultProductionSettings"":{{""originalMarbleQuota"":{quota}}},
-                ""defaultBloodProgression"":{{""initialBlood"":{blood}}},
-                ""days"":[{{""dayId"":""first"",""order"":1,""targetScore"":1}}]}}";
+                ""defaultInitialBlood"":99,
+                ""days"":[{{""dayId"":""first"",""order"":1,""targetScore"":1,""marbleSupply"":{supply}}}]}}";
             Assert.That(Assert.Throws<ArgumentException>(() => GameDaysLoader.Parse(json, balance)).Message,
-                Does.Contain("originalMarbleQuota"));
+                Does.Contain("marbleSupply").And.Contain(message));
         }
 
         [Test]
@@ -1120,7 +1135,6 @@ end");
             var definition = GameDaysLoader.Parse($@"{{
                 ""schemaVersion"":3,""sequenceId"":""blood-pegs"",
                 ""defaultInitialBlood"":100,
-                ""defaultProductionSettings"":{{""originalMarbleQuota"":100}},
                 ""days"":[{{
                     ""dayId"":""first"",""order"":1,""targetScore"":20,
                     ""unlockedPegIds"":[9033,{copyId}],""defaultPegIds"":[9033,{copyId}],

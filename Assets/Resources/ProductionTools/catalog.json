@@ -1,0 +1,21 @@
+{
+  "tools": [
+    {
+      "toolId": "shovel",
+      "name": "铲子",
+      "description": "拆除已安装的装置，腾出位置。消耗的残料不返还。",
+      "icon": "ProductionTools/Shovel",
+      "unlockCost": 2,
+      "behaviorType": "RemoveDevice"
+    },
+    {
+      "toolId": "repair",
+      "name": "修复工具",
+      "description": "消耗血肉残料，将受损装置的耐久恢复至上限。",
+      "icon": "ProductionTools/Repair",
+      "unlockCost": 3,
+      "behaviorType": "RepairDevice",
+      "behaviorParams": { "repairCostMultiplier": 1 }
+    }
+  ]
+}

@@ -4,7 +4,11 @@ using System.Collections.Generic;
 
 namespace MarblesECS
 {
-    internal struct DeviceUseKey : IBufferElementData { internal FixedString128Bytes Key; internal int Round; }
+    internal struct DeviceUseKey : IBufferElementData
+    {
+        internal FixedString128Bytes Key;
+        internal int Round, ExtraCost;
+    }
     internal struct DeviceEffectContinuation : IComponentData { internal int Round; internal double Until; }
     internal static class DeviceDurabilitySystem
     {
@@ -60,41 +64,66 @@ namespace MarblesECS
             return true;
         }
         private static bool ValidKey(string key) => !string.IsNullOrEmpty(key) && System.Text.Encoding.UTF8.GetByteCount(key) <= 120;
-        private static bool Used(SimulationContext c, Entity entity, string key)
+        private static int FindUse(SimulationContext c, Entity entity, string key)
         {
-            if (!c.Manager.HasBuffer<DeviceUseKey>(entity)) return false;
+            if (!c.Manager.HasBuffer<DeviceUseKey>(entity)) return -1;
             var keys = c.Manager.GetBuffer<DeviceUseKey>(entity);
             var value = new FixedString128Bytes(key);
-            foreach (var entry in keys) if (entry.Round == c.Round.RoundId && entry.Key.Equals(value)) return true;
-            return false;
+            for (int i = 0; i < keys.Length; i++)
+                if (keys[i].Round == c.Round.RoundId && keys[i].Key.Equals(value)) return i;
+            return -1;
         }
         internal static bool CanUseOnce(SimulationContext c, Entity entity, string key) =>
-            c.Manager.Exists(entity) && ValidKey(key) && (Used(c, entity, key) || Available(c, c.Manager.GetComponentData<OwnedDeviceData>(entity)));
-        internal static bool TryUseOnce(SimulationContext c, Entity entity, string key)
+            c.IsDeviceEntity(entity) && ValidKey(key) && (FindUse(c, entity, key) >= 0 || Available(c, c.Manager.GetComponentData<OwnedDeviceData>(entity)));
+        internal static bool TryUseOnce(SimulationContext c, Entity entity, string key, Entity ball = default)
         {
-            if (!c.Manager.Exists(entity) || !ValidKey(key)) return false;
-            if (Used(c, entity, key)) return true;
-            if (!TryUse(c, entity)) return false;
+            if (!c.IsDeviceEntity(entity) || !ValidKey(key)) return false;
+            var device = c.Manager.GetComponentData<OwnedDeviceData>(entity);
+            int extraCost = ExtraCost(c, ball);
+            int index = FindUse(c, entity, key);
+            if (index >= 0)
+            {
+                var paid = c.Manager.GetBuffer<DeviceUseKey>(entity);
+                var entry = paid[index];
+                if (extraCost <= entry.ExtraCost) return true;
+                // The first member may be clean. Charge only the difference for a more costly successful member.
+                Spend(c, entity, device, Remaining(c, device), extraCost - entry.ExtraCost);
+                entry.ExtraCost = extraCost;
+                paid[index] = entry;
+                return true;
+            }
+            if (!TryUse(c, entity, device, extraCost)) return false;
             var keys = c.Manager.HasBuffer<DeviceUseKey>(entity) ? c.Manager.GetBuffer<DeviceUseKey>(entity) : c.Manager.AddBuffer<DeviceUseKey>(entity);
             for (int i = keys.Length - 1; i >= 0; i--) if (keys[i].Round != c.Round.RoundId) keys.RemoveAt(i);
-            keys.Add(new DeviceUseKey { Round = c.Round.RoundId, Key = new FixedString128Bytes(key) });
+            keys.Add(new DeviceUseKey { Round = c.Round.RoundId, Key = new FixedString128Bytes(key), ExtraCost = extraCost });
             return true;
         }
         internal static bool TryUse(SimulationContext c, int instanceId) =>
-            c.TryGetDevice(instanceId, out var entity, out var device) && TryUse(c, entity, device);
-        internal static bool TryUse(SimulationContext c, Entity entity)
+            c.TryGetDevice(instanceId, out var entity, out var device) && TryUse(c, entity, device, 0);
+        internal static bool TryUse(SimulationContext c, int instanceId, MarbleKey key) =>
+            c.TryGetFlying(key, out var ball) && c.TryGetDevice(instanceId, out var entity, out var device) &&
+            TryUse(c, entity, device, ExtraCost(c, ball));
+        internal static bool TryUse(SimulationContext c, Entity entity, Entity ball = default) =>
+            c.IsDeviceEntity(entity) && TryUse(c, entity, c.Manager.GetComponentData<OwnedDeviceData>(entity), ExtraCost(c, ball));
+
+        internal static int ExtraCost(SimulationContext c, Entity ball) =>
+            ball == Entity.Null ? 0 : c.Manager.GetComponentData<MarbleShell>(ball).ExtraDeviceDurabilityCost;
+
+        private static bool TryUse(SimulationContext c, Entity entity, OwnedDeviceData device, int extraCost)
         {
-            return c.IsDeviceEntity(entity) && TryUse(c, entity, c.Manager.GetComponentData<OwnedDeviceData>(entity));
+            int remaining = Remaining(c, device);
+            if (!device.Placed || remaining == 0) return false;
+            Spend(c, entity, device, remaining, 1 + extraCost);
+            return true; // The final accepted operation still finishes if the full cost exceeds the budget.
         }
-        private static bool TryUse(SimulationContext c, Entity entity, OwnedDeviceData device)
+
+        private static void Spend(SimulationContext c, Entity entity, OwnedDeviceData device, int remaining, int amount)
         {
-            if (!Available(c, device)) return false;
-            if (Remaining(c, device) == -1) return true;
+            if (remaining <= 0) return;
             if (device.DurabilityRound != c.Round.RoundId) { device.DurabilityRound = c.Round.RoundId; device.UsesThisRound = 0; }
-            device.UsesThisRound++;
+            device.UsesThisRound += System.Math.Min(remaining, amount);
             Write(c, entity, device);
-            if (Remaining(c, device) == 0 && c.Physics is IMarbleDeviceUsageSink sink) sink.RefreshDeviceAvailability();
-            return true; // The final accepted operation is allowed to finish.
+            if (amount >= remaining && c.Physics is IMarbleDeviceUsageSink sink) sink.RefreshDeviceAvailability();
         }
 
         internal static void RemoveExhausted(SimulationContext context, List<DeviceBrokenEvent> broken)

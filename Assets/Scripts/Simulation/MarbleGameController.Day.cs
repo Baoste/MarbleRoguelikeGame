@@ -96,6 +96,7 @@ namespace MarblesECS.PhysX
 
         private void BeforeDayBoardRestore()
         {
+            CancelProductionTool();
             accumulator = 0;
             externalFireHeld = submittedFireHeld = false;
         }

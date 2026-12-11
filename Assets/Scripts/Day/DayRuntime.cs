@@ -10,39 +10,6 @@ namespace MarblesECS
         None, CampaignStarted, WakeUpCompleted, ProductionSucceeded, ProductionFailed, DaySettlementCompleted, RestCompleted, CampaignCompleted
     }
 
-    public readonly struct MarbleBatchProgress
-    {
-        public int BatchNumber { get; }
-        public int BatchCount { get; }
-        public int LaunchedInBatch { get; }
-        public int BatchSize { get; }
-
-        private MarbleBatchProgress(int number, int count, int launched, int size)
-        {
-            BatchNumber = number;
-            BatchCount = count;
-            LaunchedInBatch = launched;
-            BatchSize = size;
-        }
-
-        internal static MarbleBatchProgress For(DayDefinition day, int launched, int quota)
-        {
-            if (quota == 0) return default;
-            var batches = day?.MaterialBatches;
-            if (batches == null || batches.Count == 0) return new MarbleBatchProgress(1, 1, launched, quota);
-
-            // A completed batch immediately gives way to the next one. Keep the last batch visible while draining.
-            int last = batches.Count - 1;
-            for (int i = 0; i < last; i++)
-            {
-                int size = batches[i].Count;
-                if (launched < size) return new MarbleBatchProgress(i + 1, batches.Count, launched, size);
-                launched -= size;
-            }
-            return new MarbleBatchProgress(batches.Count, batches.Count, launched, batches[last].Count);
-        }
-    }
-
     public readonly struct DayProgressSnapshot
     {
         public DayCampaignStatus Status { get; }

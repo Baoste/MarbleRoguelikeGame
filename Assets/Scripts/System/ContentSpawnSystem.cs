@@ -12,8 +12,7 @@ namespace MarblesECS
             var round = c.Round;
             var launcher = c.Launcher;
             if (round.Phase != (byte)RoundPhase.Playing) return;
-            var production = c.Campaign.Production;
-            if (production.RequiresFullSupply && round.OriginalMarblesLaunched >= production.OriginalMarbleQuota) return;
+            if (c.HasMarbleSupply && round.OriginalMarblesLaunched >= c.OriginalMarbleSupply.Length) return;
             var spawn = AttributeRuntime.Prepare(c, launcher.Flow);
             double cost = RushSystem.ShotCost(c, spawn.Count * spawn.Quote.Cost);
             if (round.ActiveMarbleCount + spawn.Count > c.Tuning.MaxActiveMarbles || c.Player.Blood < cost) return;
@@ -29,7 +28,7 @@ namespace MarblesECS
                     created.Add(entity);
                 }
                 PlayerBloodSystem.SpendOnLaunch(c, cost);
-                if (production.RequiresFullSupply)
+                if (c.HasMarbleSupply)
                 {
                     round = c.Round;
                     round.OriginalMarblesLaunched += spawn.Count;

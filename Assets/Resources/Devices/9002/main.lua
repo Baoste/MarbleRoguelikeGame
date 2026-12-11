@@ -18,8 +18,8 @@ function OnContact(api)
     -- Only sample directions leaving the surface, even for a grazing collision.
     local minimum = math.max(-spread, -90 - angle)
     local maximum = math.min(spread, 90 - angle)
-    if minimum > maximum or not api:Trigger(0) then return end
+    if minimum > maximum or not api:TryPrepareTrigger(0) then return end
     local offset = api:RandomRange(minimum, maximum)
     local direction = source:Rotate(reflected, offset)
-    motion:TrySetVelocity(direction * hit.IncomingSpeed)
+    if motion:TrySetVelocity(direction * hit.IncomingSpeed) then api:TryUse() end
 end

@@ -7,6 +7,7 @@ Shader "Marbles/Marble Shell"
         _Heavy ("Thick shell", Float) = 0
         _CrackStage ("Crack stage", Range(0,3)) = 0
         _HitFlash ("Hit flash", Float) = 0
+        _InclusionColor ("Inclusions (alpha sets visibility)", Color) = (0.54, 0.49, 0.14, 0)
     }
 
     SubShader
@@ -25,7 +26,7 @@ Shader "Marbles/Marble Shell"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                half4 _ShellColor, _EdgeColor;
+                half4 _ShellColor, _EdgeColor, _InclusionColor;
                 half _Heavy, _CrackStage, _HitFlash;
             CBUFFER_END
 
@@ -60,6 +61,18 @@ Shader "Marbles/Marble Shell"
                 return 1 - smoothstep(width, width + filter, abs(distance));
             }
 
+            half Inclusion(float3 p)
+            {
+                float3 cells = p * 3.6;
+                float3 id = floor(cells);
+                float3 jitter = frac(sin(float3(dot(id, float3(17, 59, 113)),
+                    dot(id, float3(71, 23, 79)), dot(id, float3(41, 103, 31)))) * 43758.5);
+                float3 offset = frac(cells) - lerp(.26, .74, jitter);
+                float distance = length(offset * float3(1, 1.23, .9));
+                float radius = lerp(.16, .35, jitter.x);
+                return 1 - smoothstep(radius, radius + max(.025, fwidth(distance)), distance);
+            }
+
             half4 Fragment(Varyings input) : SV_Target
             {
                 float3 p = input.surface;
@@ -84,6 +97,8 @@ Shader "Marbles/Marble Shell"
                 half lit = .58 + .42 * saturate(dot(normal, normalize(float3(-.55, 1, -.35))));
                 half plates = .77 + step(0, seamA) * .17 + step(0, seamB) * .12;
                 half3 body = _ShellColor.rgb * lit * lerp(1, plates, _Heavy) * (1 + grain * .11);
+                if (_InclusionColor.a > 0)
+                    body = lerp(body, _InclusionColor.rgb * lit, Inclusion(p) * _InclusionColor.a);
                 half highlight = edge * (.72 + _HitFlash * .28) + rim * lerp(.45, .18, _Heavy);
                 half3 color = lerp(body, _EdgeColor.rgb, saturate(highlight));
                 half alpha = saturate(_ShellColor.a + edge * .35 + rim * .20) * (1 - exposedCore);

@@ -39,6 +39,7 @@ namespace MarblesECS.Editor
             camera.transform.SetPositionAndRotation(new Vector3(0, 10, 0), Quaternion.LookRotation(Vector3.down, Vector3.forward));
             var placement = control.AddComponent<DevicePlacementUI>(); placement.Controller = controller;
             placement.ViewCamera = camera;
+            var refreshArea = typeof(DevicePlacementUI).GetMethod("LateUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
             var canvas = canvasObject.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             var panel = new GameObject("Sell", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(CanvasGroup), typeof(DeviceSellAreaUI));
             var rect = (RectTransform)panel.transform; rect.SetParent(canvas.transform, false);
@@ -70,6 +71,18 @@ namespace MarblesECS.Editor
                 var outline = Highlight();
                 var color = outline ? DeviceEditingUIValidation.OutlineColor(outline) : Color.clear;
                 Check(outline && (placeable ? color.g > color.r : color.r > color.g), message);
+            }
+            MeshRenderer RefreshArea()
+            {
+                refreshArea.Invoke(placement, null);
+                return scene.GetRootGameObjects().Single(g => g.name == "Device Placement Area").GetComponent<MeshRenderer>();
+            }
+            bool MaskAllows(MeshRenderer area, float x, float z)
+            {
+                var bounds = area.GetComponent<MeshFilter>().sharedMesh.bounds;
+                var texture = (Texture2D)area.sharedMaterial.mainTexture;
+                return texture.GetPixelBilinear((x - bounds.min.x) / bounds.size.x,
+                    (z - bounds.min.z) / bounds.size.z).r < .5f;
             }
             void ClickSale(PointerEventData.InputButton button) => sale.OnPointerClick(new PointerEventData(EventSystem.current) { button = button, position = salePoint });
             try
@@ -159,6 +172,26 @@ namespace MarblesECS.Editor
                 int dragRevision = context.Campaign.LayoutRevision;
                 Check(placement.BeginInventoryDrag(stock, Point(-1, 1)), "inventory drag still starts");
                 CheckHighlight(true, "dragging to clear space shows a green outline");
+                var area = RefreshArea();
+                Check(area.enabled && !area.GetComponent<Collider>() && MaskAllows(area, -1, 1),
+                    "a clear position is green on a collider-free area preview");
+                Check(!MaskAllows(area, 1.6f, 0) && !MaskAllows(area, -1.6f, 0) && !MaskAllows(area, 3.3f, 0),
+                    "the held footprint expands placed-device, fixed-collider and board-edge exclusions");
+                uint maskUpdates = area.sharedMaterial.mainTexture.updateCount;
+                placement.UpdateInventoryDrag(Point(-1, 1.4f));
+                RefreshArea();
+                Check(area.sharedMaterial.mainTexture.updateCount == maskUpdates, "pointer motion reuses the placement mask");
+                obstacle.transform.localPosition += Vector3.forward * 1.6f;
+                RefreshArea();
+                Check(MaskAllows(area, -2, 0) && !MaskAllows(area, -2, 1.6f),
+                    "moving a fixed collider refreshes the mask during the drag");
+                var fixedCollider = obstacle.GetComponent<BoxCollider>();
+                fixedCollider.isTrigger = true;
+                RefreshArea();
+                Check(MaskAllows(area, -2, 1.6f), "placement ignores trigger colliders");
+                fixedCollider.isTrigger = false;
+                obstacle.transform.localPosition -= Vector3.forward * 1.6f;
+                RefreshArea();
                 placement.UpdateInventoryDrag(Point(2, 0));
                 CheckHighlight(false, "an overlapping device turns the outline red");
                 placement.UpdateInventoryDrag(Point(-2, 0));
@@ -171,6 +204,52 @@ namespace MarblesECS.Editor
                 CheckHighlight(true, "returning to clear space turns the outline green again");
                 Check(context.Campaign.LayoutRevision == dragRevision && !Data(stock).Placed, "highlight checks leave the layout and inventory untouched");
                 Check(!placement.EndInventoryDrag(Point(2, 0)) && !Highlight(), "an invalid drop clears the outline and cancels the drag");
+                Check(!area.enabled, "an invalid drop hides the area immediately");
+
+                var offsetFootprint = context.Balance.Devices.Single(d => d.Id == 9008);
+                var originalFootprint = offsetFootprint.Copy();
+                offsetFootprint.SetPlacementSphere(.55f, .1f, 0, .24f);
+                Check(placement.BeginInventoryDrag(stock, Point(1.4f, 0)), "drag an offset footprint");
+                RefreshArea();
+                Check(!MaskAllows(area, 1.4f, 0), "the offset footprint blocks a position next to another device");
+                placement.RotateSelected(180);
+                placement.UpdateInventoryDrag(Point(1.4f, 0));
+                RefreshArea();
+                Check(MaskAllows(area, 1.4f, 0), "rotating the held footprint moves the exclusion");
+                CheckHighlight(true, "the rotated footprint and outline agree");
+                placement.CancelPlacement();
+                Check(!area.enabled, "cancel hides the placement area");
+                offsetFootprint.SetPlacementSphere(originalFootprint.PlacementOffsetX, originalFootprint.PlacementOffsetY,
+                    originalFootprint.PlacementOffsetZ, originalFootprint.PlacementRadius);
+
+                var campaign = context.Campaign;
+                var buildRules = campaign.Production;
+                campaign.Production = new ProductionSettings(DeviceSupply.OwnedInventory, true, false, true, true, false);
+                context.Campaign = campaign;
+                var buildRound = context.Round;
+                var liveRound = buildRound;
+                liveRound.Phase = (byte)RoundPhase.Playing;
+                context.Round = liveRound;
+                var marble = new MarbleKey(liveRound.RoundId, 1000);
+                Check(bridge.TrySpawn(new MarbleSpawnData
+                {
+                    Key = marble, Position = new Vector3(-1, .1f, 1), Rotation = Quaternion.identity,
+                    Quote = new ShotQuote(1, 1, .1f, 1, 1, 1)
+                }), "spawn a marble in the held device's path");
+                Check(placement.BeginInventoryDrag(stock, Point(-1, 1)), "start a drag during live production");
+                RefreshArea();
+                Check(!MaskAllows(area, -1, 1), "a live marble blocks placement in the area preview");
+                CheckHighlight(false, "the live placement outline is also blocked by the marble");
+                Check(bridge.TryMove(marble, new Vector3(-1, .1f, -1), Vector3.zero), "move the live marble");
+                RefreshArea();
+                Check(MaskAllows(area, -1, 1) && !MaskAllows(area, -1, -1),
+                    "the live exclusion follows the marble without a layout change");
+                placement.CancelPlacement();
+                bridge.Remove(marble);
+                context.Round = buildRound;
+                campaign.Production = buildRules;
+                context.Campaign = campaign;
+
                 Check(placement.BeginInventoryDrag(stock, Point(-1, 1)), "inventory drag can restart after an invalid drop");
                 placement.UpdateInventoryDrag(salePoint);
                 Check(!Highlight() && placement.LastFeedback.Contains("松开出售"), "hovering over sale shows the release hint");

@@ -14,13 +14,16 @@ namespace MarblesECS.Tests
         {
             var balance = GameBalanceLoader.Load();
             var definition = GameDaysLoader.Load(balance);
+            var configuredTargets = ConfigJson.Read(Resources.Load<TextAsset>("GameDays").text, "GameDays.json").Array("days")
+                .Select(row => ConfigFields.From(row, "Configured day"))
+                .ToDictionary(row => row.String("dayId"), row => row.Number("targetScore"));
             var training = definition.Days[4];
             Assert.That(training.DayId, Is.EqualTo("day4"));
-            Assert.That(training.TargetScore, Is.EqualTo(600));
+            Assert.That(training.TargetScore, Is.EqualTo(configuredTargets[training.DayId]));
             Assert.That(training.MarbleSupply.GroupBy(row => row.TypeId)
                 .Select(group => (group.Key, group.Sum(row => row.Count))), Is.EqualTo(new[]
             {
-                ("normal", 40), ("clotted", 30), ("slipstream", 30)
+                ("normal", 40), ("clotted", 30), ("corrupted", 30)
             }));
             Assert.That(training.Production.UsesTrainingStock, Is.True);
             Assert.That(training.Production.AllowDeviceReturn || training.Production.AllowDeviceSale, Is.False);
@@ -28,18 +31,18 @@ namespace MarblesECS.Tests
             Assert.That(training.TrainingStock.Select(row => (row.DeviceId, row.Count, row.RequiresPermanentPermission)), Is.EqualTo(new[]
             {
                 (9033u, 2, false), (9034u, 3, false), (9040u, 2, false), (9035u, 3, false),
-                (9037u, 2, false), (9038u, 2, false), (9018u, 1, true)
+                (9037u, 2, false), (9041u, 2, false), (9018u, 1, true)
             }));
             var hardened = definition.Days[5];
             Assert.That(hardened.DayId, Is.EqualTo("day5"));
-            Assert.That(hardened.TargetScore, Is.EqualTo(800));
+            Assert.That(hardened.TargetScore, Is.EqualTo(configuredTargets[hardened.DayId]));
             Assert.That(hardened.InitialBiomassScrap, Is.EqualTo(50));
             Assert.That(hardened.RequireMorningPrepBeforeLoadout, Is.True);
             Assert.That(hardened.DailyLoadout.MaxLoadoutTypeCount, Is.EqualTo(5));
             Assert.That(hardened.MarbleSupply.GroupBy(row => (row.TypeId, row.InitialShell))
                 .Select(group => (group.Key.TypeId, group.Sum(row => row.Count), group.Key.InitialShell)), Is.EqualTo(new[]
             {
-                ("normal", 45, 0), ("clotted", 20, 2), ("slipstream", 15, 0), ("hardened", 20, 6)
+                ("normal", 45, 0), ("clotted", 20, 2), ("corrupted", 15, 0), ("hardened", 20, 6)
             }));
             Assert.That(definition.DeviceUnlocks.Entries.Single(entry => entry.DeviceId == 9036).DayId, Is.EqualTo(training.DayId));
         }
@@ -118,6 +121,8 @@ namespace MarblesECS.Tests
             var broken = new List<DeviceBrokenEvent>();
             simulation.DeviceBroken += broken.Add;
             int wear = simulation.GetOwnedDevices().Single(peg => peg.InstanceId == first).RemainingDurability;
+            int expectedWear = wear, expectedScrap = 0;
+            var supply = simulation.Context.OriginalMarbleSupply;
             int replacement = 0;
             for (int i = 0; i < 100; i++)
             {
@@ -125,14 +130,20 @@ namespace MarblesECS.Tests
                 simulation.BeforePhysics(.01f, physics, Vector3.zero, Quaternion.identity);
                 Assert.That(simulation.TryGetMarble(physics.Last, out var marble), Is.True);
                 order.Add(marble.TypeId);
-                if (marble.InitialShell == 0 && broken.Count == 0) simulation.EnqueueContact(DeviceHit(physics.Last, first));
+                if (marble.InitialShell == 0 && broken.Count == 0)
+                {
+                    expectedWear = Math.Max(0, expectedWear - 1 - supply[i].Shell.ExtraDeviceDurabilityCost);
+                    expectedScrap++;
+                    simulation.EnqueueContact(DeviceHit(physics.Last, first));
+                }
                 simulation.EnqueueContact(SupplyScore(physics.Last, 0));
                 simulation.AfterPhysics(physics);
                 if (broken.Count == 1 && replacement == 0)
                 {
                     Assert.That(broken.Single().InstanceId, Is.EqualTo(first));
                     Assert.That(physics.TryGetDevicePose(first, out _), Is.False);
-                    Assert.That(simulation.Session.BiomassScrapBalance, Is.EqualTo(wear));
+                    Assert.That(expectedWear, Is.Zero);
+                    Assert.That(simulation.Session.BiomassScrapBalance, Is.EqualTo(expectedScrap));
                     Assert.That(Left(economy), Is.EqualTo(1));
                     Assert.That(simulation.TryInstallDevice(economy, 1, 0, 0, 0, out replacement), Is.True);
                     Assert.That(replacement, Is.Not.EqualTo(first));
@@ -175,7 +186,7 @@ namespace MarblesECS.Tests
             Assert.That(simulation.BeginRound(), Is.True);
             simulation.FireOnce();
             simulation.BeforePhysics(.01f, physics, Vector3.zero, Quaternion.identity);
-            simulation.EnqueueContact(SupplyScore(physics.Last, 600));
+            simulation.EnqueueContact(SupplyScore(physics.Last, simulation.Session.TargetScore));
             simulation.AfterPhysics(physics);
             Assert.That(simulation.CashOut(), Is.False);
             using (var saveLock = new FileStream(store.FilePath + ".lock", FileMode.Open, FileAccess.Write, FileShare.None))

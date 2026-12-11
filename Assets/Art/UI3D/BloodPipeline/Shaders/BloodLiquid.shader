@@ -7,6 +7,7 @@ Shader "Marbles/Blood Pipeline/Liquid"
         _Hatch ("Pattern (axial, spiral, chevron, cross)", Vector) = (.6,1,0,0)
         _FlowSpeed ("Flow speed", Range(0,3)) = .65
         _Suspension ("Suspended solids", Range(0,1)) = .25
+        _Inclusions ("Colored inclusions", Range(0,1)) = 0
         _PatternTex ("Suspended particles (repeat)", 2D) = "white" {}
         [HDR] _WarningColor ("Changeover lamp", Color) = (1,.54,.09,1)
         [PerRendererData] _Length ("Liquid length in metres", Float) = 1
@@ -29,7 +30,7 @@ Shader "Marbles/Blood Pipeline/Liquid"
             SAMPLER(sampler_PatternTex);
             CBUFFER_START(UnityPerMaterial)
                 float4 _Tint, _Ink, _Hatch, _WarningColor, _PatternTex_ST;
-                float _FlowSpeed, _Suspension, _Length, _WarningLevel, _Current;
+                float _FlowSpeed, _Suspension, _Inclusions, _Length, _WarningLevel, _Current;
             CBUFFER_END
 
             struct Input { float3 positionOS : POSITION; float3 normalOS : NORMAL; };
@@ -73,6 +74,7 @@ Shader "Marbles/Blood Pipeline/Liquid"
                 half streak = (.10 + .31 * (1 - _Suspension)) * pattern;
                 half3 body = lerp(_Tint.rgb, _Ink.rgb, streak + .045 * (drift + .65));
                 body *= SAMPLE_TEXTURE2D(_PatternTex, sampler_PatternTex, uv).rgb * (1 - .61 * clot);
+                body = lerp(body, _Ink.rgb, _Inclusions * smoothstep(.45, .9, cells));
                 half3 n = normalize(i.normalWS), view = normalize(i.viewWS);
                 half facing = saturate(dot(n, view));
                 half shoulder = saturate(dot(n, normalize(view + float3(.1, .95, -.15))));

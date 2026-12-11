@@ -14,14 +14,17 @@ namespace MarblesECS.Presentation
         private readonly Dictionary<int, DeviceViewHandle> transients = new Dictionary<int, DeviceViewHandle>();
         private readonly List<int> removed = new List<int>();
         private readonly HashSet<int> changedDurability = new HashSet<int>();
+        private readonly Dictionary<DeviceBody, MarbleContact> pendingImpacts = new Dictionary<DeviceBody, MarbleContact>();
         private int revision = -1;
         private int round = -1;
+        private bool impactFeedbackActive;
 
-        internal DevicePresentation(MarblePhysicsBridge bridge, SimulationContext context)
+        internal DevicePresentation(MarblePhysicsBridge bridge, SimulationContext context, bool listenForImpacts = true)
         {
             this.bridge = bridge;
             this.context = context;
             context.ChangedDeviceDurability = changedDurability;
+            SetImpactFeedbackActive(listenForImpacts);
         }
 
         internal DeviceViewHandle GetView(int id) => models.TryGetValue(id, out var entry) ? entry.Model : null;
@@ -30,6 +33,7 @@ namespace MarblesECS.Presentation
         internal void Sync()
         {
             SyncModels();
+            PlayPendingImpacts();
             var active = context.Transients;
             if (transients.Count == 0 && active.Count == 0) return;
             removed.Clear();
@@ -60,13 +64,52 @@ namespace MarblesECS.Presentation
             if (round != currentRound)
             {
                 round = currentRound;
-                foreach (var entry in models) SyncDurability(entry.Key, entry.Value.Model);
+                foreach (var entry in models)
+                {
+                    StopImpact(entry.Value.Model);
+                    SyncDurability(entry.Key, entry.Value.Model);
+                }
             }
             else
             {
                 foreach (int id in changedDurability) SyncDurability(id, GetView(id));
             }
             changedDurability.Clear();
+        }
+
+        internal void SetImpactFeedbackActive(bool active)
+        {
+            if (impactFeedbackActive == active) return;
+            impactFeedbackActive = active;
+            if (active) bridge.DeviceContacted += QueueImpact;
+            else
+            {
+                bridge.DeviceContacted -= QueueImpact;
+                pendingImpacts.Clear();
+                foreach (var entry in models.Values) StopImpact(entry.Model);
+            }
+        }
+
+        // Multiple contacts with the same device in one frame share one visual response.
+        private void QueueImpact(DeviceBody body, MarbleContact contact) => pendingImpacts[body] = contact;
+
+        private void PlayPendingImpacts()
+        {
+            foreach (var pair in pendingImpacts)
+            {
+                var body = pair.Key;
+                if (pair.Value.Key.RoundId != round || body == null || !body.isActiveAndEnabled ||
+                    !models.TryGetValue(body.InstanceId, out var entry) || entry.Body != body) continue;
+                var feedback = entry.Model?.ImpactFeedback;
+                if (feedback != null) feedback.PlayImpact();
+            }
+            pendingImpacts.Clear();
+        }
+
+        private static void StopImpact(DeviceViewHandle view)
+        {
+            var feedback = view?.ImpactFeedback;
+            if (feedback != null) feedback.StopImpact();
         }
 
         private void SyncLayout()
@@ -102,6 +145,7 @@ namespace MarblesECS.Presentation
                 if (!string.IsNullOrEmpty(body.LinkGroup))
                     view.Root.AddComponent<DeviceLinkView>().Initialize(body, bridge.PlacedDeviceBodies, GetModel);
                 view.InitializeAppearance(body.Resource.Prefab);
+                view.InitializeImpactFeedback(body.Resource.Prefab);
                 SyncDurability(body.InstanceId, view);
                 changedDurability.Remove(body.InstanceId);
                 view.Root.SetActive(true);
@@ -149,6 +193,7 @@ namespace MarblesECS.Presentation
 
         public void Dispose()
         {
+            SetImpactFeedbackActive(false);
             if (ReferenceEquals(context.ChangedDeviceDurability, changedDurability)) context.ChangedDeviceDurability = null;
             changedDurability.Clear();
             foreach (var view in transients.Values) view?.Dispose();

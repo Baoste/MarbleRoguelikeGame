@@ -173,6 +173,26 @@ namespace MarblesECS
         public float Range { get { _ = C; return definition.Range; } }
         public int RemainingDurability => DeviceDurabilitySystem.Remaining(C, Device);
         public int ShellRemaining => C.Manager.GetComponentData<MarbleShell>(ball).RemainingPoints;
+        public string MarbleTypeId => C.Manager.GetComponentData<MarbleShell>(ball).TypeId;
+
+        /// <summary>Returns a live, unshielded marble to its ordinary type while preserving its carried state.</summary>
+        public bool TryResetMarbleType()
+        {
+            var context = C;
+            if (!context.TryGetFlying(contact.Key, out var live) || live != ball) return false;
+            var shell = context.Manager.GetComponentData<MarbleShell>(ball);
+            if (shell.RemainingPoints > 0 || shell.TypeId == MarbleShell.NormalTypeId) return false;
+            context.Manager.SetComponentData(ball, default(MarbleShell));
+            if (shell.PassiveBounceScale != 1 && context.Physics is IMarblePhysicsCommands commands)
+                commands.SetProperties(contact.Key, AttributeRuntime.Properties(context, ball));
+            MarbleAppearanceSystem.TypeChanged(context, contact.Key, default);
+            MarkTriggered();
+            return true;
+        }
+
+        /// <summary>Shows a stationary transient from an authored prefab node at a world position.</summary>
+        public int TrySpawnVisual(string nodePath, Vector3 position, float seconds) =>
+            C.Transients.Spawn(C, sourceId, nodePath, position, Vector3.zero, seconds, null);
 
         // Run after the device's contact eligibility checks and before its ordinary visit or reward.
         public bool BlockRewardWithShell()
@@ -192,7 +212,7 @@ namespace MarblesECS
                 Device.NextTriggerAt > Time) return 0;
             var shell = context.Manager.GetComponentData<MarbleShell>(ball);
             if (shell.RemainingPoints == 0 || !BallInteractionSystem.MarkVisit(context, ball,
-                DeviceVisitKey.ForShellContact(sourceId), 0) || !DeviceDurabilitySystem.TryUse(context, deviceEntity)) return 0;
+                DeviceVisitKey.ForShellContact(sourceId), 0) || !DeviceDurabilitySystem.TryUse(context, deviceEntity, ball)) return 0;
 
             int before = shell.RemainingPoints;
             int removed = Math.Min(points, before);
@@ -204,16 +224,18 @@ namespace MarblesECS
         }
 
         public int HeldCount => HeldMotionSystem.Count(C, Device.InstanceId);
+        /// <summary>Can this device reserve one more individually paid release after its current holds?</summary>
+        public bool CanReserveHeldUse() => HeldMotionSystem.CanReserveUse(C, sourceId, RemainingDurability);
         public bool CanUseOnce(string key) => DeviceDurabilitySystem.CanUseOnce(C, deviceEntity, key);
         public bool TryUseOnce(string key)
-        { bool success = DeviceDurabilitySystem.TryUseOnce(C, deviceEntity, key); if (success) RecordRushTrigger(); return success; }
+        { bool success = DeviceDurabilitySystem.TryUseOnce(C, deviceEntity, key, ball); if (success) RecordRushTrigger(); return success; }
         public bool TryKeepActive(float seconds) => DeviceDurabilitySystem.KeepActive(C, deviceEntity, seconds);
         /// <summary>Accept one use for this callback. Trigger/Consume/TrySettle share the same use.</summary>
         public bool TryUse()
         {
             _ = C;
             if (hold != null) return true; // Completion of a previously accepted effect is not another use.
-            bool success = usageGranted || (usageGranted = DeviceDurabilitySystem.TryUse(C, deviceEntity));
+            bool success = usageGranted || (usageGranted = DeviceDurabilitySystem.TryUse(C, deviceEntity, ball));
             if (success) RecordRushTrigger(); return success;
         }
         public double TransportLockedUntil { get => Features.PortalLockedUntil; set { var f = Features; f.PortalLockedUntil = value; C.Manager.SetComponentData(ball, f); } }

@@ -228,6 +228,8 @@ C 使用世界坐标接触点，滞留完成使用装置的新位置。E 使用�
 
 无参数。为当前回调登记一次耐久作用；成功返回 `true`，不可用返回 `false`。同一回调重复调用共用一次登记。
 
+C 按当前血珠的 `extraDeviceDurabilityCost` 加扣耐久。E 在没有关联血珠的装置事件中按基础成本登记。只要仍有耐久，就允许最后一次已接受的作用完成，实际扣除最多为剩余耐久。
+
 C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd` 内直接返回 `true`，不再扣除。延后扣耐久的完成事件使用 `TryUseOnce`。
 
 不记录访问、设置冷却或施加倍率。C 的成功登记还遵循本回调的 RUSH 贡献规则。连续力的同名方法另见 [DeviceFieldContext](#field-tryuse)。
@@ -246,7 +248,7 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 
 参数：`key: string`，限制同 `CanUseOnce`。
 
-第一次成功登记扣一次耐久；同实例、同回合、同 key 再次调用返回 `true`，即使剩余耐久已经为 0。非法 key 或无法接受新作用返回 `false`。
+第一次成功登记扣基础耐久，并计入关联血珠的额外成本。同实例、同回合、同 key 再次调用返回 `true`，即使剩余耐久已经为 0。一批的额外成本取已成功受作用血珠中的最高值，后续成员只补差额。非法 key 或无法接受新作用返回 `false`。
 
 每个新批次使用不同 key；同一批的各成员及重试沿用同一 key。不要再用 `Trigger` / `TryUse` 对该次效果重复计数。恢复耐久不会清除已登记 key。
 
@@ -340,6 +342,7 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 | `BallId` | `string` | 只读 | 稳定 ID，格式为“回合:出生序号”；避免 64 位序号转换为 Lua 浮点数。 |
 | `Value` | `number` | 只读 | 当前 `BALL_BASE_VALUE`，含属性修正，不含 RUSH 临时加值。 |
 | `ShellRemaining` | `integer` | 只读 | 当前剩余外壳点数。普通珠和已破壳珠为 0。 |
+| `MarbleTypeId` | `string` | 只读 | 当前珠型 ID。读取净化后的血珠得到 `normal`。 |
 | `EffectiveValue` | `number` | 只读 | 当前基础价值加 RUSH 临时加值。 |
 | `DeviceScoreMultiplier` | `number` | 只读 | 球持有的装置倍率乘积，读取范围为 0–1000。 |
 | `EffectiveDeviceScoreMultiplier` | `number` | 只读 | 球持有的装置倍率乘以当前有效的全盘倍率，读取范围为 0–1000。 |
@@ -375,6 +378,9 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 | [AddRushContribution(amount)](#addrushcontribution) | `void` | 增加球的普通 RUSH 贡献。 |
 | [SetScoreRushContribution(amount)](#setscorerushcontribution) / [ClearScoreRushContribution()](#clearscorerushcontribution) | `void` | 设置 / 清除得分区固定贡献。 |
 | [SetAppearance(label, red, green, blue)](#setappearance) | `void` | 修改球文字和颜色。 |
+| [TryResetMarbleType()](#tryresetmarbletype) | `boolean` | 将无壳血珠恢复为普通类型。 |
+| [CanReserveHeldUse()](#canreservehelduse) | `boolean` | 查询现有逐珠释放预留成本后是否还可接纳一颗。 |
+| [TrySpawnVisual(nodePath, position, seconds)](#contact-tryspawnvisual) | `integer` | 在世界坐标播放静止的 Prefab 瞬态反馈。 |
 | [TryConsume(refund)](#tryconsume) / [TrySettleAmount(score)](#trysettleamount) | `boolean` | 消耗球 / 按最终金额结算球。 |
 | [AddBiomassScrap(value)](#addbiomassscrap) | `number` | 增加血肉残料，返回实际入账数量。 |
 | [Roll(probability)](#roll) | `boolean` | 概率抽取。 |
@@ -397,6 +403,24 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 `points` 是正整数。削减 `min(points, ShellRemaining)`，成功时从当前实例扣 1 耐久并同步外壳。回调限于实体碰撞或触发区域的 `OnContact`，以球、装置实例与固定步去重。方法跳过正在公共冷却的装置。削壳访问使用独立记录，无需预先调用 `Visit`、`Trigger` 或 `TryUse`。零壳、无耐久、参数非正、连线接触、逐球更新及延时回调返回 0。扣到最后一次耐久时，本次削壳先完成，实例随后进入原有的耗尽清理。
 
 削壳保留球的运动和价值。耐久登记直接走底层扣除，避开通用倍率、RUSH 和普通收益访问。破凝钉用 `api:TryDamageShell(2)`，全部破壳可用 `api:TryDamageShell(api.ShellRemaining)`。复制、分出和等分请求在父球仍带壳时拒绝提交，成功生成的子珠继承父珠类型，出生壳值为 0。PhysX 接触在同一固定步内按子步顺序处理，同子步沿用优先级和目标 ID 排序。出口仍在当步的装置效果处理完成后结算。
+
+<a id="tryresetmarbletype"></a>
+
+### TryResetMarbleType() → boolean
+
+将活动的无壳血珠恢复为普通类型，清除原类型附带的耐久成本及表层。保留当前价值、倍率、属性修正、刚体、速度、位置和文字。血珠已是普通类型、仍带壳或已离场时返回 `false`。成功后登记作用历史，由脚本另行登记耐久。过滤器先确认珠型和剩余耐久，净化成功后调用 `TryUse()`，净化使用普通成本。
+
+<a id="contact-tryspawnvisual"></a>
+
+### TrySpawnVisual(nodePath, position, seconds) → integer
+
+在 `position` 播放 Prefab 下的静止模板 `nodePath`，时长 `seconds` 与 [瞬态 API](#deviceeventcontext-tryscheduletransient) 相同。若装置耗尽后仍需完成反馈，可用 `TryKeepActive` 保留相应窗口。该方法只登记视觉反馈，返回效果 ID，失败返回 0。
+
+<a id="canreservehelduse"></a>
+
+### CanReserveHeldUse() → boolean
+
+逐珠付费释放的装置可在接纳前调用。按当前留置的活球预估已承诺的基础和额外耐久，仍有至少 1 点可用或耐久无限时返回 `true`。仅查询，释放成功后用 `TryUseOnce` 登记实际成本。
 
 <a id="trigger"></a>
 
@@ -722,7 +746,7 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 
 ### TryUse() → boolean
 
-无参数。为当前球的一次连续区域作用登记耐久；同一回调及连续停留中重复调用不重复扣，离开后重入可扣一次。无法登记时返回 false，脚本应结束本次施力。
+无参数。为当前球的一次连续区域作用登记耐久，按当前珠型计入额外成本。同一回调及连续停留中重复调用不重复扣，离开后重入可扣一次。无法登记时返回 false，脚本应结束本次施力。
 
 Lua 必须先判断区域，再在区域内调用该方法。引擎依据持续调用记录进入状态；它不会自动根据 Range 判断离开。已按整体激活登记的持续效果无需每球再扣一次。
 
@@ -945,7 +969,7 @@ destination.Position
 
 上述运动接口不隐式扣耐久。成功的运动、滞留或限时修正会登记作用历史。成功即时运动会让本逻辑步后续逐球更新跳过该球。需要按有效作用计费时，可先用 `TryPrepareTrigger()` 验证触发条件，运动成功后用 `TryUse()` 登记一次使用。强弹器和减速器都使用这条路径。
 
-滑流表现包从已经提交的效果收到 `OnPassiveBounceChanged(typeId, remainingSeconds)`。表现 Lua 返回尾迹保留秒数和缩短效果的播放秒数，播放最多持续到模拟效果结束。`OnSpawn(typeId)` 返回常规尾迹保留秒数及开始发射尾迹所需的最低速度。
+配置了尾迹的表现包从已经提交的效果收到 `OnPassiveBounceChanged(typeId, remainingSeconds)`。表现 Lua 返回尾迹保留秒数和缩短效果的播放秒数，播放最多持续到模拟效果结束。`OnSpawn(typeId)` 返回常规尾迹保留秒数及开始发射尾迹所需的最低速度。
 
 <a id="deviceendpoint"></a>
 

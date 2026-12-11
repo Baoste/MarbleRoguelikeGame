@@ -24,6 +24,9 @@ namespace MarblesECS.PhysX
         public int ActiveBodyCount => bodies.Count;
         public int PooledBodyCount => pool.Count;
 
+        // Direct device entries, already deduplicated per marble visit by ReportDevice.
+        internal event Action<DeviceBody, MarbleContact> DeviceContacted;
+
         public MarblePhysicsBridge(Scene scene, GameObject prefab, PhysicMaterial material, Action<MarbleContact> onContact,
             bool createVisuals = true)
         {
@@ -63,10 +66,12 @@ namespace MarblesECS.PhysX
             return true;
         }
 
-        internal void Report(MarbleContact contact)
+        internal void Report(MarbleContact contact, DeviceBody device = null)
         {
+            if (disposed || !bodies.ContainsKey(contact.Key)) return;
             contact.PhysicsSubstep = physicsSubstep;
-            if (!disposed && bodies.ContainsKey(contact.Key)) onContact?.Invoke(contact);
+            onContact?.Invoke(contact);
+            if (device != null) DeviceContacted?.Invoke(device, contact);
         }
 
         internal void NotifyDestroyed(MarbleKey key, MarbleBody view)
@@ -96,9 +101,11 @@ namespace MarblesECS.PhysX
             if (hiddenBoardObjects.Count > 0 || boardLayoutRoot != null) RemoveBoardLayout();
             if (collisionPinPhysicsMaterial) DestroyLayoutObject(collisionPinPhysicsMaterial);
             collisionPinPhysicsMaterial = null;
-            deviceAvailable = useDevice = canCompleteDevice = null;
+            deviceAvailable = canCompleteDevice = null;
+            useDevice = null;
             recordDeviceEffect = null;
             deviceCallbacks = null;
+            DeviceContacted = null;
             orderedFieldBodies.Invalidate();
             disposed = true;
         }

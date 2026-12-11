@@ -35,6 +35,7 @@ namespace MarblesECS
         public bool chapterTwoUnlocked;
         public uint[] purchasedDeviceIds = Array.Empty<uint>();
         public uint[] fixedDeviceIds = Array.Empty<uint>();
+        public string[] unlockedProductionToolIds = Array.Empty<string>();
         // Each record is both a clear and its claimed reward, including zero-value rewards.
         public DayClear[] clears = Array.Empty<DayClear>();
 
@@ -43,6 +44,14 @@ namespace MarblesECS
             var updated = NextRevision();
             updated.companyScripBalance -= price;
             updated.purchasedDeviceIds = purchasedDeviceIds.Append(id).ToArray();
+            return updated;
+        }
+
+        internal ChapterSaveData WithProductionToolPurchase(string id, long price)
+        {
+            var updated = NextRevision();
+            updated.companyScripBalance -= price;
+            updated.unlockedProductionToolIds = unlockedProductionToolIds.Append(id).ToArray();
             return updated;
         }
 
@@ -90,7 +99,8 @@ namespace MarblesECS
                 runSeed = (uint)ReadInteger(record, "runSeed", uint.MaxValue),
                 randomState = (uint)ReadInteger(record, "randomState", uint.MaxValue),
                 purchasedDeviceIds = ReadIds(record, "purchasedDeviceIds"),
-                fixedDeviceIds = ReadIds(record, "fixedDeviceIds")
+                fixedDeviceIds = ReadIds(record, "fixedDeviceIds"),
+                unlockedProductionToolIds = ReadProductionToolIds(record)
             };
             if (save.revision < 1 || string.IsNullOrWhiteSpace(save.sequenceId) || string.IsNullOrWhiteSpace(save.dayId))
                 throw record.Error("revision / sequenceId / dayId");
@@ -141,6 +151,21 @@ namespace MarblesECS
                 if (!(values[i] is double number) || number < 1 || number > uint.MaxValue || number != Math.Truncate(number) ||
                     !seen.Add((uint)number)) throw record.Error($"{field}[{i}]");
                 ids[i] = (uint)number;
+            }
+            return ids;
+        }
+
+        private static string[] ReadProductionToolIds(ConfigFields record)
+        {
+            const string field = "unlockedProductionToolIds";
+            var values = record.Array(field, optional: true);
+            var ids = new string[values.Count];
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < values.Count; i++)
+            {
+                if (!(values[i] is string id) || string.IsNullOrWhiteSpace(id) || !seen.Add(id))
+                    throw record.Error($"{field}[{i}]");
+                ids[i] = id;
             }
             return ids;
         }

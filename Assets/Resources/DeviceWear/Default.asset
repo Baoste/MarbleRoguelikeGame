@@ -26,37 +26,25 @@ MonoBehaviour:
     Tint: {r: 0.91, g: 0.88, b: 0.84, a: 1}
     Brightness: 0.76
     Roughness: 0.66
-    OutlineColor: {r: 0, g: 0, b: 0, a: 0}
-    OutlineMin: 0
-    OutlineMax: 0
-    OutlineFrequency: 0
+    WarningTint: {r: 0, g: 0, b: 0, a: 0}
   medium:
     MaskCutoff: 0.6
     Amount: 0.78
     Tint: {r: 0.83, g: 0.78, b: 0.72, a: 1}
     Brightness: 0.66
     Roughness: 0.77
-    OutlineColor: {r: 0, g: 0, b: 0, a: 0}
-    OutlineMin: 0
-    OutlineMax: 0
-    OutlineFrequency: 0
+    WarningTint: {r: 0, g: 0, b: 0, a: 0}
   heavy:
     MaskCutoff: 0.39
     Amount: 0.89
     Tint: {r: 0.75, g: 0.69, b: 0.66, a: 1}
     Brightness: 0.57
     Roughness: 0.87
-    OutlineColor: {r: 1, g: 0.09, b: 0.05, a: 1}
-    OutlineMin: 0.25
-    OutlineMax: 0.7
-    OutlineFrequency: 0.65
+    WarningTint: {r: 1, g: 0.09, b: 0.05, a: 0.85}
   critical:
     MaskCutoff: 0.19
     Amount: 0.96
     Tint: {r: 0.65, g: 0.6, b: 0.59, a: 1}
     Brightness: 0.48
     Roughness: 0.94
-    OutlineColor: {r: 1, g: 0.06, b: 0.035, a: 1}
-    OutlineMin: 0.4
-    OutlineMax: 1
-    OutlineFrequency: 1.6
+    WarningTint: {r: 1, g: 0.06, b: 0.035, a: 0.97}

@@ -1,0 +1,7 @@
+{
+  "name": "污染血珠",
+  "shortName": "污染珠",
+  "gaugeMaterial": "Gauge.mat",
+  "gaugeIcon": "Icon.png",
+  "description": "暗红色血珠中带有黄绿色杂质。正常产生装置收益，生效时额外损耗装置耐久，可用过滤器净化。"
+}

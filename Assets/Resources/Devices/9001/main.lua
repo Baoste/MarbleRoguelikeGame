@@ -2,7 +2,7 @@
 -- Parameter maps to game/device.json.Value. Hold and launch are independent capabilities.
 function OnContact(api)
     -- Reserve enough remaining releases for already-held balls without spending on admission.
-    if api.RemainingDurability >= 0 and api.HeldCount >= api.RemainingDurability then return end
+    if not api:CanReserveHeldUse() then return end
     if not api:TryPrepareTrigger(0) then return end
     api.Motion:TryHold(api.Parameter)
 end

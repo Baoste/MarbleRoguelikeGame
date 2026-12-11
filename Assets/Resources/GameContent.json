@@ -402,7 +402,8 @@
         9037,
         9038,
         9039,
-        9040
+        9040,
+        9041
     ],
     "RushThreshold": 100.0,
     "FlowValueExponent": 1.15,

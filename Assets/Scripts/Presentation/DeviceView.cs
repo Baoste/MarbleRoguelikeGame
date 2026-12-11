@@ -70,6 +70,7 @@ namespace MarblesECS.Presentation
     {
         public GameObject Root { get; private set; }
         internal DeviceAppearance Appearance { get; private set; }
+        internal ImpactScaleFeedback ImpactFeedback { get; private set; }
 
         internal DeviceViewHandle(GameObject root) => Root = root;
 
@@ -83,12 +84,20 @@ namespace MarblesECS.Presentation
             catch (Exception error) { Debug.LogException(error, Root); }
         }
 
+        internal void InitializeImpactFeedback(GameObject prefab)
+        {
+            // Root contains the copied renderers. Physics uses a separate hierarchy from the same prefab.
+            ImpactFeedback = Root.AddComponent<ImpactScaleFeedback>();
+            ImpactFeedback.CopySettingsFrom(prefab.GetComponent<ImpactScaleFeedback>());
+        }
+
         public void Dispose()
         {
             var root = Root;
             Root = null;
             if (Appearance != null) Appearance.Release();
             Appearance = null;
+            ImpactFeedback = null;
             if (root == null) return;
             root.SetActive(false);
             if (Application.isPlaying) Object.Destroy(root);

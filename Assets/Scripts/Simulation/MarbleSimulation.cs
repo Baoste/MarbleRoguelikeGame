@@ -94,7 +94,8 @@ namespace MarblesECS
             context.StepSeconds = 0;
             if (physics is IMarbleDeviceScriptBinding binding) binding.BindDeviceCallbacks(context.DeviceScripts);
             if (physics is IMarbleDeviceUsageSink usage)
-                usage.BindDeviceUsage(id => DeviceDurabilitySystem.CanRun(context, id), id => DeviceDurabilitySystem.TryUse(context, id));
+                usage.BindDeviceUsage(id => DeviceDurabilitySystem.CanRun(context, id),
+                    (id, key) => DeviceDurabilitySystem.TryUse(context, id, key));
             if (physics is IMarbleDeviceInteractionSink interaction)
                 interaction.BindDeviceInteraction(id => DeviceScriptSystem.CanComplete(context, id));
             if (physics is IMarbleDeviceEffectSink effects)

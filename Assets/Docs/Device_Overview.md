@@ -1,6 +1,6 @@
 # 装置一览
 
-当前共 41 种，普通 18、罕见 18、稀有 5、传奇 0。
+当前共 42 种，普通 19、罕见 18、稀有 5、传奇 0。
 
 | 稀有度 | Metadata rarity | 缺省血肉残料安装价 | 档位抽取权重 |
 |---|---|---:|---:|
@@ -28,6 +28,7 @@
 | 9036 | 重型破凝器 | 普通 | 6 | 10 | 通关 Day 5（`day4`）后解锁。实体命中清空壳值，实际削壳时扣 1 耐久。 |
 | 9037 | 强弹器 | 普通 | 12 | 30 | 通关 Day 3（`day2`）后解锁。沿盘面反射并提高出射速度，有效改速时扣 1 耐久。 |
 | 9038 | 减速器 | 普通 | 12 | 25 | 通关 Day 4（`day3`）后解锁。降低盘面下行分量，短时恢复低弹性珠的部分被动弹性，有效减速时扣 1 耐久。 |
+| 9041 | 过滤器 | 普通 | 8 | 20 | 通关 Day 3（`day2`）后解锁。`Strength=1`，每批净化 1 颗污染血珠。`Value=1`，每批回收 1 份血肉残料。 |
 
 `DeviceRarityRules.cs` 保存缺省安装价和默认抽取权重。章节的工票解锁价取 `companyScripPrice` 或 `defaultCompanyScripPrice`。随机商店的 `shopDrawCost` 是每次抽取的工票价。大胃袋按四档稀有度分别获得 +2/+4/+6/+8 成长。
 
@@ -70,17 +71,17 @@
 | 9027 | 星星灯 | 稀有 | 23 | - |
 | 9031 | 台球 | 稀有 | 23 | - |
 
-## 装置磨损与描边
+## 装置磨损与耐久预警
 
-在 Project 窗口选择 `Resources/DeviceWear/Default.asset`。Inspector 中的 **Remaining Durability Thresholds** 设置分段，**Light / Medium / Heavy / Critical** 分别设置遮罩截断值、混合强度、色调、明度和目标粗糙度。降低 **Mask Cutoff** 会显现更多灰阶区域。**Outline Color** 的 Alpha 乘以 **Outline Min / Max**，**Outline Frequency** 以 Hz 为单位。将 **Outline Max** 设为 0 可关闭该阶段的描边。
+在 Project 窗口选择 `Resources/DeviceWear/Default.asset`。Inspector 中的 **Remaining Durability Thresholds** 设置分段，**Light / Medium / Heavy / Critical** 分别设置遮罩截断值、混合强度、色调、明度和目标粗糙度。降低 **Mask Cutoff** 会显现更多灰阶区域。**Warning Tint** 设置整个表面的预警色，Alpha 控制混合强度，设为 0 可关闭该阶段的变色。
 
-| 剩余耐久 | 磨损 | 描边 |
+| 剩余耐久 | 磨损 | 表面预警色 |
 |---|---|---|
 | 75%～100%（含 75%） | 无 | 无 |
 | 大于 50% 且低于 75% | 轻度 | 无 |
 | 大于 25% 且不超过 50% | 中度 | 无 |
-| 大于 10% 且不超过 25% | 重度 | 红色 0.65 Hz |
-| 0%～10%（含 10%） | 极重度 | 红色 1.6 Hz |
+| 大于 10% 且不超过 25% | 重度 | 红色 |
+| 0%～10%（含 10%） | 极重度 | 红色加重 |
 
 共用的 Damage Mask 使用线性灰度，白色区域最早显现。默认使用各网格局部空间的 **Triplanar**。需要减少采样时，可将 Profile 的 **Projection** 切换为 **UV**，沿用材质的 Base Map UV。特殊装置在 `Resources/Devices/<id>/prefab.prefab` 根节点添加 **Device Wear Override**，按需填独立遮罩、投影和 Tiling。自定义遮罩的 Import Settings 关闭 **sRGB (Color Texture)**，连续平铺的纹理使用 **Repeat** 和 Mip Maps。
 
@@ -92,8 +93,8 @@
 | `_DamageMask` | 灰度遮罩，采样 R 通道 |
 | `_DamageSettings` | 依次为遮罩截断值、混合强度、Tiling、投影模式（0 为 Triplanar，1 为 UV） |
 | `_DamageColor` / `_DamageBrightness` / `_DamageRoughness` | 磨损区域的色调、明度和目标粗糙度 |
-| `_OutlineColor` / `_OutlinePulse` | 描边颜色与最小强度、最大强度、频率。QuickOutline 在 GPU 上读取 `_Time.y` 计算呼吸 |
+| `_WearWarningTint` | 整个表面的预警色，Alpha 控制混合强度。默认值为 `(0,0,0,0)` |
 
-同一装置依次优先显示非法放置、合法放置、悬停和耐久描边。交互结束后取当前耐久阶段。耐久刷新由 ECS 记录的实例变化驱动，换回合时同步一次。满耐久使用材质默认值，带 Property Block 的渲染器离开 SRP Batcher。无磨损阶段跳过遮罩采样，有磨损的像素额外使用三次 Triplanar 采样或一次 UV 采样。描边沿用 QuickOutline 的 Mask 和 Fill 两次绘制。[Unity SRP Batcher 文档](https://docs.unity3d.com/cn/2022.3/Manual/SRPBatcher.html)
+交互描边按非法放置、合法放置、悬停的顺序决定优先级。预警色随当前耐久阶段显示。耐久刷新由 ECS 记录的实例变化驱动，换回合时同步一次。满耐久使用材质默认值，带 Property Block 的渲染器离开 SRP Batcher。无磨损阶段跳过遮罩采样，有磨损的像素额外使用三次 Triplanar 采样或一次 UV 采样。交互描边沿用 QuickOutline 的 Mask 和 Fill 两次绘制。[Unity SRP Batcher 文档](https://docs.unity3d.com/cn/2022.3/Manual/SRPBatcher.html)
 
 释放视图会清除 Property Block、描边和交互状态。若视图由对象池管理，在归还时调用 `DeviceAppearance.Release`，绑定到新装置时调用 `Initialize` 后同步新实例的当前耐久。

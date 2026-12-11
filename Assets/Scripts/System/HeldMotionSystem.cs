@@ -53,6 +53,20 @@ namespace MarblesECS
             return count;
         }
 
+        internal static bool CanReserveUse(SimulationContext c, int sourceId, int available)
+        {
+            if (available <= 0) return available < 0;
+            using var balls = c.SnapshotMarbles();
+            foreach (var ball in balls.Items)
+            {
+                if (!c.Manager.HasComponent<HeldMotion>(ball) ||
+                    c.Manager.GetComponentData<HeldMotion>(ball).SourceId != sourceId || !Live(c, ball)) continue;
+                available -= 1 + DeviceDurabilitySystem.ExtraCost(c, ball);
+                if (available <= 0) return false;
+            }
+            return true;
+        }
+
         // Snapshot the original group so a completion that starts another hold is not released twice.
         internal static int Release(SimulationContext c, int sourceId)
         {

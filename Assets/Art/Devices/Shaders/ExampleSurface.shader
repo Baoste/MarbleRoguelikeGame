@@ -14,6 +14,7 @@ Shader "Marbles/Devices/ExampleSurface"
         [HideInInspector] _DamageColor("Damage Color", Color) = (1,1,1,1)
         [HideInInspector] _DamageBrightness("Damage Brightness", Float) = 1
         [HideInInspector] _DamageRoughness("Damage Roughness", Range(0,1)) = 1
+        [HideInInspector] _WearWarningTint("Wear Warning Tint", Color) = (0,0,0,0)
     }
     SubShader
     {

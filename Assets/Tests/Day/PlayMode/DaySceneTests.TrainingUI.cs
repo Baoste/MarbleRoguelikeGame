@@ -98,7 +98,7 @@ namespace MarblesECS.Tests
             Assert.That(prep.IsReading, Is.True);
             var note = prep.GetComponentsInChildren<TextMeshProUGUI>().Single(label => label.name == "Note Text");
             Assert.That(note.text, Does.Contain("普通珠 45 颗").And.Contain("凝血珠 20 颗")
-                .And.Contain("滑流珠 15 颗").And.Contain("硬化珠 20 颗").And.Contain("800 分"));
+                .And.Contain("污染珠 15 颗").And.Contain("硬化珠 20 颗").And.Contain($"{game.CurrentDayDefinition.TargetScore} 分"));
             Canvas.ForceUpdateCanvases();
             note.ForceMeshUpdate();
             Assert.That(note.isTextOverflowing, Is.False);

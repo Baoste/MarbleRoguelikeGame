@@ -15,6 +15,7 @@ namespace MarblesECS
         internal readonly GameContent Content;
         internal BloodProgressionDefinition BloodProgression;
         internal OriginalMarble[] OriginalMarbleSupply = Array.Empty<OriginalMarble>();
+        internal bool HasMarbleSupply => OriginalMarbleSupply.Length > 0;
         internal float BloodCapacity => BloodProgression?.InitialBlood ?? Tuning.BloodCapacity;
         internal readonly Entity RoundEntity, PlayerEntity, LauncherEntity, BoardEntity;
         internal readonly EntityQuery MarbleQuery;
@@ -70,7 +71,7 @@ namespace MarblesECS
         internal bool HasProductionFeature(ProductionFeature feature) => (Campaign.DisabledFeatures & feature) == 0;
 
         internal bool CanResumeFiring(RoundData round) => round.Phase == (byte)RoundPhase.Draining &&
-            !round.SettlementComplete && !round.CashoutRequested && !Campaign.Production.RequiresFullSupply;
+            !round.SettlementComplete && !round.CashoutRequested && !HasMarbleSupply;
 
         internal void PublishScore(MarbleScoreEvent score, long creditedScore, MarbleContact contact)
         {

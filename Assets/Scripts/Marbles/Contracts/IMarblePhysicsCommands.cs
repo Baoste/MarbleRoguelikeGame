@@ -33,7 +33,7 @@ namespace MarblesECS
     /// <summary>Optional physics adapter hook for shared per-instance gameplay availability and usage.</summary>
     public interface IMarbleDeviceUsageSink
     {
-        void BindDeviceUsage(System.Func<int, bool> available, System.Func<int, bool> tryUse);
+        void BindDeviceUsage(System.Func<int, bool> available, System.Func<int, MarbleKey, bool> tryUse);
         void RefreshDeviceAvailability();
     }
     public interface IMarbleDeviceInteractionSink

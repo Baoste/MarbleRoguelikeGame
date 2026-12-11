@@ -34,7 +34,6 @@ internal sealed class BloodBatchGauge : MonoBehaviour
     private Quaternion valveRest;
     private Color warningColor;
     private MaterialPropertyBlock lensProperties, levelProperties;
-    private string groupStatus, dailyStatus;
 
     internal TMP_Text Progress => progress;
 
@@ -94,11 +93,7 @@ internal sealed class BloodBatchGauge : MonoBehaviour
             }
             UpdatePreview(row, remaining, hasNext);
             if (rowChanged) levelLiquid.sharedMaterial = MarbleGaugeAppearance.For(entries[Mathf.Min(row, entries.Count - 1)].TypeId).LiquidMaterial;
-            if (reset || fired != launched)
-            {
-                dailyStatus = $"全天发射  {fired}/{total}";
-                if (groupStatus == null) progress.text = dailyStatus;
-            }
+            if (reset || fired != launched) progress.text = $"全天发射  {fired}/{total}";
             index = row;
             launched = fired;
             roundId = snapshot.RoundId;
@@ -160,8 +155,8 @@ internal sealed class BloodBatchGauge : MonoBehaviour
         offset.x = nextIcon.enabled ? 19 : 0;
         next.rectTransform.offsetMin = offset;
         string signal = level == 2 ? "!!" : level == 1 ? "!" : "";
-        next.text = hasNext ? $"下批{signal} {upcoming.Name} · 余 {remaining:D2} 颗"
-            : remaining > 0 ? $"FINAL  最终批 · 余 {remaining:D2} 颗" : "EMPTY  原料耗尽";
+        next.text = hasNext ? $"下一段{signal} {upcoming.Name} · 余 {remaining:D2} 颗"
+            : remaining > 0 ? $"FINAL  最后一段 · 余 {remaining:D2} 颗" : "EMPTY  原料耗尽";
         next.color = level > 0 ? Amber : Ivory;
         warningColor = upcoming?.WarningColor ?? Amber;
         lastSignal = -1;
@@ -183,13 +178,6 @@ internal sealed class BloodBatchGauge : MonoBehaviour
         lastSignal = signal;
         lensProperties.SetColor(LensColor, Color.Lerp(Unlit, warningColor * 1.8f, signal));
         signalLamp.SetPropertyBlock(lensProperties);
-    }
-
-    internal void SetProductionStatus(string status)
-    {
-        if (status == groupStatus) return;
-        groupStatus = status;
-        progress.text = status ?? dailyStatus;
     }
 
     internal void Hide()

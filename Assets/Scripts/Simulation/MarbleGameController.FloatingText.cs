@@ -34,6 +34,7 @@ namespace MarblesECS.PhysX
 
         private void OnEnable()
         {
+            devicePresentation?.SetImpactFeedbackActive(true);
             if (floatingText != null && IsReady) simulation.Context.FloatingText = floatingText.Events;
         }
 

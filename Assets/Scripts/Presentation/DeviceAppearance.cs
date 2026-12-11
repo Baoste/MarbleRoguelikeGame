@@ -5,7 +5,10 @@ using UnityEngine;
 namespace MarblesECS.Presentation
 {
     [Flags]
-    internal enum DeviceOutlineReason { Hover = 1, ValidPlacement = 2, InvalidPlacement = 4 }
+    internal enum DeviceOutlineReason
+    {
+        Hover = 1, ValidPlacement = 2, InvalidPlacement = 4, RepairTarget = 8, ToolWarning = 16
+    }
 
     [DisallowMultipleComponent]
     internal sealed class DeviceAppearance : MonoBehaviour
@@ -16,6 +19,7 @@ namespace MarblesECS.Presentation
         private static readonly int DamageColor = Shader.PropertyToID("_DamageColor");
         private static readonly int DamageBrightness = Shader.PropertyToID("_DamageBrightness");
         private static readonly int DamageRoughness = Shader.PropertyToID("_DamageRoughness");
+        private static readonly int WearWarningTint = Shader.PropertyToID("_WearWarningTint");
         private static readonly Color ValidOutline = new Color(.2f, 1f, .35f);
         private static readonly Color InvalidOutline = new Color(1f, .15f, .12f);
         private static readonly List<Material> materialScratch = new List<Material>();
@@ -28,7 +32,6 @@ namespace MarblesECS.Presentation
         private float tiling;
         private DeviceWearProjection projection;
         private float durability = -1f;
-        private DeviceWearProfile.Stage stage;
         private bool hasWearBlock, wearFailed, outlineFailed;
         private DeviceOutlineReason requestedOutline;
         private QuickOutline outline;
@@ -42,7 +45,6 @@ namespace MarblesECS.Presentation
             mask = settings && settings.Mask ? settings.Mask : profile.Mask;
             projection = settings ? settings.Projection(profile) : profile.Projection;
             tiling = settings ? settings.Tiling(profile, projection) : profile.Tiling(projection);
-            if (!mask) return;
 
             foreach (var source in sources)
             {
@@ -63,20 +65,18 @@ namespace MarblesECS.Presentation
             float value = limit < 0 ? 1f : limit == 0 ? 0f : Mathf.Clamp01((float)remaining / limit);
             if (durability == value) return;
             durability = value;
-            stage = profile ? profile.Evaluate(value) : default;
             if (!wearFailed && wearRenderers.Count != 0)
             {
-                try { ApplyWear(); }
+                try { ApplyWear(profile.Evaluate(value)); }
                 catch (Exception error)
                 {
                     wearFailed = true;
                     Debug.LogException(error, this);
                 }
             }
-            ApplyOutline();
         }
 
-        private void ApplyWear()
+        private void ApplyWear(DeviceWearProfile.Stage stage)
         {
             if (durability >= 1f)
             {
@@ -86,7 +86,8 @@ namespace MarblesECS.Presentation
             wearBlock ??= new MaterialPropertyBlock();
             wearBlock.Clear();
             wearBlock.SetFloat(Durability01, durability);
-            if (stage.Amount > 0f)
+            wearBlock.SetColor(WearWarningTint, stage.WarningTint);
+            if (mask && stage.Amount > 0f)
             {
                 wearBlock.SetTexture(DamageMask, mask);
                 wearBlock.SetVector(DamageSettings, new Vector4(stage.MaskCutoff, stage.Amount, tiling, (float)projection));
@@ -115,6 +116,13 @@ namespace MarblesECS.Presentation
             SetOutlineRequests((requestedOutline & ~(DeviceOutlineReason.ValidPlacement | DeviceOutlineReason.InvalidPlacement)) |
                 (valid ? DeviceOutlineReason.ValidPlacement : DeviceOutlineReason.InvalidPlacement));
 
+        internal void SetProductionToolOutline(bool? canRepair)
+        {
+            var requests = requestedOutline & ~(DeviceOutlineReason.RepairTarget | DeviceOutlineReason.ToolWarning);
+            if (canRepair.HasValue) requests |= canRepair.Value ? DeviceOutlineReason.RepairTarget : DeviceOutlineReason.ToolWarning;
+            SetOutlineRequests(requests);
+        }
+
         private void SetOutlineRequests(DeviceOutlineReason requests)
         {
             if (requestedOutline == requests) return;
@@ -127,20 +135,20 @@ namespace MarblesECS.Presentation
             if (sources == null || outlineFailed) return;
             try
             {
-                if ((requestedOutline & DeviceOutlineReason.InvalidPlacement) != 0) ShowOutline(InvalidOutline);
-                else if ((requestedOutline & DeviceOutlineReason.ValidPlacement) != 0) ShowOutline(ValidOutline);
+                if ((requestedOutline & (DeviceOutlineReason.InvalidPlacement | DeviceOutlineReason.ToolWarning)) != 0)
+                    ShowOutline(InvalidOutline);
+                else if ((requestedOutline & (DeviceOutlineReason.ValidPlacement | DeviceOutlineReason.RepairTarget)) != 0)
+                    ShowOutline(ValidOutline);
                 else if ((requestedOutline & DeviceOutlineReason.Hover) != 0) ShowOutline(QuickOutline.HoverColor);
-                else if (stage.OutlineMax > 0f && stage.OutlineColor.a > 0f)
-                    ShowOutline(stage.OutlineColor, Mathf.Min(stage.OutlineMin, stage.OutlineMax), stage.OutlineMax, stage.OutlineFrequency);
                 else outline?.SetVisible(false);
             }
             catch (Exception error) { DisableOutline(error); }
         }
 
-        private void ShowOutline(Color color, float minimum = 1f, float maximum = 1f, float frequency = 0f)
+        private void ShowOutline(Color color)
         {
             outline ??= new QuickOutline(gameObject, sources);
-            outline.Show(color, new Vector4(minimum, maximum, frequency, 0f));
+            outline.Show(color);
         }
 
         internal void RefreshOutlineVisibility()
@@ -167,7 +175,6 @@ namespace MarblesECS.Presentation
             profile = null;
             mask = null;
             durability = -1f;
-            stage = default;
             requestedOutline = default;
             wearFailed = outlineFailed = false;
         }

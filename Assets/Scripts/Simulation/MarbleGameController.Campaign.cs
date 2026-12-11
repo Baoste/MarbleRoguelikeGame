@@ -13,7 +13,8 @@ namespace MarblesECS.PhysX
         public SessionSnapshot Session => !IsReady ? default : simulation.Session;
         public DailyLoadoutSnapshot DailyLoadout => IsReady ? simulation.DailyLoadout : default;
         public bool LoadoutConfirmed => IsReady && simulation.LoadoutConfirmed;
-        public bool CanInstallDevices => IsReady && !Paused && !RequiresRestart && simulation.CanInstallDevices;
+        public bool CanInstallDevices => IsReady && !Paused && !RequiresRestart && !ProductionToolCapturesInput &&
+            simulation.CanInstallDevices;
         public event Action<DeviceBrokenEvent> DeviceBroken;
 
         private bool IsSimulationRunning => simulation.CanSimulateProduction;
@@ -28,7 +29,7 @@ namespace MarblesECS.PhysX
 
         public bool BeginRound()
         {
-            if (simulation == null || !simulation.BeginRound()) return false;
+            if (simulation == null || ProductionToolCapturesInput || !simulation.BeginRound()) return false;
             SyncLauncherTransform();
             accumulator = 0;
             externalFireHeld = submittedFireHeld = false;
@@ -52,7 +53,7 @@ namespace MarblesECS.PhysX
         }
         public bool CashOut()
         {
-            if (simulation == null || Paused || !simulation.CashOut()) return false;
+            if (simulation == null || Paused || ProductionToolCapturesInput || !simulation.CashOut()) return false;
             PublishBloodIfChanged();
             return true;
         }
@@ -74,9 +75,11 @@ namespace MarblesECS.PhysX
             if (!DayCommandsReady(out error)) return false;
             return simulation.TryBuyDevicePermission(version, deviceId, out error);
         }
-        public bool SellDevice(int id) => simulation != null && simulation.SellDevice(id);
-        public bool CanOfferDevice(int offeredId, int targetId) => IsReady && !Paused && simulation.CanOfferDevice(offeredId, targetId);
-        public bool TryOfferDevice(int offeredId, int targetId) => IsReady && !Paused && simulation.TryOfferDevice(offeredId, targetId);
+        public bool SellDevice(int id) => simulation != null && !ProductionToolCapturesInput && simulation.SellDevice(id);
+        public bool CanOfferDevice(int offeredId, int targetId) => IsReady && !Paused && !ProductionToolCapturesInput &&
+            simulation.CanOfferDevice(offeredId, targetId);
+        public bool TryOfferDevice(int offeredId, int targetId) => IsReady && !Paused && !ProductionToolCapturesInput &&
+            simulation.TryOfferDevice(offeredId, targetId);
         /// <summary>Commits a pose in the configured device placement frame.</summary>
         public bool PlaceDevice(int id, float x, float z) => PlaceDevice(id, x, z, null);
 
@@ -110,8 +113,10 @@ namespace MarblesECS.PhysX
             catch (Exception error) { Debug.LogException(error, this); }
         }
 
-        public bool RemoveDevicePlacement(int id) => simulation != null && simulation.RemoveDevicePlacement(id);
-        public bool RotateDevice(int id, float degrees) => simulation != null && simulation.RotateDevice(id, degrees, PlacementClearance);
+        public bool RemoveDevicePlacement(int id) => simulation != null && !ProductionToolCapturesInput &&
+            simulation.RemoveDevicePlacement(id);
+        public bool RotateDevice(int id, float degrees) => simulation != null && !ProductionToolCapturesInput &&
+            simulation.RotateDevice(id, degrees, PlacementClearance);
         public ShotQuote QuoteShot(float flow) => simulation != null ? simulation.QuoteShot(flow) : default;
         public OwnedDeviceSnapshot[] GetOwnedDevices() => simulation?.GetOwnedDevices() ?? Array.Empty<OwnedDeviceSnapshot>();
         internal bool TryGetOwnedDevice(int id, out OwnedDeviceSnapshot device)

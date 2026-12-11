@@ -178,7 +178,7 @@ namespace MarblesECS
 
         internal static bool CanCashOut(SimulationContext context)
         {
-            if (context.Balance == null || context.Campaign.Production.RequiresFullSupply ||
+            if (context.Balance == null || context.HasMarbleSupply ||
                 context.Round.Phase != (byte)RoundPhase.Playing || context.Player.Blood <= 0)
                 return false;
             return context.Round.Score >= context.Round.TargetScore;

@@ -11,16 +11,12 @@ namespace MarblesECS
         public bool AllowDeviceReturn { get; }
         public bool AllowDeviceSale { get; }
         public bool ClearDevicesOnDaySettlement { get; }
-        public int OriginalMarbleQuota { get; }
-        public bool RequiresFullSupply => OriginalMarbleQuota > 0;
         public bool UsesTrainingStock => Supply == DeviceSupply.TrainingStock;
         public bool InstallsByType => Supply != DeviceSupply.OwnedInventory;
 
         public ProductionSettings(DeviceSupply supply, bool installDuringProduction,
-            bool destroyExhaustedDevices, bool allowDeviceReturn, bool allowDeviceSale, bool clearDevicesOnDaySettlement,
-            int originalMarbleQuota = 0)
+            bool destroyExhaustedDevices, bool allowDeviceReturn, bool allowDeviceSale, bool clearDevicesOnDaySettlement)
         {
-            if (originalMarbleQuota < 0) throw new System.ArgumentOutOfRangeException(nameof(originalMarbleQuota));
             Supply = supply;
             InstallDuringProduction = installDuringProduction;
             bool training = supply == DeviceSupply.TrainingStock;
@@ -28,12 +24,11 @@ namespace MarblesECS
             AllowDeviceReturn = !training && allowDeviceReturn;
             AllowDeviceSale = !training && allowDeviceSale;
             ClearDevicesOnDaySettlement = training || clearDevicesOnDaySettlement;
-            OriginalMarbleQuota = originalMarbleQuota;
         }
 
         public ProductionSettings WithSupply(DeviceSupply supply) =>
             new ProductionSettings(supply, InstallDuringProduction, DestroyExhaustedDevices,
-                AllowDeviceReturn, AllowDeviceSale, ClearDevicesOnDaySettlement, OriginalMarbleQuota);
+                AllowDeviceReturn, AllowDeviceSale, ClearDevicesOnDaySettlement);
 
         internal static ProductionSettings Inventory =>
             new ProductionSettings(DeviceSupply.OwnedInventory, false, false, true, true, false);

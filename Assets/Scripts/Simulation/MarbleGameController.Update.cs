@@ -28,7 +28,7 @@ namespace MarblesECS.PhysX
                 devicePresentation = null;
                 return false;
             }
-            devicePresentation ??= new DevicePresentation(bridge, simulation.Context);
+            devicePresentation ??= new DevicePresentation(bridge, simulation.Context, isActiveAndEnabled);
             return true;
         }
 
@@ -40,9 +40,11 @@ namespace MarblesECS.PhysX
                 try { simulation.PumpDayLifecycle(); PublishBloodIfChanged(); }
                 catch (Exception error) { StopAfterSimulationError(error); return; }
             }
+            if (SelectedProductionTool != null && !CanUseProductionTools) CancelProductionTool();
             UpdateFireInput();
             if (Paused) return;
             if (!IsSimulationRunning) return;
+            EnsureDevicePresentation();
             accumulator += Math.Min(Time.deltaTime, 0.25f);
             var steps = 0;
             while (accumulator >= step && steps < maxSteps)

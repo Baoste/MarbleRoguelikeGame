@@ -12,6 +12,7 @@ Shader "Marbles/Devices/Wear Lit"
         [HideInInspector] _DamageColor("Damage Color", Color) = (1,1,1,1)
         [HideInInspector] _DamageBrightness("Damage Brightness", Float) = 1
         [HideInInspector] _DamageRoughness("Damage Roughness", Range(0,1)) = 1
+        [HideInInspector] _WearWarningTint("Wear Warning Tint", Color) = (0,0,0,0)
         _WorkflowMode("WorkflowMode", Float) = 1.0
 
         [MainTexture] _BaseMap("Albedo", 2D) = "white" {}

@@ -9,8 +9,8 @@ namespace MarblesECS
         public long ConfirmedScore;
         public long RoundScore;
         public long TargetScore;
-        public int OriginalMarblesLaunched;
-        public MarbleBatchProgress MarbleBatch;
+        public int OriginalMarblesLaunched, MarbleSupplyCount;
+        public bool HasMarbleSupply => MarbleSupplyCount > 0;
         public int ShellMarblesExited, UnbrokenShellMarblesExited;
         public double UnbrokenShellExitRatio => ShellMarblesExited == 0
             ? 0 : (double)UnbrokenShellMarblesExited / ShellMarblesExited;

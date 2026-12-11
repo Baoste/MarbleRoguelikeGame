@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace MarblesECS.PhysX
@@ -7,12 +8,14 @@ namespace MarblesECS.PhysX
     internal sealed class DevicePlacementObstacles
     {
         private Collider[] overlaps = new Collider[32];
+        private readonly List<Collider> children = new List<Collider>();
 
-        internal bool IsClear(PhysicsScene scene, Transform[] roots, Vector3 position, float radius, Transform layoutRoot = null)
+        internal bool IsClear(PhysicsScene scene, Transform[] roots, Vector3 position, float radius,
+            Transform layoutRoot = null, bool syncTransforms = true)
         {
             if (!scene.IsValid()) return false;
             if (layoutRoot == null && (roots == null || roots.Length == 0)) return true;
-            Physics.SyncTransforms();
+            if (syncTransforms) Physics.SyncTransforms();
             int count;
             do
             {
@@ -29,6 +32,23 @@ namespace MarblesECS.PhysX
                     if (root != null && hit.IsChildOf(root)) return false;
             }
             return true;
+        }
+
+        internal void Collect(Transform[] roots, Transform layoutRoot, List<Collider> result)
+        {
+            result.Clear();
+            CollectRoot(layoutRoot, result);
+            if (roots == null) return;
+            foreach (var root in roots) CollectRoot(root, result);
+        }
+
+        private void CollectRoot(Transform root, List<Collider> result)
+        {
+            if (root == null || !root.gameObject.activeInHierarchy) return;
+            root.GetComponentsInChildren(false, children);
+            foreach (var collider in children)
+                if (collider.enabled && !collider.isTrigger) result.Add(collider);
+            children.Clear();
         }
     }
 }

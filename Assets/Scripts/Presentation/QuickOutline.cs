@@ -13,14 +13,12 @@ namespace MarblesECS.Presentation
         internal const string NodeName = "QuickOutline";
         internal static readonly Color HoverColor = new Color(.22f, .62f, 1f);
         private static readonly int OutlineColor = Shader.PropertyToID("_OutlineColor");
-        private static readonly int OutlinePulse = Shader.PropertyToID("_OutlinePulse");
         private static SharedAssets shared;
         private static MaterialPropertyBlock fillBlock;
         private readonly List<(MeshRenderer Source, MeshRenderer Overlay)> parts =
             new List<(MeshRenderer, MeshRenderer)>();
         private SharedAssets assets;
         private Color currentColor;
-        private Vector4 currentPulse;
         private bool visible;
 
         internal QuickOutline(GameObject root, MeshRenderer[] sources)
@@ -71,17 +69,15 @@ namespace MarblesECS.Presentation
             }
         }
 
-        internal void Show(Color color, Vector4 pulse)
+        internal void Show(Color color)
         {
             if (parts.Count == 0) return;
-            if (currentColor != color || currentPulse != pulse)
+            if (currentColor != color)
             {
                 currentColor = color;
-                currentPulse = pulse;
                 fillBlock ??= new MaterialPropertyBlock();
                 fillBlock.Clear();
                 fillBlock.SetColor(OutlineColor, color);
-                fillBlock.SetVector(OutlinePulse, pulse);
                 foreach (var part in parts)
                     if (part.Overlay) part.Overlay.SetPropertyBlock(fillBlock, 1);
             }

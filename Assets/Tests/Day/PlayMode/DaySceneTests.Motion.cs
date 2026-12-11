@@ -71,7 +71,7 @@ namespace MarblesECS.Tests
             TestContext.WriteLine($"Day 4 seed {seed}. Scrap {startingScrap} at start, {startingScrap - 12} after bumper, " +
                 $"{game.Session.BiomassScrapBalance} after downstream installation.");
             TestContext.WriteLine($"Machine X/Z: 9037 ({bumperX}, {bumperZ}); 9034 {string.Join(", ", valuePositions)}; " +
-                $"9040 ({multiplierX}, {multiplierZ}). Launch Z .40 for normal, .66 for clotted and slipstream.");
+                $"9040 ({multiplierX}, {multiplierZ}). Launch Z .40 for normal, .66 for clotted and corrupted.");
             Assert.That(game.BeginRound(), Is.True);
 
             // Use the scene's own launcher, unchanged board, colliders and ECS/PhysX steps. The test advances the
@@ -164,7 +164,7 @@ namespace MarblesECS.Tests
                 File.WriteAllLines(Path.Combine(directory, "Day4-paths.csv"), traces);
             }
 
-            AssertChapterDaySettled(game, 600);
+            AssertChapterDaySettled(game, game.CurrentDayDefinition.TargetScore);
             Assert.That(rows.Sum(row => row.bumper), Is.Positive);
             Assert.That(game.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 9038).Status,
                 Is.EqualTo(DevicePermissionStatus.Unlocked));

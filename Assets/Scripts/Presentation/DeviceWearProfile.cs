@@ -23,13 +23,11 @@ namespace MarblesECS.Presentation
         [SerializeField] private Stage medium = new Stage(.60f, .78f, new Color(.83f, .78f, .72f), .66f, .77f);
         [SerializeField] private Stage heavy = new Stage(.39f, .89f, new Color(.75f, .69f, .66f), .57f, .87f)
         {
-            OutlineColor = new Color(1f, .09f, .05f),
-            OutlineMin = .25f, OutlineMax = .7f, OutlineFrequency = .65f
+            WarningTint = new Color(1f, .09f, .05f, .85f)
         };
         [SerializeField] private Stage critical = new Stage(.19f, .96f, new Color(.65f, .60f, .59f), .48f, .94f)
         {
-            OutlineColor = new Color(1f, .06f, .035f),
-            OutlineMin = .4f, OutlineMax = 1f, OutlineFrequency = 1.6f
+            WarningTint = new Color(1f, .06f, .035f, .97f)
         };
 
         private static DeviceWearProfile defaultProfile;
@@ -64,11 +62,8 @@ namespace MarblesECS.Presentation
             [SerializeField, ColorUsage(false)] internal Color Tint;
             [SerializeField, Min(0f)] internal float Brightness;
             [SerializeField, Range(0f, 1f)] internal float Roughness;
-            [SerializeField] internal Color OutlineColor;
-            [SerializeField, Range(0f, 1f)] internal float OutlineMin;
-            [SerializeField, Range(0f, 1f)] internal float OutlineMax;
-            [SerializeField, Min(0f), Tooltip("Pulse cycles per second. Zero uses the maximum opacity steadily.")]
-            internal float OutlineFrequency;
+            [SerializeField, Tooltip("Alpha controls how strongly the warning color tints the whole surface.")]
+            internal Color WarningTint;
 
             internal Stage(float cutoff, float amount, Color tint, float brightness, float roughness)
             {
@@ -77,8 +72,7 @@ namespace MarblesECS.Presentation
                 Tint = tint;
                 Brightness = brightness;
                 Roughness = roughness;
-                OutlineColor = Color.clear;
-                OutlineMin = OutlineMax = OutlineFrequency = 0f;
+                WarningTint = Color.clear;
             }
         }
     }

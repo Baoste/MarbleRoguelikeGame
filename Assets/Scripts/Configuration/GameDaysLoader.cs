@@ -90,23 +90,19 @@ namespace MarblesECS
                     bool requireBriefing = entry.Bool("requireMorningPrepBeforeLoadout", false);
                     if (requireBriefing && (skipMorningPrep || morningPrep.Length == 0 || loadout == null))
                         throw entry.Error("requireMorningPrepBeforeLoadout (requires morningPrep and a daily loadout)");
-                    if (production.RequiresFullSupply)
-                    {
-                        if (balance.Content == null) throw entry.Error("productionSettings.originalMarbleQuota (requires GameContent)");
-                        if ((double)(blood?.InitialBlood ?? balance.Marble.BloodCapacity) < production.OriginalMarbleQuota)
-                            throw entry.Error("productionSettings.originalMarbleQuota (one blood per original marble must be available at the start)");
-                    }
                     var successRequirements = ReadSuccessRequirements(entry, devices, loadout);
-                    var materialBatches = ReadMaterialBatches(entry, marbleTypes, production.OriginalMarbleQuota, baseValueAttribute);
                     var marbleSupply = entry.Has("marbleSupply")
-                        ? ReadMarbleSupply(entry, "marbleSupply", marbleTypes, production.OriginalMarbleQuota, baseValueAttribute)
+                        ? ReadMarbleSupply(entry, marbleTypes, baseValueAttribute)
                         : Array.Empty<MarbleSupplyEntry>();
                     if (successRequirements.Length != 0 && balance.Content == null)
                         throw entry.Error("successRequirements (requires GameContent)");
-                    return new DayDefinition(id, order, targetScore, features, boardLayoutFile,
+                    var day = new DayDefinition(id, order, targetScore, features, boardLayoutFile,
                         boardLayout, morningPrep, ReadRefs(entry, "eventIds", events), dayRules, loadout, blood,
                         scrap, clearScrip, skipMorningPrep, production, successRequirements, marbleSupply, trainingStock, requireBriefing,
-                        materialBatches, entry.Bool("employeeQualificationOnClear", false));
+                        entry.Bool("employeeQualificationOnClear", false));
+                    if (day.MarbleSupplyCount > (double)(blood?.InitialBlood ?? balance.Marble.BloodCapacity))
+                        throw entry.Error("marbleSupply (one blood per original marble must be available at the start)");
+                    return day;
                 }, required: true);
                 var ordered = new List<DayDefinition>(days.Values);
                 ordered.Sort((a, b) => a.Order.CompareTo(b.Order));
@@ -125,9 +121,9 @@ namespace MarblesECS
             }
         }
 
-        private static Dictionary<string, (int shell, float passiveBounceScale)> ReadMarbleTypes(ConfigFields input)
+        private static Dictionary<string, (int shell, float passiveBounceScale, int extraWear)> ReadMarbleTypes(ConfigFields input)
         {
-            var types = new Dictionary<string, (int, float)>(StringComparer.Ordinal) { { MarbleShell.NormalTypeId, (0, 1) } };
+            var types = new Dictionary<string, (int, float, int)>(StringComparer.Ordinal) { { MarbleShell.NormalTypeId, (0, 1, 0) } };
             var rows = input.Array("marbleTypes", optional: true);
             for (int i = 0; i < rows.Count; i++)
             {
@@ -139,53 +135,31 @@ namespace MarblesECS
                 double scale = row.Number("passiveBounceScale", 1, optional: true);
                 if (!MarbleRules.IsFinite(scale) || scale < 0 || scale > 1) throw row.Error("passiveBounceScale (expected 0–1)");
                 int shell = (int)ReadInteger(row, "initialShell", 0, int.MaxValue);
-                types.Add(id, (shell, (float)scale));
+                int extraWear = row.Has("extraDeviceDurabilityCost") ? (int)ReadInteger(row, "extraDeviceDurabilityCost", 0, 10000) : 0;
+                types.Add(id, (shell, (float)scale, extraWear));
             }
             return types;
         }
 
-        private static MarbleSupplyBatch[] ReadMaterialBatches(ConfigFields day,
-            Dictionary<string, (int shell, float passiveBounceScale)> types, int quota, AttributeDefinition baseValueAttribute)
+        private static MarbleSupplyEntry[] ReadMarbleSupply(ConfigFields day,
+            Dictionary<string, (int shell, float passiveBounceScale, int extraWear)> types, AttributeDefinition baseValueAttribute)
         {
-            if (!day.Has("materialBatches")) return Array.Empty<MarbleSupplyBatch>();
-            if (day.Has("marbleSupply")) throw day.Error("materialBatches (specify only one of materialBatches and marbleSupply)");
-            if (quota <= 0) throw day.Error("materialBatches (requires originalMarbleQuota)");
-
-            var rows = day.Array("materialBatches");
-            var batches = new MarbleSupplyBatch[rows.Count];
-            long total = 0;
-            for (int i = 0; i < rows.Count; i++)
-            {
-                var batch = ConfigFields.From(rows[i], $"{day.Context}/materialBatches[{i}]");
-                int count = (int)ReadInteger(batch, "count", 1, quota);
-                batches[i] = new MarbleSupplyBatch(count, ReadMarbleSupply(batch, "marbles", types, count, baseValueAttribute));
-                total += count;
-            }
-            if (total != quota) throw day.Error("materialBatches (batch sizes must sum to originalMarbleQuota)");
-            return batches;
-        }
-
-        private static MarbleSupplyEntry[] ReadMarbleSupply(ConfigFields source, string field,
-            Dictionary<string, (int shell, float passiveBounceScale)> types, int countRequired, AttributeDefinition baseValueAttribute)
-        {
-            if (countRequired <= 0) throw source.Error($"{field} (requires originalMarbleQuota)");
-            var rows = source.Array(field);
+            if (baseValueAttribute == null) throw day.Error("marbleSupply (requires GameContent)");
+            var rows = day.Array("marbleSupply");
+            if (rows.Count == 0) throw day.Error("marbleSupply (expected at least one entry)");
             var supply = new MarbleSupplyEntry[rows.Count];
-            long total = 0;
             for (int i = 0; i < rows.Count; i++)
             {
-                var row = ConfigFields.From(rows[i], $"{source.Context}/{field}[{i}]");
+                var row = ConfigFields.From(rows[i], $"{day.Context}/marbleSupply[{i}]");
                 string id = row.String("typeId");
                 if (!types.TryGetValue(id, out var type))
                     throw row.Error("typeId (expected a configured marble type)");
-                int count = (int)ReadInteger(row, "count", 1, countRequired);
+                int count = (int)ReadInteger(row, "count", 1, int.MaxValue);
                 double? baseValue = row.Has("baseValue") ? (double?)row.Number("baseValue") : null;
-                if (baseValue < (baseValueAttribute?.MinValue ?? 0) || baseValue > (baseValueAttribute?.MaxValue ?? float.MaxValue))
+                if (baseValue < baseValueAttribute.MinValue || baseValue > baseValueAttribute.MaxValue)
                     throw row.Error("baseValue (expected a value in the BALL_BASE_VALUE range)");
-                supply[i] = new MarbleSupplyEntry(id, count, type.shell, type.passiveBounceScale, baseValue);
-                total += count;
+                supply[i] = new MarbleSupplyEntry(id, count, type.shell, type.passiveBounceScale, baseValue, type.extraWear);
             }
-            if (total != countRequired) throw source.Error($"{field} (counts must sum to {countRequired})");
             return supply;
         }
 
@@ -199,9 +173,7 @@ namespace MarblesECS
                 entry.Bool("destroyExhaustedDevices", fallback.DestroyExhaustedDevices),
                 entry.Bool("allowDeviceReturn", fallback.AllowDeviceReturn),
                 entry.Bool("allowDeviceSale", fallback.AllowDeviceSale),
-                entry.Bool("clearDevicesOnDaySettlement", fallback.ClearDevicesOnDaySettlement),
-                entry.Has("originalMarbleQuota")
-                    ? (int)ReadInteger(entry, "originalMarbleQuota", 0, int.MaxValue) : fallback.OriginalMarbleQuota);
+                entry.Bool("clearDevicesOnDaySettlement", fallback.ClearDevicesOnDaySettlement));
         }
 
         private static DaySuccessRequirement[] ReadSuccessRequirements(ConfigFields day,

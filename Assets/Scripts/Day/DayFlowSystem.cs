@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Unity.Collections;
 using UnityEngine;
@@ -45,6 +46,8 @@ namespace MarblesECS
         internal bool ShopOpen => State.ShopOpen;
         internal bool AllowsShopping => ShopOpen && !Busy;
         internal bool UsesPermissionCatalog => progress != null;
+        internal IReadOnlyList<ProductionToolDefinition> ProductionTools => UsesPermissionCatalog
+            ? ProductionToolCatalog.Entries : Array.Empty<ProductionToolDefinition>();
         internal string ProgressSaveError => progressSaveError;
         internal bool LoadoutConfirmed => Current.DailyLoadout == null || DailyLoadoutSystem.State(context).Confirmed;
 
@@ -187,6 +190,25 @@ namespace MarblesECS
 
             var updated = progress.WithPurchase(deviceId, unlock.CompanyScripPrice);
             if (!TryCommitProgress(updated, out error)) return false;
+            DailyLoadoutSystem.ApplyChapterPermissions(context, progress, definition.DeviceUnlocks);
+            CampaignWalletSystem.Set(context, GameCurrency.CompanyScrip, progress.companyScripBalance);
+            return true;
+        }
+
+        internal bool IsProductionToolUnlocked(string toolId) =>
+            progress != null && Array.IndexOf(progress.unlockedProductionToolIds, toolId) >= 0;
+
+        internal bool TryBuyProductionTool(long version, string toolId, out string error)
+        {
+            if (!UsesPermissionCatalog || !CanEditLoadout(version))
+            { error = "请在晨间终端购买生产工具。"; return false; }
+            var tool = ProductionTools.FirstOrDefault(item => item.ToolId == toolId);
+            if (tool == null) { error = "该工具不在目录中。"; return false; }
+            if (IsProductionToolUnlocked(toolId)) { error = "该工具已解锁。"; return false; }
+            if (progress.companyScripBalance < tool.UnlockCost) { error = "工票不足。"; return false; }
+
+            var updated = progress.WithProductionToolPurchase(toolId, tool.UnlockCost);
+            if (!TryCommitProgress(updated, out error)) return false;
             CampaignWalletSystem.Set(context, GameCurrency.CompanyScrip, progress.companyScripBalance);
             return true;
         }
@@ -195,7 +217,6 @@ namespace MarblesECS
         {
             if (saveStore != null && !saveStore.TryCommit(progress, updated, out error)) return false;
             progress = updated;
-            DailyLoadoutSystem.ApplyChapterPermissions(context, progress, definition.DeviceUnlocks);
             error = null;
             return true;
         }
@@ -275,6 +296,7 @@ namespace MarblesECS
             var updated = progress.WithClear(day, nextDay, context.Round.RandomState, fixedUnlocks);
             if (!TryCommitProgress(updated, out progressSaveError)) return false;
 
+            DailyLoadoutSystem.ApplyChapterPermissions(context, progress, definition.DeviceUnlocks);
             CampaignWalletSystem.ApplyClearScrip(context, progress.companyScripBalance,
                 progress.clears[progress.clears.Length - 1].companyScripAwarded);
             state.CompletedDays = progress.clears.Length;
@@ -506,15 +528,24 @@ namespace MarblesECS
             state.AttemptStartRandomState = context.Round.RandomState;
             var objectives = context.Manager.GetBuffer<MorningPrepProgress>(context.RoundEntity);
             objectives.Clear();
+            state.MorningPrepRemaining = 0;
             if (day.SkipMorningPrep)
             {
                 if (day.DailyLoadout != null && !DailyLoadoutSystem.State(context).Confirmed)
                     DailyLoadoutSystem.Confirm(context, day.DailyLoadout);
+                return;
             }
-            else
-                foreach (var objective in day.MorningPrep)
-                    objectives.Add(new MorningPrepProgress { ObjectiveId = new FixedString128Bytes(objective.ObjectiveId) });
-            state.MorningPrepRemaining = objectives.Length;
+
+            foreach (var objective in day.MorningPrep)
+            {
+                bool completed = state.Attempt > 1 && objective.Interaction == MorningPrepInteraction.ReadNote;
+                objectives.Add(new MorningPrepProgress
+                {
+                    ObjectiveId = new FixedString128Bytes(objective.ObjectiveId),
+                    Completed = completed
+                });
+                if (!completed) state.MorningPrepRemaining++;
+            }
         }
 
         private void EnterPhase()

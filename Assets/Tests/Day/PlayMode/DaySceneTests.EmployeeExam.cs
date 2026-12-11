@@ -17,9 +17,11 @@ namespace MarblesECS.Tests
     public sealed partial class DaySceneTests
     {
         [UnityTest]
-        public IEnumerator DaySevenShowsFourBatchesAndRetainsTheLiveMachineAcrossBlockedBoundaries()
+        public IEnumerator DaySevenShowsOrderedSupplyAndPreservesTheLiveMachineAcrossABlockedShot()
         {
             var campaign = GameDaysLoader.Load(GameBalanceLoader.Load());
+            var exam = campaign.Days[6];
+            int capacity = exam.DailyLoadout.MaxLoadoutTypeCount;
             var store = new ChapterSaveStore(Path.Combine(NewChapterFixtureDirectory(), "chapter-campaign.json"));
             SeedMachineMorning(campaign, store, 6, PhaseFiveSeed, false);
             byte[] save = File.ReadAllBytes(store.FilePath);
@@ -37,12 +39,9 @@ namespace MarblesECS.Tests
             WalkTo(walker, notePoint.x - 5, notePoint.z);
             Assert.That(prep.TryInteract(), Is.True);
             var note = prep.GetComponentsInChildren<TextMeshProUGUI>().Single(label => label.name == "Note Text");
-            Assert.That(note.text, Does.Contain("正式员工考核").And.Contain("1000 分").And.Contain("5 种")
-                .And.Contain("第 1 批（25 颗）  普通珠 20 / 凝血珠 5 / 滑流珠 0 / 硬化珠 0")
-                .And.Contain("第 2 批（25 颗）  普通珠 8 / 凝血珠 15 / 滑流珠 2 / 硬化珠 0")
-                .And.Contain("第 3 批（25 颗）  普通珠 5 / 凝血珠 3 / 滑流珠 15 / 硬化珠 2")
-                .And.Contain("第 4 批（25 颗）  普通珠 2 / 凝血珠 2 / 滑流珠 3 / 硬化珠 18")
-                .And.Contain("末批含 18 颗硬化珠"));
+            Assert.That(note.text, Does.Contain("正式员工考核").And.Contain($"{exam.TargetScore} 分").And.Contain($"{capacity} 种"));
+            foreach (var type in exam.MarbleSupply.GroupBy(entry => entry.TypeId))
+                Assert.That(note.text, Does.Contain($"{MarbleGaugeAppearance.For(type.Key).Name} {type.Sum(entry => entry.Count)} 颗"));
             Canvas.ForceUpdateCanvases();
             note.ForceMeshUpdate();
             Assert.That(note.isTextOverflowing, Is.False);
@@ -54,7 +53,8 @@ namespace MarblesECS.Tests
             yield return Until(() => shop.ShopCanvasGroup.interactable, "exam terminal");
             var daily = shop.ShopCanvasGroup.transform.Find("Daily Loadout");
             var action = daily.Find("装置详情/装置操作").GetComponent<Button>();
-            foreach (uint id in new[] { 9033u, 9034u, 9040u, 9035u, 9038u })
+            var otherTypes = game.GetDailyPegs().Where(peg => peg.Permitted && peg.DefinitionId != 9036).Select(peg => peg.DefinitionId);
+            foreach (uint id in new[] { 9033u, 9034u }.Concat(otherTypes).Distinct().Take(capacity))
             {
                 PermissionCard(daily, id).onClick.Invoke();
                 Assert.That(action.IsInteractable(), Is.True);
@@ -65,8 +65,8 @@ namespace MarblesECS.Tests
             Assert.That(action.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("背包已满"));
             Assert.That(game.TryToggleLoadoutPeg(version, 9036), Is.False);
             Assert.That(game.TryToggleLoadoutPeg(version, 9018), Is.False);
-            Assert.That(game.DailyLoadout.SelectedCount, Is.EqualTo(5));
-            CapturePhaseFiveView("Day7-five-types");
+            Assert.That(game.DailyLoadout.SelectedCount, Is.EqualTo(capacity));
+            CapturePhaseFiveView("Day7-full-loadout");
             Assert.That(game.TryConfirmLoadout(version), Is.True);
             Assert.That(game.TryCloseShop(version), Is.True);
             Assert.That(game.TryCompleteWakeUp(version, out var error), Is.True, error);
@@ -93,6 +93,8 @@ namespace MarblesECS.Tests
             SessionSnapshot? settledSession = null;
             simulation.DayBoardResetting += CaptureSettlement;
             var expected = context.OriginalMarbleSupply.Select(marble => marble.Shell.TypeId).ToArray();
+            Assert.That(game.Session.MarbleSupplyCount, Is.EqualTo(expected.Length));
+            int firstSegmentEnd = exam.MarbleSupply[0].Count;
             var layout = game.PhysicsRoot.GetComponentsInChildren<MarblePin>()
                 .Select(pin => pin.transform.localPosition).ToArray();
             game.AutoMoveLauncher = false;
@@ -103,14 +105,12 @@ namespace MarblesECS.Tests
             for (int shot = 1; shot <= expected.Length; shot++)
             {
                 if (shot == 7) Aim(.40f);
-                if (shot == 25 || shot == 50 || shot == 75)
+                if (shot == firstSegmentEnd)
                 {
                     var previous = context.MarbleKeys.Single();
                     while (context.Round.Time + 1e-7 < context.Launcher.LastFireAt + context.Tuning.MaxFireIntervalSeconds) Step();
                     Assert.That(bridge.TryGetState(previous, out _), Is.True);
                     var before = game.Session;
-                    Assert.That(before.MarbleBatch.BatchNumber, Is.EqualTo(shot / 25));
-                    Assert.That(before.MarbleBatch.LaunchedInBatch, Is.EqualTo(24));
                     if (!game.TryGetOwnedDevice(secondValue, out _))
                         Assert.That(game.TryInstallDevice(9034, -1.55f, 1f, 0, out secondValue), Is.True);
                     int effect = context.BoardScores.Add(context, secondValue, 1.01, 1);
@@ -128,17 +128,13 @@ namespace MarblesECS.Tests
                     Object.Destroy(blocker);
                     Assert.That(context.NextSpawnSequence, Is.EqualTo(spawnAttempts + 1), "the shot reached the PhysX overlap check");
                     Assert.That(game.Snapshot.Blood, Is.EqualTo(blood));
-                    Assert.That(game.Session.OriginalMarblesLaunched, Is.EqualTo(shot - 1));
-                    Assert.That(game.Session.MarbleBatch.BatchNumber, Is.EqualTo(before.MarbleBatch.BatchNumber));
-                    Assert.That(game.Session.MarbleBatch.LaunchedInBatch, Is.EqualTo(24));
+                    Assert.That(game.Session.OriginalMarblesLaunched, Is.EqualTo(before.OriginalMarblesLaunched));
 
                     var beforeCommit = game.Session;
                     var wear = game.GetOwnedDevices().Select(device => (device.InstanceId, device.RemainingDurability)).ToArray();
                     Fire(shot);
                     Assert.That(game.Snapshot.Blood, Is.EqualTo(blood - 1));
                     Assert.That(game.Session.Phase, Is.EqualTo(RoundPhase.Playing));
-                    Assert.That(game.Session.MarbleBatch.BatchNumber, Is.EqualTo(shot / 25 + 1));
-                    Assert.That(game.Session.MarbleBatch.LaunchedInBatch, Is.Zero);
                     Assert.That(game.Snapshot.RoundId, Is.EqualTo(startingRound));
                     Assert.That(game.Session.LayoutRevision, Is.EqualTo(beforeCommit.LayoutRevision));
                     Assert.That(game.Session.RoundScore, Is.EqualTo(beforeCommit.RoundScore));
@@ -147,17 +143,14 @@ namespace MarblesECS.Tests
                     Assert.That(game.Snapshot.ActiveMarbles, Is.EqualTo(2));
                     Assert.That(bridge.TryGetState(previous, out _), Is.True);
                     Assert.That(context.BoardScores.EndTime(context, effect), Is.EqualTo(expires));
-                    if (shot == 25)
-                    {
-                        Assert.That(before.RoundScore, Is.Positive);
-                        Assert.That(before.BiomassScrapBalance, Is.GreaterThan(installedBalance));
-                        Assert.That(firstValueExhausted || (game.TryGetOwnedDevice(value, out var worn) &&
-                            worn.RemainingDurability < initialValue.RemainingDurability), Is.True);
-                    }
+                    Assert.That(before.RoundScore, Is.Positive);
+                    Assert.That(before.BiomassScrapBalance, Is.GreaterThan(installedBalance));
+                    Assert.That(firstValueExhausted || (game.TryGetOwnedDevice(value, out var worn) &&
+                        worn.RemainingDurability < initialValue.RemainingDurability), Is.True);
                 }
                 else Fire(shot);
 
-                if (shot == 15 || shot == 18 || shot == 20 || shot == expected.Length)
+                if (shot == firstSegmentEnd - 5 || shot == firstSegmentEnd - 2 || shot == firstSegmentEnd || shot == expected.Length)
                 {
                     game.SetPaused(true);
                     yield return null;
@@ -167,8 +160,13 @@ namespace MarblesECS.Tests
                     var grate = bridge.GeneratedBoardLayout.GetComponentsInChildren<MeshRenderer>().Single(r => r.name == "CollectorLouvers");
                     Assert.That(grate.GetComponentInParent<MarbleZone>().GetComponent<BoxCollider>().isTrigger, Is.True);
                     Assert.That(grate.GetComponent<Collider>(), Is.Null);
-                    if (shot < 20) Assert.That(next.text, Does.Contain("凝血珠").And.Contain(shot == 15 ? "05" : "02"));
-                    else if (shot == 20) Assert.That(next.text, Does.Contain("普通珠").And.Contain("05"));
+                    Assert.That(panel.Progress.text, Does.Contain($"{shot}/{expected.Length}"));
+                    if (shot < firstSegmentEnd)
+                        Assert.That(next.text, Does.Contain(MarbleGaugeAppearance.For(exam.MarbleSupply[1].TypeId).Name)
+                            .And.Contain((firstSegmentEnd - shot).ToString("D2")));
+                    else if (shot == firstSegmentEnd)
+                        Assert.That(next.text, Does.Contain(MarbleGaugeAppearance.For(exam.MarbleSupply[2].TypeId).Name)
+                            .And.Contain(exam.MarbleSupply[1].Count.ToString("D2")));
                     else Assert.That(next.text, Does.Contain("原料耗尽"));
                     foreach (var label in panel.GetComponentsInChildren<TMP_Text>())
                     {
@@ -178,7 +176,7 @@ namespace MarblesECS.Tests
                     CapturePhaseFiveView($"BloodGauge-{shot:D3}");
                     game.SetPaused(false);
                 }
-                if (shot == 24 || shot == 49 || shot == 74) continue;
+                if (shot == firstSegmentEnd - 1) continue;
                 for (int step = 0; step < 2400 && game.Snapshot.ActiveMarbles != 0; step++) Step();
                 Assert.That(game.Snapshot.ActiveMarbles, Is.Zero);
             }
@@ -186,8 +184,8 @@ namespace MarblesECS.Tests
             simulation.DayBoardResetting -= CaptureSettlement;
             Assert.That(settledSession.HasValue, Is.True);
             var settled = settledSession.Value;
-            Assert.That(settled.OriginalMarblesLaunched, Is.EqualTo(100));
-            TestContext.WriteLine($"Day 7 boundary replay scored {settled.RoundScore}/{settled.TargetScore}.");
+            Assert.That(settled.OriginalMarblesLaunched, Is.EqualTo(expected.Length));
+            TestContext.WriteLine($"Day 7 supply replay scored {settled.RoundScore}/{settled.TargetScore}.");
             if (settled.RoundScore >= settled.TargetScore)
             {
                 AssertChapterDaySettled(game, settled.TargetScore);
@@ -199,15 +197,25 @@ namespace MarblesECS.Tests
             Assert.That(game.Day.Phase, Is.EqualTo(DayPhase.WakeUp));
             Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(startingScrap));
             Assert.That(game.Session.OriginalMarblesLaunched, Is.Zero);
-            Assert.That(game.Session.MarbleBatch.BatchNumber, Is.EqualTo(1));
+            Assert.That(game.Session.MarbleSupplyCount, Is.EqualTo(expected.Length));
             Assert.That(game.Session.RoundScore, Is.Zero);
-            Assert.That(game.Snapshot.Blood, Is.EqualTo(100));
+            Assert.That(game.Snapshot.Blood, Is.EqualTo(exam.BloodProgression.InitialBlood));
             Assert.That(game.GetOwnedDevices(), Is.Empty);
             Assert.That(game.PhysicsRoot.GetComponentsInChildren<MarblePin>().Select(pin => pin.transform.localPosition), Is.EqualTo(layout));
             Assert.That(context.OriginalMarbleSupply.Select(marble => marble.Shell.TypeId), Is.EqualTo(expected));
             Assert.That(File.ReadAllBytes(store.FilePath), Is.EqualTo(save));
             version = game.Day.Version;
-            Assert.That(game.TryCompleteMorningPrep(game.CurrentDayDefinition.MorningPrep.Single().ObjectiveId, version), Is.True);
+            Assert.That(game.Day.MorningPrepRemaining, Is.Zero);
+            Assert.That(game.TryOpenShop(version), Is.True);
+            Assert.That(game.TryCloseShop(version), Is.True);
+            yield return Until(() => walker.CanMove, "exam retry morning");
+            WalkTo(walker, -14, -13);
+            WalkTo(walker, notePoint.x - 5, -13);
+            WalkTo(walker, notePoint.x - 5, notePoint.z);
+            Assert.That(prep.TryInteract(), Is.True);
+            Assert.That(prep.IsReading, Is.True);
+            Assert.That(prep.TryInteract(), Is.True);
+            Assert.That(game.Day.MorningPrepRemaining, Is.Zero);
             Assert.That(game.TryCompleteWakeUp(version, out error), Is.True, error);
             Assert.That(game.TryInstallDevice(9034, .40f, .68f, 0, out var rebuilt), Is.True);
             Assert.That(game.TryGetOwnedDevice(rebuilt, out var fresh), Is.True);

@@ -13,19 +13,39 @@ namespace MarblesECS.PhysX
         private readonly Dictionary<Collider, Renderer[]> brokenPins = new Dictionary<Collider, Renderer[]>();
         private readonly IterationBuffer<KeyValuePair<MarbleKey, MarbleBody>> orderedFieldBodies = new IterationBuffer<KeyValuePair<MarbleKey, MarbleBody>>();
         private readonly IterationBuffer<DeviceBody> fieldDevices = new IterationBuffer<DeviceBody>();
-        private Func<int, bool> deviceAvailable, useDevice;
+        private Func<int, bool> deviceAvailable;
+        private Func<int, MarbleKey, bool> useDevice;
         private Action<MarbleKey, int> recordDeviceEffect;
 
-        internal bool IsClearOfMarbles(Vector3 center, float radius)
+        private bool IsClearOfMarbles(BoundingSphere placement)
         {
             foreach (var view in bodies.Values)
-            {
-                if (view == null || view.Suspended || !view.gameObject.activeInHierarchy) continue;
-                float distance = radius + view.Radius;
-                if ((view.Body.position - center).sqrMagnitude < distance * distance) return false;
-            }
+                if (TryGetPlacementMarble(view, out var marble) && PlacementOverlapsMarble(placement, marble))
+                    return false;
             return true;
         }
+
+        internal void CollectPlacementMarbles(List<BoundingSphere> result)
+        {
+            result.Clear();
+            foreach (var view in bodies.Values)
+                if (TryGetPlacementMarble(view, out var marble)) result.Add(marble);
+        }
+
+        private static bool TryGetPlacementMarble(MarbleBody view, out BoundingSphere marble)
+        {
+            marble = default;
+            if (view == null || view.Suspended || !view.gameObject.activeInHierarchy) return false;
+            marble = new BoundingSphere(view.Body.position, view.Radius);
+            return true;
+        }
+
+        internal static bool PlacementOverlapsMarble(BoundingSphere placement, BoundingSphere marble)
+        {
+            float distance = placement.radius + marble.radius;
+            return (marble.position - placement.position).sqrMagnitude < distance * distance;
+        }
+
         public void BindDeviceEffect(Action<MarbleKey, int> recordEffect) { recordDeviceEffect = recordEffect; }
         private Func<int, bool> canCompleteDevice;
         public void BindDeviceInteraction(Func<int, bool> canComplete) { canCompleteDevice = canComplete; }
@@ -36,7 +56,7 @@ namespace MarblesECS.PhysX
             device.SetYaw(degrees);
             return true;
         }
-        public void BindDeviceUsage(Func<int, bool> available, Func<int, bool> tryUse)
+        public void BindDeviceUsage(Func<int, bool> available, Func<int, MarbleKey, bool> tryUse)
         { deviceAvailable = available; useDevice = tryUse; RefreshDeviceAvailability(); }
         public void RefreshDeviceAvailability()
         {
@@ -135,7 +155,7 @@ namespace MarblesECS.PhysX
 
         internal bool TryUseField(DeviceBody device, MarbleBody view)
         {
-            bool accepted = view.ActiveFields.Contains(device.InstanceId) || (useDevice?.Invoke(device.InstanceId) ?? true);
+            bool accepted = view.ActiveFields.Contains(device.InstanceId) || (useDevice?.Invoke(device.InstanceId, view.Key) ?? true);
             if (accepted) view.StepFields.Add(device.InstanceId);
             return accepted;
         }
@@ -205,7 +225,7 @@ namespace MarblesECS.PhysX
                 contact.Normal = impact.Value.normal;
                 contact.IncomingVelocity = view.BeforeVelocity;
             }
-            Report(contact);
+            Report(contact, device);
         }
         private void ReportLinkCrossings(MarbleBody view)
         {

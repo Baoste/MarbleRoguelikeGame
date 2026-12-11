@@ -35,8 +35,7 @@ namespace MarblesECS
 
         private static bool SupplyFinished(SimulationContext context, RoundData round)
         {
-            var production = context.Campaign.Production;
-            if (production.RequiresFullSupply) return round.OriginalMarblesLaunched >= production.OriginalMarbleQuota;
+            if (context.HasMarbleSupply) return round.OriginalMarblesLaunched >= context.OriginalMarbleSupply.Length;
             if (RushSystem.Active(context)) return false;
 
             // Players can lower flow when the current shot is unaffordable.

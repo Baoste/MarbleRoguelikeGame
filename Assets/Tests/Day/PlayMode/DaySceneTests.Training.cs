@@ -114,7 +114,7 @@ namespace MarblesECS.Tests
             };
             if (training) slots.Add(Slot(9040, -.75f, -1.31f));
             slots.Add(Slot(9040, -1.56f, -.23f));
-            slots.Add(Slot(9038, -.58f, -.37f));
+            slots.Add(Slot(training ? 9041u : 9038u, -.58f, -.37f));
             return slots.ToArray();
         }
 
@@ -128,7 +128,7 @@ namespace MarblesECS.Tests
             public bool expectFinalChild;
             public bool expectMissingEconomyBenefit;
             public int minHardenedBroken;
-            public float normalZ = .40f, clottedZ = .66f, slipstreamZ = .66f, hardenedZ = .66f;
+            public float normalZ = .40f, clottedZ = .66f, corruptedZ = .66f, hardenedZ = .66f;
             public float lastZ = 999;
             public MachineSlot[] slots;
         }
@@ -190,7 +190,7 @@ namespace MarblesECS.Tests
             var types = trial.slots.Select(slot => slot.id).Distinct().ToArray();
             if (!training)
             {
-                if (dayIndex >= 5) Assert.That(game.DailyLoadout.Capacity, Is.EqualTo(5));
+                Assert.That(game.DailyLoadout.Capacity, Is.EqualTo(definition.Days[dayIndex].DailyLoadout.MaxLoadoutTypeCount));
                 foreach (uint id in types)
                     if (!game.GetDailyPegs().Single(peg => peg.DefinitionId == id).Selected)
                         Assert.That(game.TryToggleLoadoutPeg(version, id), Is.True);
@@ -208,9 +208,10 @@ namespace MarblesECS.Tests
             const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
             var simulation = (MarbleSimulation)typeof(MarbleGameController).GetField("simulation", privateInstance).GetValue(game);
             var bridge = (MarblePhysicsBridge)typeof(MarbleGameController).GetField("bridge", privateInstance).GetValue(game);
-            var configuredSupply = simulation.Context.OriginalMarbleSupply.Select(marble => marble.Shell).ToArray();
-            var supply = configuredSupply.Length == 0
-                ? new MarbleShell[game.Session.Production.OriginalMarbleQuota] : configuredSupply;
+            var supply = simulation.Context.OriginalMarbleSupply.Select(marble => marble.Shell).ToArray();
+            Assert.That(supply, Is.Not.Empty);
+            Assert.That(game.Session.MarbleSupplyCount, Is.EqualTo(supply.Length));
+            int firstSegmentEnd = game.CurrentDayDefinition.MarbleSupply[0].Count;
             var stockAtStart = game.GetDailyPegs();
             var startingScrap = game.Session.BiomassScrapBalance;
             if (saveRetryTarget.HasValue)
@@ -256,16 +257,13 @@ namespace MarblesECS.Tests
             {
                 if (shot > 0) InstallMissing(shot + 1);
                 var beforeShot = game.Session;
-                int batchSize = dayIndex == 6 ? 25 : 100;
-                Assert.That(beforeShot.MarbleBatch.BatchSize, Is.EqualTo(batchSize));
-                Assert.That(beforeShot.MarbleBatch.BatchCount, Is.EqualTo(100 / batchSize));
-                Assert.That(beforeShot.MarbleBatch.BatchNumber, Is.EqualTo(shot / batchSize + 1));
-                Assert.That(beforeShot.MarbleBatch.LaunchedInBatch, Is.EqualTo(shot % batchSize));
+                Assert.That(beforeShot.OriginalMarblesLaunched, Is.EqualTo(shot));
+                Assert.That(beforeShot.MarbleSupplyCount, Is.EqualTo(supply.Length));
                 var installed = game.GetOwnedDevices();
                 string type = supply[shot].TypeId;
                 float lane = type switch
                 {
-                    "clotted" => trial.clottedZ, "slipstream" => trial.slipstreamZ,
+                    "clotted" => trial.clottedZ, "corrupted" => trial.corruptedZ,
                     "hardened" => trial.hardenedZ, _ => trial.normalZ
                 };
                 if (shot == supply.Length - 1 && trial.lastZ != 999) lane = trial.lastZ;
@@ -285,17 +283,15 @@ namespace MarblesECS.Tests
                 Assert.That(launchedMarble.TypeId, Is.EqualTo(type));
                 Assert.That(launchedMarble.InitialShell, Is.EqualTo(supply[shot].InitialPoints));
                 if (shot == supply.Length - 1) Assert.That(game.Session.Phase, Is.EqualTo(RoundPhase.Draining));
-                if (dayIndex == 6 && (shot == 24 || shot == 99))
+                if (dayIndex == 6 && (shot + 1 == firstSegmentEnd || shot + 1 == supply.Length))
                 {
                     game.SetPaused(true);
                     yield return null;
-                    var label = InTestScene<DiegeticMachineUI>().BatchProgressLabel;
-                    Assert.That(label.text, shot == 24
-                        ? Does.StartWith("第 2/4 批").And.Contain("本批 0/25").And.Contain("全天 25/100").And.Contain($"/{target}")
-                        : Does.StartWith("排空中").And.Contain("本批 25/25").And.Contain("全天 100/100").And.Contain($"/{target}"));
+                    var label = InTestScene<DiegeticMachineUI>().BloodPipeline.Progress;
+                    Assert.That(label.text, Does.StartWith("全天发射").And.Contain($"{shot + 1}/{supply.Length}"));
                     label.ForceMeshUpdate();
                     Assert.That(label.isTextOverflowing, Is.False);
-                    CapturePhaseFiveView(route + (shot == 24 ? "-batch-2" : "-draining"));
+                    CapturePhaseFiveView(route + (shot + 1 == firstSegmentEnd ? "-supply-switch" : "-draining"));
                     game.SetPaused(false);
                 }
                 float actualLane = simulation.LauncherLocalPosition.z;
@@ -331,7 +327,7 @@ namespace MarblesECS.Tests
                         {
                             finalChildOutlastedOriginal = true;
                             Assert.That(game.Session.Phase, Is.EqualTo(RoundPhase.Draining));
-                            Assert.That(game.Session.OriginalMarblesLaunched, Is.EqualTo(100));
+                            Assert.That(game.Session.OriginalMarblesLaunched, Is.EqualTo(supply.Length));
                             if (dayIndex == 6 && capture)
                             {
                                 game.SetPaused(true);
@@ -364,7 +360,6 @@ namespace MarblesECS.Tests
                 int unbrokenExits = after.UnbrokenShellMarblesExited - beforeShot.UnbrokenShellMarblesExited;
                 rows.Add(new MachineShot
                 {
-                    Batch = beforeShot.MarbleBatch.BatchNumber,
                     Type = type, Lane = actualLane, Seconds = originalSteps * game.FixedStep, DrainSeconds = steps * game.FixedStep,
                     Points = after.RoundScore - beforeShot.RoundScore, OriginalPoints = scoredOriginal,
                     OriginalScored = scores.Any(score => score.Key.Equals(original)), ScoredChildren = scores.Count(score => !score.Key.Equals(original)),
@@ -402,8 +397,8 @@ namespace MarblesECS.Tests
             simulation.DeviceBroken -= destroyed.Add;
             Assert.That(boardResets, Is.EqualTo(1));
             Assert.That(finalSession.HasValue, Is.True);
-            Assert.That(finalSession.Value.OriginalMarblesLaunched, Is.EqualTo(100));
-            Assert.That(rows.Count, Is.EqualTo(100));
+            Assert.That(finalSession.Value.OriginalMarblesLaunched, Is.EqualTo(supply.Length));
+            Assert.That(rows.Count, Is.EqualTo(supply.Length));
             Assert.That(rows.Sum(row => row.Points), Is.EqualTo(finalSession.Value.RoundScore));
             ReportMachineRun(route, trial, target, startingScrap, installCost, targetReachedAt,
                 finalChildOutlastedOriginal, stockAtStart, finalStock, rows, installs, paths);
@@ -428,7 +423,7 @@ namespace MarblesECS.Tests
                 Assert.That(game.GetDailyPegs().Select(peg => peg.TrainingRemaining),
                     Is.EqualTo(stockAtStart.Select(peg => peg.TrainingRemaining)));
                 Assert.That(simulation.Context.OriginalMarbleSupply.Select(marble => marble.Shell.TypeId),
-                    Is.EqualTo(configuredSupply.Select(shell => shell.TypeId)));
+                    Is.EqualTo(supply.Select(shell => shell.TypeId)));
                 Assert.That(File.ReadAllBytes(store.FilePath), Is.EqualTo(before));
                 yield break;
             }
@@ -586,7 +581,6 @@ namespace MarblesECS.Tests
 
         private sealed class MachineShot
         {
-            public int Batch;
             public string Type;
             public float Lane, Seconds, DrainSeconds;
             public long Points, OriginalPoints, Balance;
@@ -612,18 +606,15 @@ namespace MarblesECS.Tests
             foreach (var group in rows.GroupBy(row => row.Type))
                 summary.Add(FormattableString.Invariant(
                     $"{group.Key}: n={group.Count()}, score={group.Sum(row => row.Points)}, mean={group.Average(row => row.Seconds):F3}s, scored={group.Count(row => row.OriginalScored)} originals/{group.Sum(row => row.ScoredChildren)} children, broke={group.Count(row => row.OriginalBroke)}, shell exits={group.Sum(row => row.ShellExits)}, unbroken={group.Sum(row => row.UnbrokenExits)}, wear [{string.Join(", ", types.Select(id => $"{id}={group.Sum(row => Use(row, id))}"))}]."));
-            foreach (var batch in rows.GroupBy(row => row.Batch))
-                summary.Add($"Batch {batch.Key}: {batch.Sum(row => row.Points)} points. " +
-                    string.Join(", ", batch.GroupBy(row => row.Type).Select(group => $"{group.Key} {group.Sum(row => row.Points)}")));
             foreach (var line in summary) TestContext.WriteLine(line);
 
             string folder = Environment.GetEnvironmentVariable("MARBLES_PHASE5_REPORTS");
             if (string.IsNullOrEmpty(folder)) return;
             string prefix = Path.Combine(folder, $"{Environment.GetEnvironmentVariable("MARBLES_PHASE5_TAG")}-{route}");
-            string heading = "shot,batch,type,launcherZ,seconds,drainSeconds,score,originalScore,originalScored,scoredChildren,maxLive," +
+            string heading = "shot,type,launcherZ,seconds,drainSeconds,score,originalScore,originalScored,scoredChildren,maxLive," +
                 "broke,shellExits,unbrokenExits,destroyed,remainingScrap,remainingStock," + string.Join(",", types.Select(id => $"uses{id}"));
             File.WriteAllLines(prefix + "-shots.csv", new[] { heading }.Concat(rows.Select((row, i) => FormattableString.Invariant(
-                $"{i + 1},{row.Batch},{row.Type},{row.Lane:F4},{row.Seconds:F4},{row.DrainSeconds:F4},{row.Points},{row.OriginalPoints},{row.OriginalScored},{row.ScoredChildren},{row.MaxLive},{row.OriginalBroke},{row.ShellExits},{row.UnbrokenExits},{row.Destroyed},{row.Balance},{row.Stock},{string.Join(",", types.Select(id => Use(row, id)))}"))));
+                $"{i + 1},{row.Type},{row.Lane:F4},{row.Seconds:F4},{row.DrainSeconds:F4},{row.Points},{row.OriginalPoints},{row.OriginalScored},{row.ScoredChildren},{row.MaxLive},{row.OriginalBroke},{row.ShellExits},{row.UnbrokenExits},{row.Destroyed},{row.Balance},{row.Stock},{string.Join(",", types.Select(id => Use(row, id)))}"))));
             File.WriteAllLines(prefix + "-paths.csv", paths);
             File.WriteAllLines(prefix + "-installs.csv", installs);
             File.WriteAllLines(prefix + "-summary.txt", summary);

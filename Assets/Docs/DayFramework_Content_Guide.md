@@ -11,31 +11,31 @@
 
 根对象的 `defaultProductionSettings` 定义生产规则，每天可用 `productionSettings` 覆盖个别字段。规则包括 `deviceSupply`（库存实例 `OwnedInventory`、已选种类 `SelectedTypes`、实训配额 `TrainingStock`）、`installDuringProduction`、`destroyExhaustedDevices`、`allowDeviceReturn`、`allowDeviceSale` 和 `clearDevicesOnDaySettlement`。使用残料安装时，可省略 `currency` 或填写 `BiomassScrap`。当天的 `initialBiomassScrap` 设置起始残料。`skipMorningPrep` 默认关闭。开启时，由状态机确认已预选的背包并进入生产，预选类型须满足最低数量要求。
 
-`originalMarbleQuota` 为正整数时启用完整供料。每次成功发射一颗原珠并扣 1 血，日初血量须覆盖配额。发满且全部弹珠出盘或回收后自动结算。配额为 0 时沿用常规结算。第一章七天共享 100 颗配额。
+当天配置 `marbleSupply` 时启用完整供料。原珠总量取清单内 `count` 的合计，日初血量须覆盖总量。每次成功发射一颗原珠并扣 1 血，全部原珠和衍生珠离场后自动结算。省略清单时使用普通珠与常规供血规则。
 
 ### 原料类型、外壳与弹性
 
 在 `GameDays.json` 顶层用 `marbleTypes` 登记特殊原料的 `typeId` 和 `initialShell`。`normal` 是内置的无壳类型。`passiveBounceScale` 可选，取值 0～1，缺省为 1。球与固定钉和装置碰撞时，系数乘在已合并球与表面系数的被动反弹分量上。
 
-当天用 `marbleSupply` 依次列出原珠。每项填写已登记的 `typeId`、正整数 `count` 和 `baseValue`。发射器从上到下发完一项再进入下一项。同一 `typeId` 可以重复出现，各项各自指定基础价值。数量合计须等于 `originalMarbleQuota`。晨间简报按球种汇总当天的配置数量。两个供料字段均省略时供应普通珠。
+当天用 `marbleSupply` 依次列出原珠。每项填写已登记的 `typeId` 和正整数 `count`，并可指定 `baseValue`。发射器从上到下发完一项再进入下一项。同一 `typeId` 可以重复出现，各项各自指定基础价值。晨间简报按球种汇总当天的配置数量。
 
-连续供料用 `materialBatches`。每批由 `count` 和 `marbles` 组成，`marbles` 使用与 `marbleSupply` 相同的条目格式，并按条目顺序发射。条目数量合计须等于该批的 `count`，批次数量合计须等于 `originalMarbleQuota`。Day 7 配置四批各 25 颗。
+成功提交发射时同时扣血并推进原珠游标。`SessionSnapshot.OriginalMarblesLaunched` 记录原珠进度，`MarbleSupplyCount` 是清单总量。各料段共用同一生产回合的盘面、耐久、残料、分数和场内效果。当天重试复原初始盘面及供料游标，并复现顺序。
 
-成功提交发射时同时扣血并推进原珠游标。批次进度可从 `SessionSnapshot.MarbleBatch` 读取。换批沿用同一生产回合，盘面、耐久、残料、分数和场内效果连续。当天重试复原初始盘面及供料游标，并复现顺序。发完全部原珠后，等待原珠和衍生珠离场再结算。
+在 `Resources/Marbles/<typeId>/` 放置 `manifest.json`、`metadata.json`、原生表现 Prefab 和 `main.lua`。Prefab 将壳层、无壳表层或尾迹挂到共用球体上。无壳表层在 `MarbleShellView` 勾选 `Show Without Shell`。Lua 环境提供 `assert` 和 `error`，球回池时释放脚本和播放状态。
 
-在 `Resources/Marbles/<typeId>/` 放置 `manifest.json`、`metadata.json`、原生表现 Prefab 和 `main.lua`。Prefab 将壳层渲染器与壳屑，或高光渲染器与尾迹，挂到共用球体上。Lua 环境提供 `assert` 和 `error`，球回池时释放脚本和播放状态。
+`GameDays.json.marbleTypes[].extraDeviceDurabilityCost` 是每次有效装置使用的额外耐久成本，允许 0～10000 的整数，默认 0。`corrupted` 配置为 1，基础物理属性沿用普通珠。复制、分流和分裂继承当前珠型与成本。过滤器 `9041` 将当前污染珠恢复为普通珠。`metadata.json` 设置安装价和耐久，`device.json` 的 `Strength` 设置每批净化上限，`Value` 设置每批回收量。同一固定步内相邻的净化接触可合并，默认每次净化 1 颗、回收 1 份残料。
 
 ### 机台供血管道与换料
 
-在 `TestScene` 的 `DiegeticMachineUI.BloodAnchor` 下可选中 `SupplyManifold`。左侧试管显示实时血量占容量的比例，补血时液位回升。横管中每条 `marbleSupply` 或 `materialBatches[].marbles` 记录占一个储液段，长度按该条原珠数占全天配额的比例分配。每次成功发射原珠后，仪表读取 `MarbleSnapshot.OriginalMarblesLaunched`，从左端排出对应长度的液体。机身铭牌同时显示血量、当前料段序号与名称、下一颗的基础价值，以及全天发射进度。连续供料日还显示生产大批、本批进度和目标产值。
+在 `TestScene` 的 `DiegeticMachineUI.BloodAnchor` 下可选中 `SupplyManifold`。左侧试管显示实时血量占容量的比例，补血时液位回升。横管中每条 `marbleSupply` 记录占一个储液段，长度按该条原珠数占全天总量的比例分配。每次成功发射原珠后，仪表读取 `MarbleSnapshot.OriginalMarblesLaunched`，从左端排出对应长度的液体。机身铭牌同时显示血量、当前料段序号与名称、下一颗的基础价值，以及全天发射进度。
 
-出口铭牌显示下批原料和当前批剩余颗数。原料即将改变时，剩余 5 颗出现 `!`、阀门灯慢闪、下段管口发亮，剩余 2 颗变为 `!!` 并加快呼吸。阈值在 `ScoreListener` 的 `Batch Warning At` 和 `Batch Imminent At` 调整。短批次直接进入适用等级。切到新类型时，阀门转过四分之一圈，试管同步换料。同类型相邻条目保留各自的卡扣、序号和基值。最终批显示 FINAL，发满后显示 EMPTY，场内弹珠继续结算。盘面底部的 `ReturnGrate` 标记得分口，长度与宽度取自布局的得分区触发器。
+出口铭牌显示下一段原料和当前料段剩余颗数。原料即将改变时，剩余 5 颗出现 `!`、阀门灯慢闪、下段管口发亮，剩余 2 颗变为 `!!` 并加快呼吸。阈值在 `ScoreListener` 的 `Batch Warning At` 和 `Batch Imminent At` 调整。短料段直接进入适用等级。切到新类型时，阀门转过四分之一圈，试管同步换料。同类型相邻条目保留各自的卡扣、序号和基值。最后一段显示 FINAL，发满后显示 EMPTY，场内弹珠继续结算。盘面底部的 `ReturnGrate` 标记得分口，长度与宽度取自布局的得分区触发器。
 
 **给新血珠配置仪表外观**
 
 1. 在 `Resources/Marbles/<typeId>/` 放入该血珠的表现 Prefab、Lua、manifest 和 metadata。普通珠沿用机器的基础球 Prefab。文件夹名与玩法中的 `typeId` 一致。
 2. 复制同类血珠的 `Gauge.mat`，选用 `Marbles/Blood Pipeline/Liquid`。设置表中材质参数。每种血珠可以使用自己的流纹贴图。
-3. 在 manifest 指定的 `metadata.json` 填写 `name`、`description` 和 `"gaugeMaterial": "Gauge.mat"`。可选 `shortName` 用于小铭牌与晨间简报，可选 `"gaugeIcon": "Icon.png"` 引用同目录的下批图标。
+3. 在 manifest 指定的 `metadata.json` 填写 `name`、`description` 和 `"gaugeMaterial": "Gauge.mat"`。可选 `shortName` 用于小铭牌与晨间简报，可选 `"gaugeIcon": "Icon.png"` 引用同目录的换料预告图标。
 4. 将新 `typeId` 登记到 `GameDays.json.marbleTypes`，并加入目标日期的供料表。管道、左侧试管、预告和警示灯均按类型查找同一份外观。缺失表现材质时使用 `Resources/BloodGauge/Default.mat`，诊断按类型缓存。
 
 | 液体材质参数 | 用途 |
@@ -44,6 +44,7 @@
 | `_Hatch` | X 为轴向密度，Y 为环向斜率，Z、W 分别混入折线和交叉纹样 |
 | `_FlowSpeed`、`_PatternTex` | 流动速度与可选平铺纹理 |
 | `_Suspension` | 悬浮颗粒浓度，决定液体中暗色凝团的可见程度 |
+| `_Inclusions` | 有色颗粒的可见程度，污染珠使用黄绿色颗粒 |
 | `_WarningColor` | 该原料即将进入时的灯色与管口亮色 |
 
 硬件资产集中于 `Art/UI3D/BloodPipeline/`。两个 FBX 位于 `Models/`，玻璃、金属、漆面和灯罩材质位于 `Materials/`，URP Shader 位于 `Shaders/`。可替换的原生 Prefab 位于 `Prefabs/Resources/BloodPipeline/`。模型在 Blender 4.3 制作并导出 FBX，Unity 的 Model Importer 已绑定各部件材质，导入项目资产时无需启动 Blender。
@@ -62,7 +63,7 @@
 
 裂纹档位 `0` 到 `3` 分别对应初始壳层、主裂纹、额外裂纹与小缺口、大缺口。薄壳使用档位 0 和 1。省略档位时沿用当前档位，缺省或非正的时长跳过对应播放。Lua 异常后停用本球脚本，球壳可见性仍跟随 ECS 壳值。硬化珠的裂纹分档和时长在资源包脚本中调整。 [hardened/main.lua](../Resources/Marbles/hardened/main.lua)
 
-尾迹包的 `OnSpawn(typeId)` 返回常规尾迹保留秒数和开始发射尾迹的最低速度。限时弹性修正生效时，`OnPassiveBounceChanged(typeId, remainingSeconds)` 返回缩短后的尾迹保留秒数和播放秒数。尾迹缩短会在播放到期或修正清除时恢复。 [slipstream/main.lua](../Resources/Marbles/slipstream/main.lua)
+尾迹包的 `OnSpawn(typeId)` 返回常规尾迹保留秒数和开始发射尾迹的最低速度。限时弹性修正生效时，`OnPassiveBounceChanged(typeId, remainingSeconds)` 返回缩短后的尾迹保留秒数和播放秒数。无壳表层可沿用壳层签名配置 `OnSpawn`，污染珠用档位 0 显示颗粒材质。 [corrupted/main.lua](../Resources/Marbles/corrupted/main.lua)
 
 `SessionSnapshot.UnbrokenShellExitRatio` 以从盘面出口离场的初始带壳原珠为分母，以仍有壳值的珠数为分子。计分、入池和排出口均纳入，寿命到期及装置内部消耗走各自的清理路径。另可从 `ShellMarblesExited` 和 `UnbrokenShellMarblesExited` 读取原始计数。
 
@@ -80,7 +81,7 @@ IDs 区分大小写，允许 1 至 120 个 UTF-8 字节并要求首尾无空白�
 
 ### 开局血量与基础价值
 
-`GameDays.json` 的 `defaultInitialBlood` 设置每日开局血量和回血上限。供料条目的 `baseValue` 是这段原珠出生时的 `BALL_BASE_VALUE`，可为属性定义范围内的小数。第一章第 1–30 颗为 0.5，第 31–60 颗为 1，第 61–100 颗为 2，按已发射的原珠数量进入下一段。
+`GameDays.json` 的 `defaultInitialBlood` 设置每日开局血量和回血上限。供料条目的 `baseValue` 是这段原珠出生时的 `BALL_BASE_VALUE`，可为属性定义范围内的小数。省略时沿用血量阶段或游戏默认基值。
 
 血条预览下一颗原珠的基础价值，切到更高价值时会高亮并提示「升值」。双生和三重分裂钉的子珠复制母珠当前价值。经济钉将命中球的当前价值减半并产出一份残料。
 
@@ -98,7 +99,7 @@ IDs 区分大小写，允许 1 至 120 个 UTF-8 字节并要求首尾无空白�
 
 权限目录每天默认允许从全部已解锁类型中选背包，可用 `unlockedPegIds` 收窄当天可携带范围。`requiredPegIds` 从初始权限选出必带类型。工票购买保存后的晨间入口以及通关保存后的下一日入口会随配置启动恢复。
 
-`requireMorningPrepBeforeLoadout` 开启时，玩家读完当天的晨间简报才能打开终端。Day 6 和 Day 7 的背包上限为五种。Day 7 简报从 `materialBatches`、`targetScore` 和 `maxLoadoutTypeCount` 显示四批原料、指标及携带限制。生产中按已确认的种类安装，每件独立付费并消耗耐久。
+`requireMorningPrepBeforeLoadout` 开启时，玩家首次进入当天需读完晨间简报才能打开终端。同日重试时，纸条可选读，终端可直接打开。Day 7 简报从 `marbleSupply`、`targetScore` 和 `maxLoadoutTypeCount` 显示原料汇总、指标及携带限制。生产中按已确认的种类安装，每件独立付费并消耗耐久。
 
 `TrainingStock` 每天用 `trainingStock` 配置单件装置的 `deviceId` 和正整数 `count`。日初按使用权限生成当天配额，标记 `requiresPermanentPermission` 的单件须已有存档永久权限。终端确认清单后可在机台免费安装，成功提交才扣除一件。实训期间采购、出售和收回均关闭。耗尽的实例按原有规则移除，重试恢复初始配额与盘面，通关清空当日配额、实例和残料。Day 5 按此规则提供 14 件，已有复制体权限时增加一件。
 

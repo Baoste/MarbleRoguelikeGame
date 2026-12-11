@@ -41,9 +41,12 @@ namespace MarblesECS
             {
                 ValidateRuleAttributes(definition.CampaignRules);
                 if (definition.DeviceUnlocks != null)
+                {
+                    _ = ProductionToolCatalog.Entries;
                     foreach (var unlock in definition.DeviceUnlocks.Entries)
                         if (CampaignStateUtility.Device(context, unlock.DeviceId) == null)
                             throw new ArgumentException($"Permission catalog device {unlock.DeviceId} is missing from this balance.");
+                }
                 foreach (var day in definition.Days)
                 {
                     if (day.InitialBiomassScrap < 0 || day.InitialBiomassScrap > CampaignWalletSystem.MaxBalance)
@@ -62,9 +65,9 @@ namespace MarblesECS
                         throw new ArgumentException($"Day '{day.DayId}' targetScore exceeds this session's MaxRoundScore.");
                     if (day.BloodProgression?.Stages.Count > 0 && context.Content == null)
                         throw new ArgumentException($"Day '{day.DayId}' blood progression requires GameContent.");
-                    if (day.Production.RequiresFullSupply && (context.Content == null ||
-                        (double)(day.BloodProgression?.InitialBlood ?? context.Tuning.BloodCapacity) < day.Production.OriginalMarbleQuota))
-                        throw new ArgumentException($"Day '{day.DayId}' originalMarbleQuota requires GameContent and one starting blood per original marble.");
+                    if (day.MarbleSupplyCount > 0 && (context.Content == null ||
+                        (double)(day.BloodProgression?.InitialBlood ?? context.Tuning.BloodCapacity) < day.MarbleSupplyCount))
+                        throw new ArgumentException($"Day '{day.DayId}' marbleSupply requires GameContent and one starting blood per original marble.");
                     ValidateRuleAttributes(day.Rules);
                     if (day.DailyLoadout != null)
                         foreach (uint id in day.DailyLoadout.UnlockedPegIds)

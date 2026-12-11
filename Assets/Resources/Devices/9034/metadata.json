@@ -3,6 +3,6 @@
   "description": "碰撞使弹珠当前基础价值增加 3。",
   "biomassScrapPrice": 4,
   "rarity": "common",
-  "durability": 10,
+  "durability": 16,
   "type": "device"
 }

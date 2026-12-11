@@ -118,7 +118,8 @@ namespace MarblesECS.Tests
             Assert.That(game.Day.Phase, Is.EqualTo(DayPhase.Production));
             Assert.That(game.Session.Phase, Is.EqualTo(RoundPhase.Build));
             Assert.That(game.CurrentDayDefinition.BoardLayoutFile, Is.EqualTo("Day0.json"));
-            Assert.That(game.Snapshot.NextMarbleBaseValue, Is.EqualTo(.5));
+            var firstSupply = game.CurrentDayDefinition.MarbleSupply[0];
+            Assert.That(game.Snapshot.NextMarbleBaseValue, Is.EqualTo(firstSupply.BaseValue));
             Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(initialScrap));
             Assert.That(game.GetOwnedDevices(), Is.Empty);
             Assert.That(game.QuoteShot(0).Radius, Is.EqualTo(.1f).Within(.0001f));
@@ -283,7 +284,7 @@ namespace MarblesECS.Tests
             Assert.That(game.Day.MorningPrepRemaining, Is.EqualTo(1));
             var displayedNote = prep.GetComponentsInChildren<TextMeshProUGUI>()
                 .Single(label => label.name == "Note Text");
-            Assert.That(displayedNote.text, Does.Contain($"普通珠 {game.Session.Production.OriginalMarbleQuota} 颗")
+            Assert.That(displayedNote.text, Does.Contain($"普通珠 {game.Session.MarbleSupplyCount} 颗")
                 .And.Contain($"{game.CurrentDayDefinition.TargetScore} 分")
                 .And.EndWith(game.CurrentDayDefinition.MorningPrep.Single().Text));
             string onboardingCharacters = string.Concat(displayedNote.text.Where(character => !char.IsWhiteSpace(character)));

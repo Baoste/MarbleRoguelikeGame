@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Entities;
 
@@ -104,33 +105,65 @@ namespace MarblesECS
             float clearance, float angle, int excludedInstanceId = 0)
         {
             if (!(context.Physics is IMarbleDevicePhysics physics) ||
-                !MarbleRules.IsFinite(x) || !MarbleRules.IsFinite(z) || !MarbleRules.IsFinite(angle) ||
-                !MarbleRules.IsFinite(clearance) || clearance < 0) return false;
-            float radius = definition.PlacementRadius;
-            if (radius <= 0 || (definition.RotationLocked && angle % 360 != 0)) return false;
+                !MarbleRules.IsFinite(x) || !MarbleRules.IsFinite(z) ||
+                !IsValidFootprint(definition, clearance, angle)) return false;
             definition.PlacementCenter(x, z, angle % 360, out float centerX, out float centerZ);
-            using (var entities = context.DeviceQuery.ToEntityArray(Allocator.Temp))
-                for (int i = 0; i < entities.Length; i++)
-                {
-                    var other = context.Manager.GetComponentData<OwnedDeviceData>(entities[i]);
-                    if (!other.Placed || other.InstanceId == excludedInstanceId) continue;
-                    var otherDefinition = CampaignStateUtility.Device(context, other.DefinitionId);
-                    if (otherDefinition.PlacementRadius <= 0) return false;
-                    float distance = radius + otherDefinition.PlacementRadius + clearance;
-                    if (!string.IsNullOrEmpty(definition.LinkGroup) && otherDefinition.LinkGroup == definition.LinkGroup)
-                        distance = radius + otherDefinition.PlacementRadius + definition.GroupClearance;
-                    otherDefinition.PlacementCenter(other.X, other.Z, other.Angle, out float otherX, out float otherZ);
-                    if (Overlaps(centerX, centerZ, otherX, otherZ, distance)) return false;
-                }
+            if (!CheckPlacedDevices(context, definition, clearance, excludedInstanceId, centerX, centerZ, null))
+                return false;
             return physics.CanPlaceDevice(new DevicePlacement(excludedInstanceId, definition, x, z,
                 definition.ResolvePlacementAngle(angle % 360)), clearance, context.IsRunning);
         }
 
-        private static bool Overlaps(float x, float z, float otherX, float otherZ, float distance)
+        internal static bool CollectExclusions(SimulationContext context, DeviceDefinition definition, float clearance,
+            float angle, int excludedInstanceId, List<DevicePlacementExclusion> exclusions)
         {
-            double dx = x - otherX;
-            double dz = z - otherZ;
-            return dx * dx + dz * dz < distance * distance;
+            exclusions.Clear();
+            return IsValidFootprint(definition, clearance, angle) &&
+                CheckPlacedDevices(context, definition, clearance, excludedInstanceId, 0, 0, exclusions);
+        }
+
+        private static bool IsValidFootprint(DeviceDefinition definition, float clearance, float angle) =>
+            definition != null && definition.PlacementRadius > 0 && MarbleRules.IsFinite(angle) &&
+            MarbleRules.IsFinite(clearance) && clearance >= 0 && (!definition.RotationLocked || angle % 360 == 0);
+
+        private static bool CheckPlacedDevices(SimulationContext context, DeviceDefinition definition, float clearance,
+            int excludedInstanceId, float centerX, float centerZ, List<DevicePlacementExclusion> exclusions)
+        {
+            using var entities = context.DeviceQuery.ToEntityArray(Allocator.Temp);
+            foreach (var entity in entities)
+            {
+                var other = context.Manager.GetComponentData<OwnedDeviceData>(entity);
+                if (!other.Placed || other.InstanceId == excludedInstanceId) continue;
+                var otherDefinition = CampaignStateUtility.Device(context, other.DefinitionId);
+                if (otherDefinition.PlacementRadius <= 0) return false;
+                float gap = !string.IsNullOrEmpty(definition.LinkGroup) && otherDefinition.LinkGroup == definition.LinkGroup
+                    ? definition.GroupClearance : clearance;
+                otherDefinition.PlacementCenter(other.X, other.Z, other.Angle, out float otherX, out float otherZ);
+                var exclusion = new DevicePlacementExclusion(otherX, otherZ,
+                    definition.PlacementRadius + otherDefinition.PlacementRadius + gap);
+                if (exclusions != null) exclusions.Add(exclusion);
+                else if (exclusion.Contains(centerX, centerZ)) return false;
+            }
+            return true;
+        }
+    }
+
+    internal readonly struct DevicePlacementExclusion
+    {
+        private readonly float x, z, distanceSquared;
+
+        internal DevicePlacementExclusion(float x, float z, float distance)
+        {
+            this.x = x;
+            this.z = z;
+            distanceSquared = distance * distance;
+        }
+
+        internal bool Contains(float centerX, float centerZ)
+        {
+            double dx = centerX - x;
+            double dz = centerZ - z;
+            return dx * dx + dz * dz < distanceSquared;
         }
     }
 }

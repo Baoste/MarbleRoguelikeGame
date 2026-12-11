@@ -21,7 +21,7 @@ public sealed partial class DevicePlacementUI
     {
         device = default;
         if (!isActiveAndEnabled || !Controller || !Controller.IsReady || !BoardRoot ||
-            IsDraggingDevice || placedObjects.Count == 0)
+            Controller.ProductionToolCapturesInput || IsDraggingDevice || placedObjects.Count == 0)
         {
             ClearPlacedDeviceHover();
             return false;
@@ -59,6 +59,19 @@ public sealed partial class DevicePlacementUI
             if (hoveredAppearance != null) hoveredAppearance.SetOutline(DeviceOutlineReason.Hover, true);
         }
         device = hoveredDevice;
+        return true;
+    }
+
+    internal bool TryPickProductionToolTarget(Vector2 pointer, out int instanceId)
+    {
+        instanceId = 0;
+        if (!isActiveAndEnabled || !Controller || !Controller.IsReady || !BoardRoot) return false;
+        if (!ViewCamera) ViewCamera = Camera.main;
+        if (!ViewCamera || !ViewCamera.pixelRect.Contains(pointer) || PointerOnControl(pointer, includePanels: true) ||
+            PointerOnBackpack(pointer) || (SellArea && SellArea.ContainsPointer(pointer))) return false;
+        SyncPlacedObjects();
+        if (!TryPickPlaced(pointer, out var view)) return false;
+        instanceId = view.Device.InstanceId;
         return true;
     }
 

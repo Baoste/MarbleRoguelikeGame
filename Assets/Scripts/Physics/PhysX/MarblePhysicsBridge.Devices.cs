@@ -66,7 +66,14 @@ namespace MarblesECS.PhysX
         public bool CanPlaceDevice(DevicePlacement placement, float clearance, bool avoidMarbles)
         {
             if (!TryGetPlacementPose(placement.X, placement.Z, placement.Angle, out var position, out var rotation)) return false;
-            var definition = placement.Definition;
+            var sphere = GetPlacementSphere(placement.Definition, clearance, position, rotation);
+            return IsWithinPlacementSurface(sphere) &&
+                (!avoidMarbles || IsClearOfMarbles(sphere)) && IsClearOfPlacementObstacles(sphere);
+        }
+
+        internal BoundingSphere GetPlacementSphere(DeviceDefinition definition, float clearance,
+            Vector3 position, Quaternion rotation)
+        {
             var offset = new Vector3(definition.PlacementOffsetX, definition.PlacementOffsetY, definition.PlacementOffsetZ);
             var center = position + (deviceOrigin != null
                 ? deviceOrigin.TransformVector(Quaternion.Inverse(deviceOrigin.rotation) * rotation * offset)
@@ -74,11 +81,19 @@ namespace MarblesECS.PhysX
             var scale = deviceOrigin != null ? deviceOrigin.lossyScale : Vector3.one;
             float radius = (definition.PlacementRadius + clearance) *
                 Mathf.Max(Mathf.Abs(scale.x), Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
-            return Finite(center) && MarbleRules.IsFinite(radius) && radius > 0 &&
-                (deviceSurface == null || deviceSurface.ContainsWorldPoint(center, radius)) &&
-                (!avoidMarbles || IsClearOfMarbles(center, radius)) &&
-                placementObstacles.IsClear(physicsScene, deviceObstacles, center, radius, GeneratedBoardLayout);
+            return new BoundingSphere(center, radius);
         }
+
+        internal bool IsWithinPlacementSurface(BoundingSphere sphere) =>
+            Finite(sphere.position) && MarbleRules.IsFinite(sphere.radius) && sphere.radius > 0 &&
+            (deviceSurface == null || deviceSurface.ContainsWorldPoint(sphere.position, sphere.radius));
+
+        internal bool IsClearOfPlacementObstacles(BoundingSphere sphere, bool syncTransforms = true) =>
+            placementObstacles.IsClear(physicsScene, deviceObstacles, sphere.position, sphere.radius,
+                GeneratedBoardLayout, syncTransforms);
+
+        internal void CollectPlacementObstacles(List<Collider> result) =>
+            placementObstacles.Collect(deviceObstacles, GeneratedBoardLayout, result);
 
         internal bool TryGetDeviceBody(int id, out DeviceBody body) =>
             devices.TryGetValue(id, out body) && body != null && body.isActiveAndEnabled;

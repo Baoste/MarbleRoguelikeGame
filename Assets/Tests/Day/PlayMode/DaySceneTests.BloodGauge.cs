@@ -6,6 +6,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 namespace MarblesECS.Tests
 {
@@ -114,7 +115,7 @@ namespace MarblesECS.Tests
             Assert.That(LensColor(), Is.EqualTo(idleColor));
 
             var previous = segments[0];
-            rows = new[] { Row("normal", 1, .5), Row("normal", 2, 1), Row("slipstream", 1, 1) };
+            rows = new[] { Row("normal", 1, .5), Row("normal", 2, 1), Row("corrupted", 1, 1) };
             state.RoundId++;
             state.Phase = RoundPhase.Playing;
             Show(0);
@@ -125,8 +126,14 @@ namespace MarblesECS.Tests
             Show(1);
             Assert.That(ChamberState(2).y, Is.EqualTo(2), "short row enters the highest applicable level directly");
             Assert.That(current.text, Does.Contain("基值 1").And.Not.Contain("换料"));
+            var corruptedAppearance = MarbleGaugeAppearance.For("corrupted");
+            Assert.That(next.text, Does.Contain("污染珠"));
+            Assert.That(root.GetComponentsInChildren<RawImage>().Any(icon => icon.enabled && icon.texture == corruptedAppearance.Icon), Is.True);
+            Assert.That(Liquid(2).sharedMaterial, Is.SameAs(corruptedAppearance.LiquidMaterial));
+            Assert.That(Liquid(2).sharedMaterial.GetFloat("_Inclusions"), Is.Positive);
             Show(3);
-            Assert.That(current.text, Does.Contain("换料").And.Contain("滑流珠"));
+            Assert.That(current.text, Does.Contain("换料").And.Contain("污染珠"));
+            Assert.That(sight.sharedMaterial, Is.SameAs(corruptedAppearance.LiquidMaterial));
             state.RoundId++;
             Show(0);
             Assert.That(ChamberState(2).y, Is.Zero);

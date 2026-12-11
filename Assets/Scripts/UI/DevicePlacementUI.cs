@@ -23,6 +23,7 @@ public sealed partial class DevicePlacementUI : MonoBehaviour
     public string LastFeedback { get; private set; }
 
     private readonly Dictionary<int, PlacedDeviceView> placedObjects = new Dictionary<int, PlacedDeviceView>();
+    private DevicePlacementAreaPreview areaPreview;
     private DeviceViewHandle preview;
     private GameObject previewObject => preview?.Root;
     private int displayedRevision = -1;
@@ -30,6 +31,7 @@ public sealed partial class DevicePlacementUI : MonoBehaviour
 
     public void CancelPlacement()
     {
+        areaPreview?.Hide();
         RestoreSelectedView();
         IsMovingPlacedDevice = false;
         SelectedInstanceId = 0;
@@ -70,6 +72,17 @@ public sealed partial class DevicePlacementUI : MonoBehaviour
         if (!focused) CancelPlacement();
     }
 
+    private void LateUpdate()
+    {
+        if (!CanEdit || !IsDraggingDevice || (IsMovingPlacedDevice && !BoardPointerMoved(placementPointer)))
+        {
+            areaPreview?.Hide();
+            return;
+        }
+        areaPreview ??= new DevicePlacementAreaPreview();
+        areaPreview.Show(Controller, PlacementBounds, SelectedInstanceId, SelectedDefinitionId, previewAngle, PlacementGridSize);
+    }
+
     private bool TryGetBoardPoint(Vector2 screenPoint, out Vector3 localPoint)
     {
         if (TryProjectOntoPlacementPlane(screenPoint, out var worldPoint) && IsInsidePlacementPlane(worldPoint))
@@ -93,15 +106,10 @@ public sealed partial class DevicePlacementUI : MonoBehaviour
         return SimulationContext.IsFinite(worldPoint);
     }
 
-    private bool IsInsidePlacementPlane(Vector3 worldPoint)
-    {
-        if (Controller != null && Controller.PlacementSurface != null &&
-            !Controller.PlacementSurface.ContainsWorldPoint(worldPoint, 0)) return false;
-        GetPlacementPlanePose(out Vector3 position, out Quaternion rotation);
-        Vector3 point = Quaternion.Inverse(rotation) * (worldPoint - position);
-        return Mathf.Abs(point.x) <= PlacementPlaneSize.x * 0.5f &&
-            Mathf.Abs(point.z) <= PlacementPlaneSize.y * 0.5f;
-    }
+    private DevicePlacementBounds PlacementBounds =>
+        new DevicePlacementBounds(PlacementPlane, PlacementPlaneSize, Controller.PlacementSurface);
+
+    private bool IsInsidePlacementPlane(Vector3 worldPoint) => PlacementBounds.Contains(worldPoint);
 
     private void SyncPlacedObjects()
     {
@@ -156,6 +164,8 @@ public sealed partial class DevicePlacementUI : MonoBehaviour
     {
         ClearPlacedDeviceHover();
         CancelPlacement();
+        areaPreview?.Dispose();
+        areaPreview = null;
     }
 
     private void ClearPlacedObjects()

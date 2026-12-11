@@ -7,6 +7,7 @@ namespace MarblesECS.PhysX
     {
         [SerializeField] private Renderer surface;
         [SerializeField] private Transform[] shards;
+        [SerializeField] private bool showWithoutShell;
         private static readonly int CrackStage = Shader.PropertyToID("_CrackStage");
         private static readonly int Flash = Shader.PropertyToID("_HitFlash");
         private DeviceLuaScript script;
@@ -20,7 +21,7 @@ namespace MarblesECS.PhysX
         {
             Clear();
             gameObject.SetActive(true);
-            surface.enabled = shell.RemainingPoints > 0;
+            surface.enabled = showWithoutShell || shell.RemainingPoints > 0;
             if (!string.IsNullOrWhiteSpace(luaSource))
             {
                 try { script = new DeviceLuaScript(luaSource, shell.TypeId); }
@@ -32,7 +33,7 @@ namespace MarblesECS.PhysX
 
         internal void Change(MarbleShell shell, int previous)
         {
-            surface.enabled = shell.RemainingPoints > 0;
+            surface.enabled = showWithoutShell || shell.RemainingPoints > 0;
             var (stage, flashSeconds) = Invoke("OnShellChanged", shell, previous);
             SetStage(stage);
             flashDuration = flashRemaining = Mathf.Max(0, flashSeconds ?? 0);

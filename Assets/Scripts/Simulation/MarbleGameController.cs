@@ -64,23 +64,25 @@ namespace MarblesECS.PhysX
 
         public void SetFireHeld(bool held)
         {
-            externalFireHeld = held;
+            externalFireHeld = held && !ProductionToolBlocksFiring;
             UpdateFireInput();
         }
 
-        public void FireOnce() { if (simulation != null && !Paused) simulation.FireOnce(); }
-        public bool TryActivateDevice(int instanceId) => IsReady && !Paused && simulation.TryActivateDevice(instanceId);
-        public bool TryActivateDevice(Ray ray) => IsReady && !Paused && bridge != null &&
+        public void FireOnce() { if (simulation != null && !Paused && !ProductionToolBlocksFiring) simulation.FireOnce(); }
+        public bool TryActivateDevice(int instanceId) => IsReady && !Paused && !ProductionToolCapturesInput &&
+            simulation.TryActivateDevice(instanceId);
+        public bool TryActivateDevice(Ray ray) => IsReady && !Paused && !ProductionToolCapturesInput && bridge != null &&
             bridge.TryPickDevice(ray, out int instanceId) && simulation.TryActivateDevice(instanceId);
         public string GetDeviceStatus(int instanceId) => IsReady ? simulation.GetDeviceStatus(instanceId) : string.Empty;
         public void SetFlow(float normalized) { simulation?.SetFlow(normalized); }
-        public void EndFiring() { if (simulation != null && !Paused) simulation.EndFiring(); }
+        public void EndFiring() { if (simulation != null && !Paused && !ProductionToolCapturesInput) simulation.EndFiring(); }
 
 
 
         public void SetPaused(bool paused)
         {
             if (!paused && RequiresRestart) return;
+            if (paused) CancelProductionTool();
             Paused = paused;
             accumulator = 0;
             externalFireHeld = false;
@@ -107,7 +109,9 @@ namespace MarblesECS.PhysX
             if (!IsReady)
                 return;
 
-            bool canFire = !Paused && simulation.ProductionCommandsAvailable && simulation.Snapshot.Phase == RoundPhase.Playing;
+            if (waitForToolFireRelease && !SpaceHeld()) waitForToolFireRelease = false;
+            bool canFire = !Paused && !ProductionToolBlocksFiring &&
+                simulation.ProductionCommandsAvailable && simulation.Snapshot.Phase == RoundPhase.Playing;
             bool held = canFire && (externalFireHeld || SpaceHeld());
             if (held == submittedFireHeld)
                 return;
@@ -142,13 +146,14 @@ namespace MarblesECS.PhysX
 
         private void OnDisable()
         {
+            CancelProductionTool();
+            devicePresentation?.SetImpactFeedbackActive(false);
             SuspendFloatingText();
             accumulator = 0;
             externalFireHeld = false;
             submittedFireHeld = false;
             if (IsReady) simulation.ClearFireInput();
         }
-        // private void OnApplicationFocus(bool focused) { if (!focused) SetPaused(true); }
         // private void OnApplicationPause(bool paused) { if (paused) SetPaused(true); }
         private void OnApplicationQuit() { quitting = true; Cleanup(); }
         private void OnDestroy() { UnregisterQuitHandler(); Cleanup(); }

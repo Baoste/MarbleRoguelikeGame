@@ -498,14 +498,16 @@ namespace MarblesECS.Tests
                 Simulation.StartSession(Bridge, 37491);
                 var context = Simulation.Context;
                 var campaign = context.Campaign;
-                campaign.Production = new ProductionSettings(DeviceSupply.OwnedInventory, false, true, true, true, false, supply.Length);
+                campaign.Production = new ProductionSettings(DeviceSupply.OwnedInventory, false, true, true, true, false);
                 campaign.DisabledFeatures |= ProductionFeature.Rush;
                 context.Campaign = campaign;
                 var inputs = ConfigJson.Read(Resources.Load<TextAsset>("GameDays").text, "Shell fixture supply");
                 var types = inputs.Array("marbleTypes").Select(value => ConfigFields.From(value, "Shell fixture marble type"))
                     .ToDictionary(value => value.String("typeId"), value => new MarbleShell(value.String("typeId"),
-                        value.Int("initialShell", 0, optional: true), (float)value.Number("passiveBounceScale", 1, optional: true)));
+                        value.Int("initialShell", 0, optional: true), (float)value.Number("passiveBounceScale", 1, optional: true),
+                        value.Int("extraDeviceDurabilityCost", 0, optional: true)));
                 types.Add(MarbleShell.NormalTypeId, default);
+                types.Add(LowBounceFixture, new MarbleShell(LowBounceFixture, 0, .12f));
                 context.OriginalMarbleSupply = supply.Select(id => new OriginalMarble(types[id])).ToArray();
                 Simulation.DeviceBroken += item => Broken.Add(item.InstanceId);
                 var exit = Node("Score exit", new Vector3(0, .24f, -6));

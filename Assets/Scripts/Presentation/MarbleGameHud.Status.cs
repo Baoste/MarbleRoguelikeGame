@@ -56,7 +56,7 @@ namespace MarblesECS.Presentation
 
         private void DrawHelp()
         {
-            if (Controller.Session.Production.RequiresFullSupply)
+            if (Controller.Session.HasMarbleSupply)
             {
                 GUILayout.Label("空格连发，A / D 或滑条移动发射口。");
                 return;

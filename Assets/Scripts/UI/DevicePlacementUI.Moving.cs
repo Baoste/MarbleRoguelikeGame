@@ -7,12 +7,13 @@ public sealed partial class DevicePlacementUI
 {
     public bool IsMovingPlacedDevice { get; private set; }
     public bool CanEdit => isActiveAndEnabled && Controller != null && Controller.IsReady &&
-        BoardRoot != null && (CanMovePlaced || Controller.CanInstallDevices);
+        BoardRoot != null && !Controller.ProductionToolCapturesInput && (CanMovePlaced || Controller.CanInstallDevices);
     private bool CanMovePlaced => !Controller.Paused && Controller.ProductionCommandsAvailable &&
         Controller.HasProductionFeature(ProductionFeature.DevicePlacement) && Controller.Session.Phase == RoundPhase.Build;
     internal CanvasGroup BackpackDropArea { get; set; }
     private GameObject hiddenPlacedObject;
-    private Vector2 boardPressPosition;
+    private Vector2 boardPressPosition, placementPointer;
+    private float PlacementGridSize => SnapToGrid ? Controller.GridSize : 0;
     private float previewAngle;
     private int selectionRound;
     private bool installByClick;
@@ -95,6 +96,7 @@ public sealed partial class DevicePlacementUI
     {
         ValidateSelection();
         if (!IsDraggingDevice) return;
+        placementPointer = pointer;
         if (!ViewCamera) ViewCamera = Camera.main;
         var drop = FindDropTarget(pointer, null, out var receiver);
         if (drop == DropTarget.Sale || drop == DropTarget.Backpack)
@@ -136,17 +138,10 @@ public sealed partial class DevicePlacementUI
 
     private bool TrySetPreviewPose(ref Vector3 point, out Vector3 position)
     {
-        SnapPoint(ref point);
+        DevicePlacementBounds.Snap(ref point, PlacementGridSize);
         if (!Controller.TryGetDevicePlacementPose(point.x, point.z, previewAngle, out position, out var rotation)) return false;
         if (previewObject) previewObject.transform.SetPositionAndRotation(position, rotation);
         return true;
-    }
-
-    private void SnapPoint(ref Vector3 point)
-    {
-        if (!SnapToGrid || Controller.GridSize <= 0) return;
-        point.x = Mathf.Round(point.x / Controller.GridSize) * Controller.GridSize;
-        point.z = Mathf.Round(point.z / Controller.GridSize) * Controller.GridSize;
     }
 
     internal bool HandleBoardPointerDown(Vector2 pointer)
@@ -164,7 +159,7 @@ public sealed partial class DevicePlacementUI
         SyncPlacedObjects();
         if (!TryPickPlaced(pointer, out var view) || !TryGetDevice(view.Device.InstanceId, out var device) || !device.Placed)
             return false;
-        boardPressPosition = pointer;
+        boardPressPosition = placementPointer = pointer;
         BeginDrag(device);
         return true;
     }

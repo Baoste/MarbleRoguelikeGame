@@ -197,9 +197,7 @@ namespace MarblesECS.Presentation
             {
                 case RoomInteraction.Note:
                     reading = objective;
-                    var definition = controller.CurrentDayDefinition;
-                    int supplyRows = HasSupplyBriefing(definition) ? Math.Max(1, definition.MaterialBatches.Count) : 0;
-                    view.ShowNote(NoteText(objective), supplyRows);
+                    view.ShowNote(NoteText(objective), HasSupplyBriefing(controller.CurrentDayDefinition));
                     break;
                 case RoomInteraction.Shop:
                     if (!controller.TryOpenShop(day.Version)) return false;
@@ -246,7 +244,9 @@ namespace MarblesECS.Presentation
             foreach (var note in notes)
             {
                 float distance = HorizontalDistanceSquared(note.interaction.position);
-                if (distance > shortest || controller.IsMorningPrepComplete(note.definition.ObjectiveId)) continue;
+                if (distance > shortest) continue;
+                bool alreadyRead = controller.IsMorningPrepComplete(note.definition.ObjectiveId);
+                if (alreadyRead && (day.Attempt <= 1 || distance == shortest)) continue;
                 nearest = RoomInteraction.Note;
                 objective = note.definition;
                 shortest = distance;
@@ -261,34 +261,11 @@ namespace MarblesECS.Presentation
         {
             var day = controller.CurrentDayDefinition;
             if (!HasSupplyBriefing(day)) return note.Text;
-            var supplyByType = day.MarbleSupply.GroupBy(entry => entry.TypeId);
-            if (day.MaterialBatches.Count == 0)
-            {
-                var supply = supplyByType.Select(group => $"{MarbleGaugeAppearance.For(group.Key).Name} {group.Sum(entry => entry.Count)} 颗");
-                return $"{string.Join("、", supply)}。\n今日产值指标 {day.TargetScore} 分。\n\n{note.Text}";
-            }
-
-            var lines = new List<string>
-            {
-                note.Text,
-                $"产值目标 {day.TargetScore} 分 · 最多携带 {day.DailyLoadout.MaxLoadoutTypeCount} 种已解锁装置",
-                string.Empty
-            };
-            for (int i = 0; i < day.MaterialBatches.Count; i++)
-            {
-                var batch = day.MaterialBatches[i];
-                var counts = supplyByType.Select(group =>
-                    $"{MarbleGaugeAppearance.For(group.Key).Name} {batch.Entries.Where(entry => entry.TypeId == group.Key).Sum(entry => entry.Count)}");
-                lines.Add($"第 {i + 1} 批（{batch.Count} 颗）  {string.Join(" / ", counts)}");
-            }
-            var last = day.MaterialBatches.Last().Entries;
-            var hardest = last.OrderByDescending(entry => entry.InitialShell).First();
-            if (hardest.InitialShell > 0)
-            {
-                int count = last.Where(entry => entry.TypeId == hardest.TypeId).Sum(entry => entry.Count);
-                lines.Add($"\n末批含 {count} 颗{MarbleGaugeAppearance.For(hardest.TypeId).Name}，请预留破凝耐久。");
-            }
-            return string.Join("\n", lines);
+            var supply = day.MarbleSupply.GroupBy(entry => entry.TypeId)
+                .Select(group => $"{MarbleGaugeAppearance.For(group.Key).Name} {group.Sum(entry => entry.Count)} 颗");
+            string supplyLine = day.MarbleSupplyCount > 0 ? $"{string.Join("、", supply)}。\n" : string.Empty;
+            string limit = day.EmployeeQualificationOnClear ? $"，最多携带 {day.DailyLoadout.MaxLoadoutTypeCount} 种已解锁装置" : string.Empty;
+            return $"{supplyLine}今日产值指标 {day.TargetScore} 分{limit}。\n\n{note.Text}";
         }
 
         private static bool HasSupplyBriefing(DayDefinition day) =>

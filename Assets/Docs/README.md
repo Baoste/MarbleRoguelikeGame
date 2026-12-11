@@ -64,4 +64,4 @@ ECS 组件和 Buffer 持有玩法状态。MonoBehaviour 采集输入、展示快
 
 Unity 菜单 **Window → General → Test Runner**，分别运行 EditMode 和 PlayMode。具体结果见 [验证记录](Validation.md)。
 
-这是使用基础几何和程序界面的功能首版；正式美术、音效、其他发布平台和工作簿里的扩展机制仍可在此基础上继续制作。
+这是使用基础几何和程序界面的功能首版。后续可在此基础上制作正式美术、适配其他发布平台，以及扩展工作簿里的机制。

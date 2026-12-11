@@ -43,13 +43,16 @@ namespace MarblesECS
             if (shell.Type.Length == 0 || shell.TypeId == MarbleShell.NormalTypeId) return;
             var shot = c.Manager.GetComponentData<ShotOrigin>(ball);
             var key = new MarbleKey(shot.RoundId, shot.SpawnSequence);
-            PublishShell(c, key, shell, null);
+            TypeChanged(c, key, shell);
             if (TimedPassiveBounceSystem.Get(c, ball) is TimedPassiveBounce effect)
                 PassiveBounceChanged(c, key, (float)(effect.EndsAt - c.Round.Time));
         }
 
         internal static void ShellChanged(SimulationContext c, MarbleKey key, MarbleShell shell, int previous) =>
             PublishShell(c, key, shell, previous);
+
+        internal static void TypeChanged(SimulationContext c, MarbleKey key, MarbleShell shell) =>
+            PublishShell(c, key, shell, null);
 
         private static void PublishShell(SimulationContext c, MarbleKey key, MarbleShell shell, int? previous)
         {

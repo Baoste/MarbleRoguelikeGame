@@ -87,9 +87,9 @@ namespace MarblesECS
 
         internal static Spawn Prepare(SimulationContext c, float flow)
         {
-            bool fixedSupply = c.Campaign.Production.RequiresFullSupply;
+            bool fixedSupply = c.HasMarbleSupply;
             int originalIndex = c.Round.OriginalMarblesLaunched;
-            var supplied = fixedSupply && originalIndex < c.OriginalMarbleSupply.Length
+            var supplied = originalIndex < c.OriginalMarbleSupply.Length
                 ? c.OriginalMarbleSupply[originalIndex] : default;
             float investment = MarbleRules.Investment(c.Tuning, fixedSupply ? 0 : flow);
             var values = new double[(int)GameAttribute.Count];

@@ -1,6 +1,8 @@
 #ifndef MARBLES_DEVICE_WEAR_INCLUDED
 #define MARBLES_DEVICE_WEAR_INCLUDED
 
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+
 TEXTURE2D(_DamageMask);
 SAMPLER(sampler_DamageMask);
 
@@ -34,11 +36,22 @@ half DeviceWearCoverage(float2 uv, float3 positionWS, float3 normalWS)
 void ApplyDeviceWear(float2 uv, float3 positionWS, float3 normalWS, inout half3 albedo, inout half smoothness)
 {
     UNITY_BRANCH
-    if (_Durability01 >= 1.0 || _DamageSettings.y <= 0.0) return;
+    if (_Durability01 >= 1.0) return;
 
-    half wear = DeviceWearCoverage(uv, positionWS, normalWS);
-    albedo = lerp(albedo, albedo * (_DamageColor.rgb * _DamageBrightness), wear);
-    smoothness = lerp(smoothness, 1.0h - _DamageRoughness, wear);
+    UNITY_BRANCH
+    if (_DamageSettings.y > 0.0)
+    {
+        half wear = DeviceWearCoverage(uv, positionWS, normalWS);
+        albedo = lerp(albedo, albedo * (_DamageColor.rgb * _DamageBrightness), wear);
+        smoothness = lerp(smoothness, 1.0h - _DamageRoughness, wear);
+    }
+
+    if (_WearWarningTint.a > 0.0h)
+    {
+        // Keep texture contrast while making the warning visible on dark materials.
+        half brightness = lerp(0.35h, 1.0h, Luminance(albedo));
+        albedo = lerp(albedo, _WearWarningTint.rgb * brightness, _WearWarningTint.a);
+    }
 }
 
 #endif

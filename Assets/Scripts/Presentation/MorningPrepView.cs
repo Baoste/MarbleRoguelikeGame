@@ -80,12 +80,11 @@ namespace MarblesECS.Presentation
             promptText.text = value ?? string.Empty;
         }
 
-        internal void ShowNote(string value, int supplyRows = 0)
+        internal void ShowNote(string value, bool includesSupplyBriefing = false)
         {
             reader.gameObject.SetActive(value != null);
             noteText.text = value ?? string.Empty;
-            noteCard.sizeDelta = supplyRows > 1 ? new Vector2(1000, 450)
-                : supplyRows == 1 ? new Vector2(740, 320) : new Vector2(650, 230);
+            noteCard.sizeDelta = includesSupplyBriefing ? new Vector2(740, 320) : new Vector2(650, 230);
         }
 
         internal Transform PlaceNote(Transform anchor, string content)

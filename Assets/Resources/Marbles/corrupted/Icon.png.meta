@@ -1,0 +1,12 @@
+fileFormatVersion: 2
+guid: 34ecfb7f41b94198aaf4a302da967f05
+TextureImporter:
+  serializedVersion: 12
+  mipmaps:
+    enableMipMap: 0
+  textureSettings:
+    serializedVersion: 2
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  alphaIsTransparency: 1

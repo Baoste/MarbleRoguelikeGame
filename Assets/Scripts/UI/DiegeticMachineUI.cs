@@ -10,7 +10,7 @@ using UnityEngine.UI;
 
 /// <summary>Presentation only: every action is submitted to the existing campaign controller.</summary>
 [DisallowMultipleComponent]
-public sealed class DiegeticMachineUI : MonoBehaviour
+public sealed partial class DiegeticMachineUI : MonoBehaviour
 {
 
     public MarbleGameController Controller;
@@ -50,7 +50,6 @@ public sealed class DiegeticMachineUI : MonoBehaviour
     private RectTransform walletPanel;
     private TMP_Text walletBalance;
     internal BloodBatchGauge BloodPipeline { get; private set; }
-    internal TMP_Text BatchProgressLabel => BloodPipeline ? BloodPipeline.Progress : null;
     private RawImage[] installIcons;
     Quaternion leverOnRotation;
     float slide, nextRefresh;
@@ -115,27 +114,26 @@ public sealed class DiegeticMachineUI : MonoBehaviour
             Continue.interactable=show && build && !Controller.Paused;
         }
         bool on=ready && Controller.ProductionCommandsAvailable && session.Phase==RoundPhase.Playing;
-        bool showBatches = session.MarbleBatch.BatchCount > 1 && (build || on || session.Phase == RoundPhase.Draining);
-        UpdateBatchProgress(session, showBatches);
         if(LeverPivot) LeverPivot.localRotation=Quaternion.RotateTowards(LeverPivot.localRotation,
             leverOnRotation*Quaternion.AngleAxis(on?0:LeverOffAngle,LeverAxis.normalized),Time.unscaledDeltaTime*240);
         if (LeverState)
         {
-            if (showBatches)
-                LeverState.text = on ? "ON" : "OFF";
-            else if (session.Production.RequiresFullSupply && on)
-                LeverState.text = $"供料 {session.OriginalMarblesLaunched}/{session.Production.OriginalMarbleQuota}";
-            else if (session.Production.RequiresFullSupply && session.Phase == RoundPhase.Draining)
-                LeverState.text = "排空中";
+            if (session.HasMarbleSupply && on)
+                LeverState.text = $"供料 {session.OriginalMarblesLaunched}/{session.MarbleSupplyCount}";
+            else if (session.HasMarbleSupply && session.Phase == RoundPhase.Draining)
+                LeverState.text = Controller.ChapterProgressSaveError == null ? "排空中" : "待保存";
             else LeverState.text = on ? (CanCashOut() ? "CASH OUT  /  向下结算" : "ON  /  目标未达成") : "OFF";
         }
         if(Time.unscaledTime>=nextRefresh){RefreshInventory();nextRefresh=Time.unscaledTime+.1f;}
     }
     void LateUpdate()
     {
-        if (initialized) UpdateTooltip();
+        if (!initialized) return;
+        UpdateProductionTools();
+        UpdateTooltip();
     }
-    public bool CanCashOut() => Controller && Controller.IsReady && !Controller.Paused && Controller.Session.Phase==RoundPhase.Playing && Controller.Session.CanCashOut;
+    public bool CanCashOut() => Controller && Controller.IsReady && !Controller.Paused && !Controller.ProductionToolCapturesInput &&
+        Controller.Session.Phase == RoundPhase.Playing && Controller.Session.CanCashOut;
     public bool TryCashOut()
     {
         if(!CanCashOut())return false;
@@ -339,6 +337,7 @@ public sealed class DiegeticMachineUI : MonoBehaviour
     }
     void OnDisable()
     {
+        HideProductionTools();
         if (Placement)
         {
             if (Placement.BackpackDropArea == ItemGroup) Placement.BackpackDropArea = null;
@@ -352,7 +351,8 @@ public sealed class DiegeticMachineUI : MonoBehaviour
 
     internal void UpdateTooltip(Vector2 pointer)
     {
-        if (!Tooltip || !TooltipText || !Overlay || !Controller || !Controller.ProductionCommandsAvailable)
+        if (!Tooltip || !TooltipText || !Overlay || !Controller || !Controller.ProductionCommandsAvailable ||
+            Controller.ProductionToolCapturesInput)
         {
             if (Placement) Placement.ClearPlacedDeviceHover();
             if (Tooltip) Tooltip.gameObject.SetActive(false);
@@ -415,32 +415,15 @@ public sealed class DiegeticMachineUI : MonoBehaviour
     {
         if (session.Phase == RoundPhase.Build)
             return "<b>供血已关闭</b>\n布置完成后点击或向上拨动，开始回合。\n也可使用物品板上的“开始回合”。";
-        if (session.Production.RequiresFullSupply)
+        if (session.HasMarbleSupply)
         {
-            if (session.MarbleBatch.BatchCount > 1 && (session.Phase == RoundPhase.Playing || session.Phase == RoundPhase.Draining))
-                return $"<b>{BatchStatus(session)}</b>\n发完原珠并等场内弹珠离场后自动结算。";
             if (session.Phase == RoundPhase.Playing)
-                return $"<b>供料 {session.OriginalMarblesLaunched}/{session.Production.OriginalMarbleQuota}</b>\n发完原珠并等场内弹珠离场后自动结算。";
+                return $"<b>供料 {session.OriginalMarblesLaunched}/{session.MarbleSupplyCount}</b>\n发完原珠并等场内弹珠离场后自动结算。";
             if (session.Phase == RoundPhase.Draining) return "<b>排空中</b>\n等待场内弹珠离场后自动结算。";
         }
         if (CanCashOut()) return "<b>结算开关</b>\n向下拨动 / 点击结算\n关闭供血，等待盘面弹珠结算。";
         if (session.Phase == RoundPhase.Playing) return "<b>供血已开启</b>\n达到目标分后才能向下拨动并结算。";
         return "<b>供血已关闭</b>\n等待结算和购买阶段结束。";
-    }
-
-    private string BatchStatus(SessionSnapshot session)
-    {
-        var batch = session.MarbleBatch;
-        string status = session.Phase == RoundPhase.Draining
-            ? (Controller.ChapterProgressSaveError == null ? "排空中" : "待保存")
-            : $"第 {batch.BatchNumber}/{batch.BatchCount} 批";
-        return $"{status}   ·   本批 {batch.LaunchedInBatch}/{batch.BatchSize}   ·   " +
-            $"全天 {session.OriginalMarblesLaunched}/{session.Production.OriginalMarbleQuota}   ·   产值 {session.RoundScore}/{session.TargetScore}";
-    }
-
-    private void UpdateBatchProgress(SessionSnapshot session, bool visible)
-    {
-        if (BloodPipeline) BloodPipeline.SetProductionStatus(visible ? BatchStatus(session) : null);
     }
 
     // Called by the scene installer too, so all UI objects/anchors can be edited in the Hierarchy.

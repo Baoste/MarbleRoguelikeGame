@@ -40,7 +40,7 @@ namespace MarblesECS.PhysX
             ClearType();
         }
 
-        private void ClearType()
+        internal void ClearType()
         {
             if (shellView != null) shellView.Clear();
             if (trailView != null) trailView.Clear();
@@ -111,7 +111,11 @@ namespace MarblesECS.PhysX
                 typeAppearances.Add(typeId, null);
                 typeAppearances[typeId] = resource = LoadTypeAppearance(typeId);
             }
-            if (resource == null) return;
+            if (resource == null)
+            {
+                view?.ClearType();
+                return;
+            }
             if (view == null) view = body.gameObject.AddComponent<MarbleAppearanceView>();
             view.ShowType(resource, shell);
         }

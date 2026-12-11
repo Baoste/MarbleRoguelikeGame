@@ -9,8 +9,8 @@ namespace MarblesECS.Presentation
             var quote = Controller.QuoteShot(flow);
             var session = Controller.Session;
             string value = $"每珠 {quote.Cost:0.#} 血 / {quote.BaseValue:0.#} 基础分";
-            if (session.Production.RequiresFullSupply)
-                GUILayout.Label($"供料 {session.OriginalMarblesLaunched}/{session.Production.OriginalMarbleQuota}　{value}");
+            if (session.HasMarbleSupply)
+                GUILayout.Label($"供料 {session.OriginalMarblesLaunched}/{session.MarbleSupplyCount}　{value}");
             else
             {
                 GUILayout.Label($"抽血档位 {Mathf.RoundToInt(flow * 100)}%　{value}");
@@ -33,7 +33,7 @@ namespace MarblesECS.Presentation
             { autoFire = !autoFire; Controller.SetFireHeld(autoFire); }
             GUILayout.EndHorizontal();
             GUI.enabled = true;
-            if (session.Production.RequiresFullSupply)
+            if (session.HasMarbleSupply)
                 GUILayout.Label("发完原珠并等场内弹珠离场后自动结算。");
             else
             {

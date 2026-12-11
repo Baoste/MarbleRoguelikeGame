@@ -1,0 +1,8 @@
+{
+  "name": "过滤器",
+  "description": "净化触碰滤芯的污染血珠，保留血珠当前的价值和倍率，并回收血肉残料。",
+  "biomassScrapPrice": 8,
+  "rarity": "common",
+  "durability": 20,
+  "type": "device"
+}

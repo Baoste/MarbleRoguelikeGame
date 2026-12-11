@@ -33,6 +33,15 @@ namespace MarblesECS
                 DevicePlacementSystem.CanPlaceDefinition(context, definition, x, z, clearance, angle);
         }
 
+        internal DeviceDefinition PlacementPreviewDefinition(int instanceId, uint definitionId, out bool avoidMarbles)
+        {
+            avoidMarbles = context.IsRunning;
+            if (definitionId != 0)
+                return TryPlanInstallation(definitionId, out var definition, out _, out _) ? definition : null;
+            return CanPlaceInstance(instanceId, out var device)
+                ? CampaignStateUtility.Device(context, device.DefinitionId) : null;
+        }
+
         private bool TryPlanInstallation(uint id, out DeviceDefinition definition, out Entity reserved, out long price)
         {
             definition = InstallableDefinition(id);
@@ -123,21 +132,22 @@ namespace MarblesECS
 
         internal bool CanPlaceDevice(int instanceId, float x, float z, float clearance, float? angle)
         {
-            return CanPlaceInstance(instanceId) && DevicePlacementSystem.CanPlace(context, instanceId, x, z, clearance, angle);
+            return CanPlaceInstance(instanceId, out _) && DevicePlacementSystem.CanPlace(context, instanceId, x, z, clearance, angle);
         }
 
         public bool PlaceDevice(int instanceId, float x, float z, float clearance = 0.15f, float? angle = null)
         {
-            if (!CanPlaceInstance(instanceId) || !DevicePlacementSystem.Place(context, instanceId, x, z, clearance, angle))
+            if (!CanPlaceInstance(instanceId, out _) || !DevicePlacementSystem.Place(context, instanceId, x, z, clearance, angle))
                 return false;
             if (context.IsRunning)
                 DeviceScriptSystem.InstanceEvent(context, instanceId, "OnRoundStart");
             return true;
         }
 
-        private bool CanPlaceInstance(int instanceId)
+        private bool CanPlaceInstance(int instanceId, out OwnedDeviceData device)
         {
-            if (!CanInstallDevices || !context.TryGetDevice(instanceId, out _, out var device)) return false;
+            device = default;
+            if (!CanInstallDevices || !context.TryGetDevice(instanceId, out _, out device)) return false;
             return device.Placed
                 ? CanEditDevices : context.Campaign.Production.Supply == DeviceSupply.OwnedInventory;
         }

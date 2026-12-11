@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace MarblesECS.PhysX
@@ -16,6 +17,18 @@ namespace MarblesECS.PhysX
         internal Transform DeviceOrigin => DevicePlacementRoot != null ? DevicePlacementRoot :
             (PlacementSurface != null ? PlacementSurface.transform : PhysicsRoot);
         internal Transform DevicePlane => DevicePlacementPlane != null ? DevicePlacementPlane : DeviceOrigin;
+
+        internal MarblePhysicsBridge PlacementBridge => bridge;
+
+        internal DeviceDefinition PlacementPreviewDefinition(int instanceId, uint definitionId, out bool avoidMarbles)
+        {
+            avoidMarbles = false;
+            return CanInstallDevices ? simulation.PlacementPreviewDefinition(instanceId, definitionId, out avoidMarbles) : null;
+        }
+
+        internal bool CollectPlacementExclusions(DeviceDefinition definition, float angle, int instanceId,
+            List<DevicePlacementExclusion> exclusions) =>
+            DevicePlacementSystem.CollectExclusions(simulation.Context, definition, PlacementClearance, angle, instanceId, exclusions);
 
         internal bool TryGetDevicePlacementPose(float x, float z, float angle, out Vector3 position, out Quaternion rotation)
         {
