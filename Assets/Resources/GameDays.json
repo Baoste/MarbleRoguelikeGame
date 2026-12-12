@@ -67,7 +67,7 @@
       "order": 2,
       "targetScore": 300,
       "clearCompanyScripReward": 2,
-      "initialBiomassScrap": 16,
+      "initialBiomassScrap": 12,
       "maxLoadoutTypeCount": 3,
       "loadoutSelectionMode": "Manual",
       "boardLayout": "Day0.json",

@@ -21,6 +21,7 @@ public class ScoreListener : MonoBehaviour
     public UnityEngine.UI.Slider ScoreStackSlider;
     private BloodValueBar bloodValueBar;
     internal BloodBatchGauge BloodPipeline { get; set; }
+    private bool settled;
 
     private void OnEnable()
     {
@@ -34,6 +35,7 @@ public class ScoreListener : MonoBehaviour
     {
         if (StatusHud != null) StatusHud.alpha = 0;
         if (Controller != null) Controller.Scored -= OnScored;
+        settled = false;
         bloodValueBar?.Hide();
     }
 
@@ -41,9 +43,8 @@ public class ScoreListener : MonoBehaviour
 
     private void OnScored(MarbleScoreEvent result)
     {
-        //Debug.Log("本次得分：" + result.Score);
-        //Debug.Log("当前回合总分：" + result.RoundScore);
-        //Debug.Log("得分区 ID：" + result.ZoneId);
+        // Coalesce committed scores before the next snapshot. A wheel deposit is still pending.
+        settled |= !result.IsPending && result.Score > 0;
         RefreshScoreText();
     }
 
@@ -83,7 +84,7 @@ public class ScoreListener : MonoBehaviour
         if (day != null && day.MarbleSupply.Count > 0)
         {
             if (bloodValueBar == null) bloodValueBar = new BloodValueBar(BloodSlider, BloodPipeline);
-            bloodValueBar.RefreshSupply(snapshot, day, batchWarningAt, batchImminentAt);
+            bloodValueBar.RefreshSupply(snapshot, day, batchWarningAt, batchImminentAt, Controller.Paused, settled);
             return;
         }
         var progression = day?.BloodProgression;
@@ -102,6 +103,7 @@ public class ScoreListener : MonoBehaviour
         var snapshot = ready ? Controller.Snapshot : default;
         if (ready) RefreshBloodSlider(snapshot, Controller.CurrentDayDefinition);
         else bloodValueBar?.Hide();
+        settled = false;
         bool playing = ready && (snapshot.Phase == RoundPhase.Playing || snapshot.Phase == RoundPhase.Draining);
         bool rushVisible = playing && snapshot.Rush.IsEnabled;
         bool rushActive = rushVisible && snapshot.Rush.RemainingDuration > 0;

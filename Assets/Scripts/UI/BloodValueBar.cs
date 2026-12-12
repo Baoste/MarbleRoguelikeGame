@@ -93,7 +93,8 @@ internal sealed class BloodValueBar
         UpdateMarkers(snapshot, curve);
     }
 
-    internal void RefreshSupply(MarbleSnapshot snapshot, DayDefinition day, int warningAt, int imminentAt)
+    internal void RefreshSupply(MarbleSnapshot snapshot, DayDefinition day, int warningAt, int imminentAt,
+        bool paused = false, bool settled = false)
     {
         var curve = snapshot.NextSuppliedBaseValue.HasValue ? null : day.BloodProgression;
         if (!Pipeline) { Refresh(snapshot, curve); return; }
@@ -103,7 +104,8 @@ internal sealed class BloodValueBar
             Slider.gameObject.SetActive(false);
             sliderHidden = true;
         }
-        Pipeline.Refresh(snapshot, day.MarbleSupply, warningAt, imminentAt, UpdateValueFlash(snapshot, curve) > 0);
+        Pipeline.Refresh(snapshot, day.MarbleSupply, warningAt, imminentAt, UpdateValueFlash(snapshot, curve) > 0,
+            paused, settled);
     }
 
     internal void Hide()

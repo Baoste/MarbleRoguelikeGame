@@ -25,7 +25,7 @@
 
 仅替换球体材质可参考 [rush/manifest.json](../Resources/Marbles/rush/manifest.json)。`surfaceOnly` 设为 `true`，Prefab 根节点的渲染器引用独立的共享材质，保留普通血珠的网格，去掉刚体和碰撞体。运行时共用球体和物理组件，回池时还原普通材质。`main.lua` 沿用普通球的默认行为，无需编写每球回调。`rush` 只由爆发生成，无需配置供血仪表。
 
-RUSH 使用独立的 [Surface.mat](../Resources/Marbles/rush/Surface.mat) 和 [Rush Blood Bead Shader](../Art/MarbleGoldSand.shader)。复用时，复制材质并在新类型的表现 Prefab 上引用它。球心应在网格原点，网格半径为 0.5，运行时按直径等比缩放。材质写入不透明深度，血液透光和[内部亮片](../Art/RushBloodGlitter.hlsl)在球内计算。
+RUSH 使用独立的 [Surface.mat](../Resources/Marbles/rush/Surface.mat) 和 [Rush Blood Bead Shader](../Art/Shaders/Marbles/MarbleGoldSand.shader)。复用时，复制材质并在新类型的表现 Prefab 上引用它。球心应在网格原点，网格半径为 0.5，运行时按直径等比缩放。材质写入不透明深度，血液透光和[内部亮片](../Art/Shaders/Marbles/RushBloodGlitter.hlsl)在球内计算。
 
 | Inspector 分组 | 调节方法 |
 | --- | --- |

@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: RushLiquid
+  m_Shader: {fileID: 4800000, guid: 5b64cb94c17a61d41a0edca78a426b68, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties:
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _DrainPulse: 0
+    - _EdgeSoftness: 0.005
+    - _EmissionStrength: 0.38
+    - _Fill01: 1
+    - _FlowSpeed: 0.16
+    - _FlowStrength: 0.23
+    - _FlowTime: 0
+    - _LowReserve: 0
+    m_Colors:
+    - _BloodColor: {r: 0.49, g: 0.15999997, b: 0.12999997, a: 1}
+    - _EmptyColor: {r: 0.17999998, g: 0.07799999, b: 0.064999975, a: 1}
+    - _GoldColor: {r: 0.87, g: 0.65, b: 0.25999996, a: 1}
+    - _GoldHighlight: {r: 1, g: 0.89, b: 0.6399999, a: 1}
+  m_BuildTextureStacks: []

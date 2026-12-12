@@ -14,6 +14,7 @@ internal sealed class BloodBatchGauge : MonoBehaviour
     [SerializeField, Min(.01f)] private float levelTravel = .32f;
     [SerializeField] private Transform valve;
     [SerializeField] private MeshRenderer signalLamp;
+    [SerializeField] private BloodRushGaugeView rushGauge;
     [Header("Instrument plate")]
     [SerializeField] private TMP_Text blood, current, next, progress;
     [SerializeField] private RawImage nextIcon;
@@ -52,7 +53,7 @@ internal sealed class BloodBatchGauge : MonoBehaviour
     }
 
     internal void Refresh(MarbleSnapshot snapshot, IReadOnlyList<MarbleSupplyEntry> entries,
-        int warningAt, int imminentAt, bool valueIncreased = false)
+        int warningAt, int imminentAt, bool valueIncreased = false, bool paused = false, bool settled = false)
     {
         if (entries == null || entries.Count == 0) { Hide(); return; }
         bool rebound = !ReferenceEquals(supply, entries);
@@ -62,6 +63,7 @@ internal sealed class BloodBatchGauge : MonoBehaviour
         bool reset = rebound || snapshot.RoundId != roundId || fired < launched;
         bool resumed = !gameObject.activeSelf;
         if (resumed) gameObject.SetActive(true);
+        if (rushGauge) rushGauge.Refresh(snapshot, reset || resumed, paused, settled);
         bool playing = snapshot.Phase == RoundPhase.Playing;
         warningAt = Mathf.Max(1, warningAt);
         imminentAt = Mathf.Clamp(imminentAt, 1, warningAt);

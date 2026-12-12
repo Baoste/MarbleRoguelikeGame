@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Linq;
 using System.Text.RegularExpressions;
+using DG.Tweening;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
@@ -12,6 +13,91 @@ namespace MarblesECS.Tests
 {
     public sealed partial class DaySceneTests
     {
+        [UnityTest]
+        public IEnumerator RushGaugeTracksSnapshotsAndReversesInPlace()
+        {
+            testScene = SceneManager.CreateScene("Reversible instrument");
+            board = new GameObject("Mount");
+            SceneManager.MoveGameObjectToScene(board, testScene);
+            var gauge = BloodBatchGauge.Mount(board.transform);
+            var view = gauge.GetComponent<BloodRushGaugeView>();
+            var pivot = gauge.transform.Find("Instrument/FlipPivot");
+            var bearing = gauge.transform.Find("Instrument/FixedFrame/Bearing_R");
+            var fill = pivot.Find("RushFace/RushFill").GetComponent<MeshRenderer>();
+            var blood = gauge.GetComponentsInChildren<TMP_Text>().Single(t => t.name == "Blood");
+            var properties = new MaterialPropertyBlock();
+            var rows = new[] { new MarbleSupplyEntry("normal", 100, 0, 1, 1) };
+            var tuning = new RushTuning { DurationSeconds = 8 };
+            var snapshot = new MarbleSnapshot { Phase = RoundPhase.Playing, Blood = 100, BloodCapacity = 100 };
+            void Show(RushState state, double remaining = 0, bool paused = false, bool settled = false)
+            {
+                snapshot.Rush = new RushSnapshot(true, state, 0, tuning, remaining, 0);
+                gauge.Refresh(snapshot, rows, 5, 2, paused: paused, settled: settled);
+            }
+            float Read(string key) { fill.GetPropertyBlock(properties); return properties.GetFloat(key); }
+            float Angle() => Quaternion.Angle(Quaternion.identity, pivot.localRotation);
+            var rate = Time.captureFramerate;
+            try
+            {
+                Time.captureFramerate = 60;
+                Show(RushState.Accumulating);
+                Assert.That(Angle(), Is.Zero);
+                var fixedPose = bearing.localToWorldMatrix;
+                Show(RushState.Active, 8);
+                for (int i = 0; i < 15; i++) yield return null;
+                float angle = Angle();
+                Assert.That(angle, Is.InRange(10f, 150f));
+                Assert.That(bearing.localToWorldMatrix, Is.EqualTo(fixedPose));
+                Show(RushState.Active, 6, paused: true);
+                yield return null;
+                yield return null;
+                Assert.That(Angle(), Is.EqualTo(angle).Within(.001f));
+                Assert.That(Read("_Fill01"), Is.EqualTo(.75f).Within(.001f));
+                Show(RushState.Accumulating);
+                Assert.That(Angle(), Is.EqualTo(angle).Within(.001f), "no snap on early cancellation");
+                yield return null;
+                Assert.That(Read("_Fill01"), Is.EqualTo(.75f), "cancellation is not depletion");
+                float retreat = Angle();
+                Assert.That(retreat, Is.LessThan(angle));
+                Show(RushState.Active, 7);
+                Assert.That(Angle(), Is.EqualTo(retreat).Within(.001f));
+                // Allow the interrupted travel (up to .45 s) and the .24 s lock glint to finish.
+                yield return new WaitForSeconds(.72f);
+                Assert.That(Angle(), Is.EqualTo(180).Within(.01f));
+                Assert.That(DOTween.IsTweening(view), Is.False);
+                Show(RushState.Active, 7, settled: true);
+                Assert.That(DOTween.IsTweening(view), Is.False, "duplicate reading");
+                snapshot.Blood = 87;
+                Show(RushState.Active, 5, settled: true);
+                Show(RushState.Active, 4, settled: true);
+                Show(RushState.Active, 2, settled: true);
+                yield return null;
+                Assert.That(Read("_DrainPulse"), Is.Positive);
+                Assert.That(DOTween.TweensByTarget(view).Count, Is.EqualTo(2));
+                Assert.That(blood.text, Does.Contain("87 / 100"));
+                for (int i = 0; i < 16; i++) yield return null;
+                Assert.That(Read("_Fill01"), Is.EqualTo(.25f).Within(.001f));
+                Assert.That(Read("_DrainPulse"), Is.Zero);
+                Assert.That(fill.sharedMaterial.GetFloat("_Fill01"), Is.EqualTo(1));
+                Show(RushState.Cooldown);
+                for (int i = 0; i < 7; i++) yield return null;
+                Assert.That(Read("_Fill01"), Is.Zero);
+                gauge.Hide();
+                Assert.That(DOTween.IsTweening(view), Is.False);
+                Show(RushState.Active, 1);
+                Assert.That(Angle(), Is.EqualTo(180).Within(.01f));
+                Assert.That(Read("_Fill01"), Is.EqualTo(.125f));
+                Assert.That(Read("_LowReserve"), Is.EqualTo(1));
+                Assert.That(DOTween.IsTweening(view), Is.False, "rebind directly to the active face");
+                Show(RushState.Cooldown);
+                for (int i = 0; i < 36; i++) yield return null;
+                Assert.That(Angle(), Is.Zero.Within(.01f));
+                Assert.That(Read("_Fill01"), Is.Zero);
+                Assert.That(DOTween.IsTweening(view), Is.False);
+            }
+            finally { Time.captureFramerate = rate; }
+        }
+
         [UnityTest]
         public IEnumerator BloodGaugeShowsBatchProgressAndVisualWarnings()
         {
