@@ -41,6 +41,7 @@ namespace MarblesECS.Presentation
 
         private void OnGUI()
         {
+            if (MarblesECS.PhysX.MarbleGameController.GameplayInputBlocked) return;
             if (controller == null || !controller.ProductionCommandsAvailable ||
                 !controller.HasProductionFeature(ProductionFeature.DevicePlacement) || controller.Session.Phase != RoundPhase.Build) return;
             if (ViewCamera == null) ViewCamera = Camera.main;

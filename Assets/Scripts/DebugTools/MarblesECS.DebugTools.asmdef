@@ -1,0 +1,6 @@
+{
+  "name": "MarblesECS.DebugTools",
+  "rootNamespace": "MarblesECS.DebugTools",
+  "references": ["MarblesECS.Runtime", "MarblesECS.Rules", "IngameDebugConsole.Runtime"],
+  "autoReferenced": false
+}

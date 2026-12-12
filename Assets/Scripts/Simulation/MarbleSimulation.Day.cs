@@ -41,6 +41,8 @@ namespace MarblesECS
             try
             {
                 ValidateRuleAttributes(definition.CampaignRules);
+                if (definition.MarbleTypes.TryGetValue(context.Rush.Tuning.MarbleTypeId, out var rushShell))
+                    context.RushShell = rushShell;
                 if (definition.DeviceUnlocks != null)
                 {
                     _ = ProductionToolCatalog.Entries;
@@ -180,9 +182,10 @@ namespace MarblesECS
             context.Manager.GetBuffer<TrainingStockData>(context.RoundEntity).Clear();
         }
 
-        internal void PrepareDayProduction(DayDefinition day, bool firstDay)
+        internal void PrepareDayProduction(DayDefinition day, bool firstDay, bool resetPhysics = false)
         {
             if (!firstDay) ResetRound(context.Physics, RoundTransitionReason.DayStarted, resetRandom: false);
+            if (resetPhysics) ((IMarbleDayPhysics)context.Physics).ResetDayPhysics();
             if (context.Physics is IMarbleBoardLayoutPhysics boardPhysics) boardPhysics.ApplyBoardLayout(day.BoardLayout);
             context.BloodProgression = day.BloodProgression;
             context.OriginalMarbleSupply = MarbleSupplyDefinition.Prepare(day);

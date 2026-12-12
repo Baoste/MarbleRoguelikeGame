@@ -23,6 +23,17 @@
 
 在 `Resources/Marbles/<typeId>/` 放置 `manifest.json`、`metadata.json`、原生表现 Prefab 和 `main.lua`。Prefab 将壳层、无壳表层或尾迹挂到共用球体上。无壳表层在 `MarbleShellView` 勾选 `Show Without Shell`。Lua 环境提供 `assert` 和 `error`，球回池时释放脚本和播放状态。
 
+仅替换球体材质可参考 [rush/manifest.json](../Resources/Marbles/rush/manifest.json)。`surfaceOnly` 设为 `true`，Prefab 根节点的渲染器引用独立的共享材质，保留普通血珠的网格，去掉刚体和碰撞体。运行时共用球体和物理组件，回池时还原普通材质。`main.lua` 沿用普通球的默认行为，无需编写每球回调。`rush` 只由爆发生成，无需配置供血仪表。
+
+RUSH 使用独立的 [Surface.mat](../Resources/Marbles/rush/Surface.mat) 和 [Rush Blood Bead Shader](../Art/MarbleGoldSand.shader)。复用时，复制材质并在新类型的表现 Prefab 上引用它。球心应在网格原点，网格半径为 0.5，运行时按直径等比缩放。材质写入不透明深度，血液透光和[内部亮片](../Art/RushBloodGlitter.hlsl)在球内计算。
+
+| Inspector 分组 | 调节方法 |
+| --- | --- |
+| Blood Volume | `_BloodColor` 控制深血色。`_BloodAbsorption` 和 `_BloodDensity` 越大，球心和深处亮片越暗。`_SubsurfaceColor`、`_SubsurfaceStrength` 控制散射颜色和强度。 |
+| Wet Surface | `_SurfaceSmoothness` 控制高光宽度，`_ReflectionStrength` 和 `_FresnelStrength` 分别控制整体反射和掠射角反射。 |
+| Suspended Gold | `_GoldColor` 控制金色。`_GlitterDensity` 设为 0 可关闭亮片。`_GlitterSize` 和 `_GlitterSizeVariation` 调整尺寸及差异。`_GlitterHighlightStrength` 和 `_GlitterRoughness` 调整反光强度和范围。`_InternalSoftness` 只柔化深处颗粒。 |
+| Viscous Flow | `_FlowSpeed` 设为 0 可静止观察内部视差。`_FlowStrength` 控制流动扰动，`_ClusterStrength` 控制聚集程度。 |
+
 `GameDays.json.marbleTypes[].extraDeviceDurabilityCost` 是每次有效装置使用的额外耐久成本，允许 0～10000 的整数，默认 0。`corrupted` 配置为 1，基础物理属性沿用普通珠。复制、分流和分裂继承当前珠型与成本。过滤器 `9041` 将当前污染珠恢复为普通珠。`metadata.json` 设置安装价和耐久，`device.json` 的 `Strength` 设置每批净化上限，`Value` 设置每批回收量。同一固定步内相邻的净化接触可合并，默认每次净化 1 颗、回收 1 份残料。
 
 ### 机台供血管道与换料
@@ -77,7 +88,7 @@ IDs 区分大小写，允许 1 至 120 个 UTF-8 字节并要求首尾无空白�
 
 场景逻辑在 Controller 就绪后调用 `TryStartConfiguredDayCampaign`。调用者也能用 `TryStartDayCampaign` 安装已校验的定义。显示当前状态时读取 `Controller.Day`，以展示时读取的 `Version` 提交起床、结算和休息完成命令。清空日期后，配置仍可校验，显式启动会报告未配置。
 
-`defaultProductionFeatures` 和各日的 `productionFeatures` 取并集，可配置 `Rush` 和 `GamblingWheel`。版本 3 自动接入装置安装，局外抽取由 `shopEnabled` 控制。得分区用 `rushEnabled` 控制进球是否为 RUSH 充能。使用版本 2 的库存关卡可设置 `clearCompanyScripReward` 和 `initialBiomassScrap`，并使用其原有布置流程。
+`defaultProductionFeatures` 和各日的 `productionFeatures` 取并集，可配置 `Rush` 和 `GamblingWheel`。版本 3 自动接入装置安装，局外抽取由 `shopEnabled` 控制。第一章在 Day1 至 Day6 逐日启用 `Rush`，Day0 保持关闭。`marbleTypes` 注册 `rush` 类型，日常供料 `marbleSupply` 不包含它。使用版本 2 的库存关卡可设置 `clearCompanyScripReward` 和 `initialBiomassScrap`，并使用其原有布置流程。
 
 ### 开局血量与基础价值
 
@@ -132,8 +143,8 @@ IDs 区分大小写，允许 1 至 120 个 UTF-8 字节并要求首尾无空白�
 
 | JSON 条目 | 属性 |
 | --- | --- |
-| `pins[]` | `x`、`y`、`radius`。效果钉可配置 `scoreMultiplier` 和 `rushChanceAdd`。设 `collisionOnly: true` 创建纯碰撞钉，其效果字段会被忽略。纯碰撞钉的反弹取 `0.8` 和弹珠当前 `BALL_BOUNCE` 的较大值。RUSH 概率加值用 `0` 到 `1`，例如 `0.1` 对应 10 个百分点。 |
-| `zones[]` | `type` 为 `Score` 或 `RandomScore`，另有 `x`、`y`、`width`、`depth`、`triggerHeight`、`multiplier`、`flatScore`、`priority`、`rushEnabled`、`scoreStackEnabled`。开启 Gambling Wheel 时，`RandomScore` 把分数存入转盘。关闭时直接结算。 |
+| `pins[]` | `x`、`y`、`radius`。效果钉可配置 `scoreMultiplier`。设 `collisionOnly: true` 创建纯碰撞钉，其效果字段会被忽略。纯碰撞钉的反弹取 `0.8` 和弹珠当前 `BALL_BOUNCE` 的较大值。 |
+| `zones[]` | `type` 为 `Score` 或 `RandomScore`，另有 `x`、`y`、`width`、`depth`、`triggerHeight`、`multiplier`、`flatScore`、`priority`、`scoreStackEnabled`。开启 Gambling Wheel 时，`RandomScore` 把分数存入转盘。关闭时直接结算。 |
 
 每份布局的 `schemaVersion` 为 `1`，`pins` 和 `zones` 可为空数组。第一章共用 `Day0.json`，包含两排共 9 枚半径为 `0.10` 的纯碰撞钉和底部一个普通得分区。配置布局会替换场景原有钉子与得分区，使用原有斜面、边墙和排球区。
 

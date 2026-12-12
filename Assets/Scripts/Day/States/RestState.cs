@@ -29,7 +29,8 @@ namespace MarblesECS.Day.States
         public void Exit(DayFlowContext context, DayTransitionReason reason)
         {
             context.Publish(DayTrigger.RestExited);
-            context.Publish(DayTrigger.DayCompleted);
+            if (reason is DayTransitionReason.RestCompleted or DayTransitionReason.CampaignCompleted)
+                context.Publish(DayTrigger.DayCompleted);
         }
     }
 }

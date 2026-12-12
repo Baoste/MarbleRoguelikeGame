@@ -78,6 +78,7 @@ namespace MarblesECS
             internal double[] Values;
             internal BallFeatures Features;
             internal MarbleShell Shell;
+            internal bool IsRushSource;
             internal TimedPassiveBounce? PassiveBounce;
             internal ShotQuote Quote;
             internal int Count;
@@ -104,22 +105,22 @@ namespace MarblesECS
             return (float)Evaluate(GameAttribute.BLOOD_COST, cost) * (int)Evaluate(GameAttribute.BALL_SPAWN_COUNT, count);
         }
 
-        internal static Spawn Prepare(SimulationContext c, float flow)
+        internal static Spawn Prepare(SimulationContext c, float flow, bool useSupply = true)
         {
             bool fixedSupply = c.HasMarbleSupply;
             int originalIndex = c.Round.OriginalMarblesLaunched;
-            var supplied = originalIndex < c.OriginalMarbleSupply.Length
+            var supplied = useSupply && originalIndex < c.OriginalMarbleSupply.Length
                 ? c.OriginalMarbleSupply[originalIndex] : default;
             float investment = MarbleRules.Investment(c.Tuning, fixedSupply ? 0 : flow);
             var values = new double[(int)GameAttribute.Count];
             var bases = c.Manager.GetBuffer<AttributeValue>(c.PlayerEntity);
             for (int i = 0; i < values.Length; i++) values[i] = bases[i].Base;
-            var progression = c.BloodProgression;
+            var progression = useSupply ? c.BloodProgression : null;
             int stage = supplied.BaseValue.HasValue ? -1 : progression?.StageAt(c.Player.BloodSpent) ?? -1;
             if (supplied.BaseValue.HasValue) values[(int)GameAttribute.BALL_BASE_VALUE] = supplied.BaseValue.Value;
             else if (stage >= 0) values[(int)GameAttribute.BALL_BASE_VALUE] = progression.Stages[stage].BaseValue;
             // Flow is a burst lever: larger shots are physically larger/heavier and gain a
-            // small efficiency premium, while low flow still creates more Rush attempts.
+            // small efficiency premium.
             double investmentScale = investment / c.Tuning.MinInvestment;
             values[(int)GameAttribute.BLOOD_COST] *= investment;
             values[(int)GameAttribute.BALL_BASE_VALUE] *= Math.Pow(investmentScale, c.Content.FlowValueExponent);

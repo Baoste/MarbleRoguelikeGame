@@ -41,7 +41,6 @@ namespace MarblesECS.Editor
                 const uint seed = 240127;
                 StartShopCampaign(simulation, balance, physics, seed);
                 var devices = new HashSet<uint>();
-                bool withoutRushDevice = false;
                 int draws = Math.Max(256, balance.Devices.Length * 12);
                 for (int i = 0; i < draws; i++)
                 {
@@ -50,14 +49,10 @@ namespace MarblesECS.Editor
                     var offers = CheckOffers(simulation, 4);
                     foreach (var offer in offers)
                         devices.Add(offer.DefinitionId);
-                    withoutRushDevice |= !offers.Any(o => o.Kind == ShopItemKind.Device &&
-                        IsRush(CampaignStateUtility.Device(simulation.Context, o.DefinitionId)));
                     Check(simulation.Context.Round.RandomState == expected,
                         "shop consumes exactly four draws from the shared stream");
                 }
                 Check(devices.SetEquals(balance.Devices.Select(d => d.Id)), "every device is reachable from the full catalog");
-                if (balance.Devices.Count(d => !IsRush(d)) >= 4)
-                    Check(withoutRushDevice, "a Rush device is not forced into every shop");
 
                 var first = DrawSequence(balance, physics, seed, 8);
                 var replay = DrawSequence(balance, physics, seed, 8);
@@ -223,7 +218,6 @@ namespace MarblesECS.Editor
             return offers;
         }
 
-        private static bool IsRush(DeviceDefinition definition) => definition.RushCategory || definition.RushChanceAdd > 0;
 
         private static uint Advance(uint state, int draws)
         {

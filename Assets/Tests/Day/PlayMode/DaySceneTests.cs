@@ -44,6 +44,7 @@ namespace MarblesECS.Tests
                 sequenceId = campaign.SequenceId, dayId = campaign.Days[0].DayId, runSeed = seed, randomState = seed
             };
             var secondDay = firstDay.WithClear(campaign.Days[0], campaign.Days[1], seed, new[] { 9040u });
+            secondDay.companyScripBalance = 2; // Fund the purchase independently of Day0's reward.
             Assert.That(store.TryCommit(firstDay, secondDay, out string error), Is.True, error);
 
             yield return LoadTestScene(controller => controller.ChapterSaveStoreOverride = store);
@@ -263,10 +264,8 @@ namespace MarblesECS.Tests
                 Assert.That(pins[i].gameObject.scene, Is.EqualTo(localScene));
                 Assert.That(pins[i].transform.localPosition, Is.EqualTo(projection.ToSurfaceLocal(data.x, data.y, data.radius * 2)));
                 Assert.That(pins[i].ScoreMultiplier, Is.EqualTo(data.scoreMultiplier));
-                Assert.That(pins[i].RushChanceAdd, Is.EqualTo(data.rushChanceAdd));
             }
             Assert.That(scoreZone.Kind, Is.EqualTo(MarbleContactKind.Score));
-            Assert.That(scoreZone.RushEnabled, Is.True);
             Assert.That(scoreZone.GetComponent<BoxCollider>().isTrigger, Is.True);
             Assert.That(game.BeginRound(), Is.False);
             Assert.That(prep.FadeAlpha, Is.GreaterThan(0), "wake-up starts black");
@@ -376,9 +375,6 @@ namespace MarblesECS.Tests
             long installedBalance = game.CurrentDayDefinition.InitialBiomassScrap -
                 game.GetOwnedDevices().Sum(device => device.PurchasePrice);
             Assert.That(game.Session.BiomassScrapBalance, Is.EqualTo(installedBalance));
-            var library = InTestScene<ItemLibraryUI>();
-            library.Open();
-            Assert.That(library.IsOpen, Is.False);
             var status = InTestScene<ScoreListener>();
             yield return Until(() => !status.RushText.enabled && !status.RushSlider.gameObject.activeSelf, "Day 1 hides RUSH");
             Assert.That(InTestScene<GamblingWheelDisplay>().DisplayGroup.alpha, Is.Zero);
@@ -433,7 +429,7 @@ namespace MarblesECS.Tests
             }
             Assert.That(reachedEarly, Is.True, "Day 1 reaches its score while some supply remains");
             AssertChapterDaySettled(game, game.CurrentDayDefinition.TargetScore);
-            Assert.That(game.Snapshot.RushMeter, Is.Zero);
+            Assert.That(game.Snapshot.Rush.CurrentScore, Is.Zero);
             Assert.That(game.Session.CompanyScripBalance, Is.EqualTo(2));
             Assert.That(game.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 9040).Status,
                 Is.EqualTo(DevicePermissionStatus.Unlocked));
@@ -446,7 +442,8 @@ namespace MarblesECS.Tests
             Assert.That(game.Day.DayId, Is.EqualTo("day1"));
             Assert.That(game.Session.TargetScore, Is.EqualTo(game.CurrentDayDefinition.TargetScore));
             Assert.That(game.HasProductionFeature(ProductionFeature.DevicePlacement), Is.True);
-            Assert.That(game.HasProductionFeature(ProductionFeature.Rush), Is.False);
+            Assert.That(game.HasProductionFeature(ProductionFeature.Rush), Is.True);
+            Assert.That(game.Snapshot.Rush.CurrentScore, Is.Zero);
             Assert.That(game.HasProductionFeature(ProductionFeature.Shop), Is.False);
             yield return Until(() => walker.CanMove, "Day1 Morning Prep begins");
             Assert.That(shopAnchor.childCount, Is.EqualTo(2), "Day1 spawns the shop terminal");
@@ -563,7 +560,7 @@ namespace MarblesECS.Tests
             Assert.That(scores.Count(item => item.BaseValue >= 3.5 && item.DeviceMultiplier > 1), Is.Positive,
                 "valued marbles reached the exit carrying the real Multi Ding multiplier");
             AssertChapterDaySettled(game, game.CurrentDayDefinition.TargetScore);
-            Assert.That(game.Session.CompanyScripBalance, Is.EqualTo(4));
+            Assert.That(game.Session.CompanyScripBalance, Is.EqualTo(game.CurrentDayDefinition.ClearCompanyScripReward));
             TestContext.WriteLine($"Day 2 score {game.Session.RoundScore}, originals {game.Session.OriginalMarblesLaunched}");
             Assert.That(prep.TryInteract(), Is.True);
             Assert.That(prep.TryInteract(), Is.True);
@@ -665,7 +662,10 @@ namespace MarblesECS.Tests
                 var day = days[i];
                 days[i] = day.WithSetup(day.BoardLayoutFile, day.BoardLayout, replayBudget, day.DailyLoadout, day.SkipMorningPrep);
             }
-            return campaign.WithDays(days);
+            // Ensure the Day1 purchase remains affordable when production rewards are tuned.
+            return new DayCampaignDefinition(campaign.SchemaVersion, campaign.SequenceId,
+                2 - days[0].ClearCompanyScripReward, days, campaign.CampaignRules.ToArray(),
+                campaign.DeviceUnlocks, campaign.MarbleTypes);
         }
 
         private static Button PermissionCard(Transform daily, uint id) =>
@@ -699,7 +699,8 @@ namespace MarblesECS.Tests
                     yield return null;
                 }
                 Assert.That(game.Session.OriginalMarblesLaunched, Is.EqualTo(startedAt + 1));
-                yield return Until(() => game.Snapshot.ActiveMarbles == 0, "the real marble left the board");
+                yield return Until(() => game.Snapshot.ActiveMarbles == 0 && !game.Snapshot.Rush.IsDurabilityFrozen,
+                    "the original marble and all RUSH drops left the board");
             }
             finally { Time.captureDeltaTime = previousCapture; }
         }
@@ -1307,7 +1308,6 @@ namespace MarblesECS.Tests
             var zone = node.AddComponent<MarbleZone>();
             zone.TargetId = 99999;
             zone.FlatScore = flatScore;
-            zone.RushEnabled = false;
             zone.ScoreStackEnabled = false;
             return zone;
         }

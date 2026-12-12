@@ -26,32 +26,26 @@ namespace MarblesECS
             return tuning.MinInvestment + (tuning.MaxInvestment - tuning.MinInvestment) * t;
         }
 
-        public static long Score(double baseValue, double globalMultiplier, double device, double zone, double launcher, double rush, long cap)
+        public static long Score(double baseValue, double globalMultiplier, double device, double zone, double launcher, long cap)
         {
             if (baseValue < 0) throw new ArgumentOutOfRangeException(nameof(baseValue));
-            CheckMultiplier(globalMultiplier); CheckMultiplier(device); CheckMultiplier(zone); CheckMultiplier(launcher); CheckMultiplier(rush);
-            return Settle(baseValue, 0, 0, CombineDeviceMultiplier(device, launcher), globalMultiplier, zone, 0, rush, cap);
+            CheckMultiplier(globalMultiplier); CheckMultiplier(device); CheckMultiplier(zone); CheckMultiplier(launcher);
+            return Settle(baseValue, 0, 0, CombineDeviceMultiplier(device, launcher), globalMultiplier, zone, 0, cap);
         }
 
-        /// <summary>DesignRules 27: temporary additions precede multipliers; flat reward precedes Rush.</summary>
+        /// <summary>DesignRules 27: temporary additions precede multipliers; flat rewards are added last.</summary>
         public static long Settle(double baseScore, double bonus, double scoreAdd, double multiplier,
-            double scoreMul, double zoneScale, long flatScore, double rush, long cap)
+            double scoreMul, double zoneScale, long flatScore, long cap)
         {
             if (!IsFinite(baseScore) || baseScore < 0 || !IsFinite(bonus) || !IsFinite(scoreAdd) || flatScore < 0)
                 throw new ArgumentOutOfRangeException();
-            CheckMultiplier(multiplier); CheckMultiplier(scoreMul); CheckMultiplier(zoneScale); CheckMultiplier(rush);
+            CheckMultiplier(multiplier); CheckMultiplier(scoreMul); CheckMultiplier(zoneScale);
             double value = Math.Max(0d, baseScore + bonus + scoreAdd);
             // A zero multiplier must annihilate even a very large intermediate value.
             value = multiplier == 0 || scoreMul == 0 || zoneScale == 0 ? 0 : value * multiplier * scoreMul * zoneScale;
-            value = rush == 0 ? 0 : (value + flatScore) * rush;
+            value += flatScore;
             if (double.IsPositiveInfinity(value)) value = cap;
             return RoundScore(value, cap);
-        }
-
-        public static double RushProbability(double basis, double bonus, double temporary)
-        {
-            if (!IsFinite(basis) || !IsFinite(bonus) || !IsFinite(temporary)) throw new ArgumentOutOfRangeException();
-            return Math.Max(0d, Math.Min(1d, basis + bonus + temporary));
         }
 
         public static long RoundScore(double value, long cap)

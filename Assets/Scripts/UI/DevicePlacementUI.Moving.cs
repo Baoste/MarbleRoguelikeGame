@@ -6,7 +6,8 @@ using UnityEngine.EventSystems;
 public sealed partial class DevicePlacementUI
 {
     public bool IsMovingPlacedDevice { get; private set; }
-    public bool CanEdit => isActiveAndEnabled && Controller != null && Controller.IsReady &&
+    public bool CanEdit => !MarblesECS.PhysX.MarbleGameController.GameplayInputBlocked &&
+        isActiveAndEnabled && Controller != null && Controller.IsReady &&
         BoardRoot != null && !Controller.ProductionToolCapturesInput && (CanMovePlaced || Controller.CanInstallDevices);
     private bool CanMovePlaced => !Controller.Paused && Controller.ProductionCommandsAvailable &&
         Controller.HasProductionFeature(ProductionFeature.DevicePlacement) && Controller.Session.Phase == RoundPhase.Build;

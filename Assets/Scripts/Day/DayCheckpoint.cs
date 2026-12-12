@@ -97,7 +97,6 @@ namespace MarblesECS
             context.Contacts.Clear();
             context.ScoreEvents.Clear();
             context.FloatingText?.Reset();
-            context.CloverFamilies.Clear();
             context.RefundedFamilies.Clear();
             physics.Restore();
             context.DeviceScripts.Clear();

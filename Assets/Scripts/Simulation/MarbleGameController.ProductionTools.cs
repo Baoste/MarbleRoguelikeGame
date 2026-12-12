@@ -12,7 +12,7 @@ namespace MarblesECS.PhysX
         internal ProductionToolDefinition SelectedProductionTool { get; private set; }
         internal bool ProductionToolCapturesInput => SelectedProductionTool != null || productionToolInputFrame == Time.frameCount;
         private bool ProductionToolBlocksFiring => ProductionToolCapturesInput || (waitForToolFireRelease && SpaceHeld());
-        internal bool CanUseProductionTools => isActiveAndEnabled && IsReady && !Paused && !RequiresRestart &&
+        internal bool CanUseProductionTools => !GameplayInputBlocked && isActiveAndEnabled && IsReady && !Paused && !RequiresRestart &&
             simulation.ProductionToolCommandsAvailable;
 
         internal IReadOnlyList<ProductionToolDefinition> ProductionTools =>

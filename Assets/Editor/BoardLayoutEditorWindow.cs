@@ -117,7 +117,6 @@ namespace MarblesECS.Editor
             if (!pin.collisionOnly)
             {
                 pin.scoreMultiplier = EditorGUILayout.FloatField("Score Multiplier", pin.scoreMultiplier);
-                pin.rushChanceAdd = EditorGUILayout.FloatField("Rush Chance Add", pin.rushChanceAdd);
             }
             if (EditorGUI.EndChangeCheck()) { pins[pinIndex] = pin; MarkEdited(); }
             if (GUILayout.Button("Delete Pin")) DeleteSelection();
@@ -137,7 +136,6 @@ namespace MarblesECS.Editor
             zone.multiplier = EditorGUILayout.FloatField("Multiplier", zone.multiplier);
             zone.flatScore = EditorGUILayout.LongField("Flat Score", zone.flatScore);
             zone.priority = EditorGUILayout.IntField("Priority", zone.priority);
-            zone.rushEnabled = EditorGUILayout.Toggle("Rush Enabled", zone.rushEnabled);
             zone.scoreStackEnabled = EditorGUILayout.Toggle("Score Stack Enabled", zone.scoreStackEnabled);
             if (EditorGUI.EndChangeCheck()) { zones[zoneIndex] = zone; MarkEdited(); }
             if (GUILayout.Button("Delete Zone")) DeleteSelection();
@@ -278,7 +276,7 @@ namespace MarblesECS.Editor
                 {
                     type = tool == Tool.ScoreZone ? ZoneTypes[0] : ZoneTypes[1],
                     width = Mathf.Min(1.25f, minimumWidth * .3f), depth = Mathf.Min(.55f, projection.Length * .1f),
-                    triggerHeight = 2.2f, multiplier = 1, rushEnabled = true, scoreStackEnabled = true
+                    triggerHeight = 2.2f, multiplier = 1, scoreStackEnabled = true
                 });
             }
             MoveSelection(point, projection);

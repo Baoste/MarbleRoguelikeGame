@@ -49,18 +49,6 @@
             "StackOrder": 30
         },
         {
-            "Id": "BALL_RUSH_GAIN",
-            "Name": "单球RUSH贡献",
-            "Unit": "unit",
-            "Operators": "ADD,MUL,SET",
-            "StackRule": "ADD→MUL→CLAMP",
-            "AppliesTo": "Ball,Drug,Item",
-            "DefaultValue": 2.0,
-            "MinValue": 0.0,
-            "MaxValue": 100.0,
-            "StackOrder": 20
-        },
-        {
             "Id": "BALL_RADIUS",
             "Name": "弹珠半径",
             "Unit": "unit",
@@ -241,42 +229,6 @@
             "StackOrder": 30
         },
         {
-            "Id": "RUSH_DURATION",
-            "Name": "RUSH持续时间",
-            "Unit": "sec",
-            "Operators": "ADD,MUL,SET",
-            "StackRule": "ADD→MUL→CLAMP",
-            "AppliesTo": "Drug,Item,Global",
-            "DefaultValue": 10.0,
-            "MinValue": 1.0,
-            "MaxValue": 3610.0,
-            "StackOrder": 30
-        },
-        {
-            "Id": "RUSH_MULT",
-            "Name": "RUSH得分倍率",
-            "Unit": "x",
-            "Operators": "ADD,MUL,SET",
-            "StackRule": "ADD→MUL→CLAMP",
-            "AppliesTo": "Drug,Item,Global",
-            "DefaultValue": 2.5,
-            "MinValue": 1.0,
-            "MaxValue": 20.0,
-            "StackOrder": 50
-        },
-        {
-            "Id": "RUSH_DECAY",
-            "Name": "RUSH衰减速度",
-            "Unit": "unit/s",
-            "Operators": "ADD,MUL,SET",
-            "StackRule": "ADD→MUL→CLAMP",
-            "AppliesTo": "Drug,Item,Global",
-            "DefaultValue": 1.0,
-            "MinValue": 0.0,
-            "MaxValue": 10.0,
-            "StackOrder": 20
-        },
-        {
             "Id": "GAMBLE_LOSS_CHANCE",
             "Name": "全损概率",
             "Unit": "%",
@@ -391,10 +343,6 @@
         9026,
         9027,
         9028,
-        9029,
-        9030,
-        9031,
-        9032,
         9033,
         9034,
         9035,
@@ -405,7 +353,6 @@
         9040,
         9041
     ],
-    "RushThreshold": 100.0,
     "FlowValueExponent": 1.15,
     "CentimetersToUnits": 0.009999999776482582,
     "MaxSplitGeneration": 2

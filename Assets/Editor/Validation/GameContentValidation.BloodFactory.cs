@@ -39,7 +39,7 @@ namespace MarblesECS.Editor
                 Near(2.25, f.C.Manager.GetComponentData<MarbleScore>(ball).ScoreMultiplier, "value reduction keeps accumulated multiplier");
                 Check(f.C.Marbles.ContainsKey(key), "factory retains the original ball");
                 VectorNear(motion.LinearVelocity, f.Physics.States[key].LinearVelocity, "Lua leaves natural bounce alone");
-                f.Step(new MarbleContact { Key = key, TargetId = 700, Kind = MarbleContactKind.Score, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = key, TargetId = 700, Kind = MarbleContactKind.Score, Multiplier = 1 });
                 Near(remaining * 2.25, f.C.Round.Score + f.C.Round.FractionalScore, "reduced value settles with the preserved multiplier");
             }
             using (var f = new Fixture())

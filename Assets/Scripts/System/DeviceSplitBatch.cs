@@ -19,13 +19,11 @@ namespace MarblesECS
         private readonly float radius;
         private readonly List<Item> items = new List<Item>();
         private bool submitted;
-        private readonly bool registerRush;
         private readonly bool inheritVisits;
-        internal DeviceSplitBatch(Func<SimulationContext> context, Entity parent, int sourceId, int count, bool inheritVisits, bool registerRush)
+        internal DeviceSplitBatch(Func<SimulationContext> context, Entity parent, int sourceId, int count, bool inheritVisits)
         {
             this.context = context; this.parent = parent; this.sourceId = sourceId;
             this.inheritVisits = inheritVisits;
-            this.registerRush = registerRush;
             var c = context();
             if (count < 2 || count > 256) throw new ArgumentOutOfRangeException(nameof(count));
             targetCount = count;
@@ -89,9 +87,9 @@ namespace MarblesECS
             var rotation = c.Manager.GetComponentData<Transform3D>(parent).Rotation;
             var score = c.Manager.GetComponentData<MarbleScore>(parent);
             score.BaseScore = Value; score.ScoreBonus /= targetCount;
-            var rush = c.Manager.GetComponentData<MarbleRush>(parent);
             var quote = new ShotQuote(0, 0, radius, Mass, Value, score.BaseMultiplier);
             var spawn = new AttributeRuntime.Spawn { Values = values, Features = features, Quote = quote, Count = 1,
+                IsRushSource = c.Manager.GetComponentData<ShotOrigin>(parent).IsRushSource,
                 Shell = c.Manager.GetComponentData<MarbleShell>(parent).WithoutShell(),
                 PassiveBounce = TimedPassiveBounceSystem.Get(c, parent) };
             using var visits = c.Manager.GetBuffer<DeviceVisit>(parent).ToNativeArray(Allocator.Temp);
@@ -106,7 +104,7 @@ namespace MarblesECS
                 {
                     if (!ContentSpawnSystem.Create(c, spawn, item.Position, rotation, item.Velocity, out var child, parent)) return false;
                     created.Add(child);
-                    c.Manager.SetComponentData(child, score); c.Manager.SetComponentData(child, rush);
+                    c.Manager.SetComponentData(child, score);
                     MarbleAppearanceSystem.Copy(c, parent, child);
                     if (inheritVisits)
                     {
@@ -134,7 +132,6 @@ namespace MarblesECS
                     BallInteractionSystem.RecordDeviceEffect(c, child, sourceId);
                 }
                 // Keep the parent until every child exists. Normal end-of-step cleanup removes it without a refund.
-                RushSystem.RecordSpawn(c, parent, created, sourceId, registerRush);
                 BallInteractionSystem.Consume(c, parent, false);
                 committed = true;
                 foreach (var child in created) MarbleAppearanceSystem.Spawn(c, child);

@@ -53,7 +53,7 @@ namespace MarblesECS.Editor
                 foreach (var lamp in f.Simulation.GetOwnedDevices())
                 { Near(1, LampState(f.C, lamp.InstanceId), "contacts during effect keep lights on"); Near(end, LampEnd(f.C, lamp.InstanceId), "contacts cannot refresh deadline"); Near(20, lamp.RemainingDurability, "no wear before expiration"); }
                 Near(4, LampMultiplier(f, key), "reentries cannot stack the shared aura");
-                f.Step(new MarbleContact { Key = fresh, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = fresh, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1 });
                 Near(40, f.C.Round.Score, "normal scoring during window uses temporary multiplier");
                 LampAdvance(f, end - .1);
                 foreach (var lamp in f.Simulation.GetOwnedDevices()) Near(20, lamp.RemainingDurability, "last step before deadline retains wear");
@@ -63,7 +63,7 @@ namespace MarblesECS.Editor
                 Near(1, LampMultiplier(f, key), "temporary bonus disappears even from existing ball");
                 Near(1.5, LampMultiplier(f, untouched), "expiry preserves unrelated permanent multiplier");
                 f.Step(); foreach (var lamp in f.Simulation.GetOwnedDevices()) Near(19, lamp.RemainingDurability, "completion cannot charge twice");
-                f.Step(new MarbleContact { Key = untouched, Kind = MarbleContactKind.Score, TargetId = 701, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = untouched, Kind = MarbleContactKind.Score, TargetId = 701, Multiplier = 1 });
                 Near(55, f.C.Round.Score, "score after deadline has no stale aura");
                 f.Step(f.Hit(key, a)); f.Step(f.Hit(key, b)); f.Step(f.Hit(key, c));
                 Near(4, LampMultiplier(f, key), "extinguished lamps can charge another window");
@@ -103,7 +103,7 @@ namespace MarblesECS.Editor
                 Near(3, LampMultiplier(f, key), "inventory and different definitions do not block all-lit condition");
                 Near(0, LampEnd(f.C, inventory.InstanceId), "unplaced lamp is not a participant");
                 var api = CashApi(f, key, a); api.AddScoreMultiplier(2); api.Close();
-                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.RandomScore, TargetId = 700, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.RandomScore, TargetId = 700, Multiplier = 1 });
                 Near(60, f.C.Round.PendingScore, "gambling area multiplies the aura and carried factor");
                 var cash = AddCashOut(f); key = f.Launch(); double scrap = f.C.Player.BiomassScrapBalance;
                 f.Step(f.Hit(key, cash)); Near(scrap + 30, f.C.Player.BiomassScrapBalance, "cashout uses live temporary multiplier for fresh ball");

@@ -6,7 +6,7 @@ namespace MarblesECS
     {
         internal struct Totals
         {
-            internal double ScoreAdd, ScoreMul, RushChanceAdd;
+            internal double ScoreAdd, ScoreMul;
         }
 
         internal static Totals Aggregate(SimulationContext context, Entity entity)
@@ -24,7 +24,6 @@ namespace MarblesECS
                 switch (entry.Attribute)
                 {
                     case MarbleModifierAttribute.ScoreAdd: result.ScoreAdd += entry.Value * entry.Stacks; break;
-                    case MarbleModifierAttribute.RushChanceAdd: result.RushChanceAdd += entry.Value * entry.Stacks; break;
                     case MarbleModifierAttribute.ScoreMul:
                         for (int stack = 0; stack < entry.Stacks; stack++)
                             result.ScoreMul = MarbleRules.CombineDeviceMultiplier(result.ScoreMul, entry.Value);

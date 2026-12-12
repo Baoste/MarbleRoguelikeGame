@@ -26,7 +26,7 @@ namespace MarblesECS.Editor
                     Near(scrap < 10 ? 20 : 19, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "unit multiplier costs no durability");
                     Near(0, f.C.Round.Score, "multiplier is applied at later settlement");
                     VectorNear(motion, f.Physics.States[key].LinearVelocity, "pig does not rewrite physical motion");
-                    f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1, RushDisabled = true });
+                    f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1 });
                     Near(10 * factor, f.C.Round.Score + f.C.Round.FractionalScore, "normal settlement includes the exact pig factor");
                 }
             using (var f = new Fixture())
@@ -70,7 +70,7 @@ namespace MarblesECS.Editor
                 var device = AddPiggyBank(f); var key = f.Launch(); SetScrap(f, CampaignWalletSystem.MaxBalance);
                 f.Step(PiggyHit(f, key, device));
                 Near(1000, f.C.Manager.GetComponentData<MarbleScore>(f.Ball(key)).ScoreMultiplier, "maximum wallet saturates the multiplier without throwing");
-                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1 });
                 Near(10 * f.C.Content.Definition(GameAttribute.MACHINE_MULT).MaxValue, f.C.Round.Score, "normal settlement still respects the shared machine multiplier cap");
             }
             PiggyWalletApi(); MultiplicativeDeviceScores(); PiggyPhysics();
@@ -127,16 +127,15 @@ namespace MarblesECS.Editor
                 f.Step(PiggyHit(f, key, pig)); f.Step(f.Hit(key, multi)); f.Step(PiggyHit(f, key, pig));
                 Near(2.16, f.C.Manager.GetComponentData<MarbleScore>(f.Ball(key)).ScoreMultiplier, "pig and Multi Ding give 1.2 * 1.5 * 1.2");
                 Near(0, f.C.Round.Score, "all device contributions wait for settlement");
-                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1 });
                 Near(21.6, f.C.Round.Score + f.C.Round.FractionalScore, "score area multiplies value by the combined factor");
             }
             using (var f = new Fixture())
             {
                 var key = f.Launch();
                 f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Multiplier, TargetId = 7001, Multiplier = 2 },
-                    new MarbleContact { Key = key, Kind = MarbleContactKind.RushPin, TargetId = 7002, Multiplier = 1, RushChanceAdd = .1 },
                     new MarbleContact { Key = key, Kind = MarbleContactKind.Multiplier, TargetId = 7003, Multiplier = 3 },
-                    new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1, RushDisabled = true });
+                    new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1 });
                 Near(60, f.C.Round.Score, "fixed pins give 2 * 3 before same-step settlement");
             }
             using (var f = new Fixture())
@@ -173,7 +172,7 @@ namespace MarblesECS.Editor
                 f.Step(PiggyHit(f, key, pig)); f.Step(PiggyHit(f, key, pig));
                 Near(2.25, f.C.Manager.GetComponentData<MarbleScore>(f.Ball(key)).ScoreMultiplier, "two factors of 1.5 give 2.25");
                 Near(0, f.C.Round.Score, "both hits only record the multiplier");
-                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1 });
                 Near(22.5, f.C.Round.Score + f.C.Round.FractionalScore, "score area applies the two-hit multiplier");
             }
         }

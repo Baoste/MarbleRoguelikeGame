@@ -20,10 +20,12 @@ namespace MarblesECS.Day
         private string progressSaveError;
         private long pendingTotalScore;
         private DayCheckpoint checkpoint;
+        private int selectedDay;
         private bool processing, faulted;
 
         private DayRuntimeData State { get => flow.State; set => flow.State = value; }
         internal DayDefinition Current => definition.Days[State.DayIndex];
+        internal DayCampaignDefinition Definition => definition;
         private bool Busy => processing || faulted || machine.Busy || progressSaveError != null;
         internal bool AllowsProduction
         {
@@ -68,6 +70,55 @@ namespace MarblesECS.Day
         }
 
         internal void Start() => machine.Start(progress?.recoveryEntry == ChapterSaveData.Completed);
+
+        internal bool TryStartAttempt(long version, string dayId, bool restart, out string error)
+        {
+            var state = State;
+            if (Busy || version != state.Version || state.Status == DayCampaignStatus.NotStarted)
+            { error = progressSaveError ?? "日期阶段已改变或正在处理。"; return false; }
+            int index = restart ? state.DayIndex : definition.IndexOfDay(dayId);
+            if (index < 0) { error = $"没有配置日期 {dayId}。"; return false; }
+            bool retry = restart && checkpoint != null && state.Status == DayCampaignStatus.Active;
+            // Reject failed disk writes before sending exit notifications or touching the board.
+            if (UsesPermissionCatalog)
+            {
+                uint random = retry ? state.AttemptStartRandomState : context.Round.RandomState;
+                if (!TryCommitProgress(progress.WithMorning(definition.Days[index].DayId, random), out error)) return false;
+            }
+            selectedDay = index;
+            if (!machine.StartAttempt(retry)) { error = "日期切换被拒绝。"; return false; }
+            error = null;
+            return true;
+        }
+
+        // Called only by the FSM at commit, after all exit actions have drained.
+        internal void PrepareSelectedDay(ref DayRuntimeData state)
+        {
+            flow.Rules.ClearAttempt(Snapshot);
+            flow.Rules.RemoveSource(definition.SequenceId, DayRuleScope.Campaign);
+            flow.Events.ClearAttempt();
+            simulation.ClearDailyProduction();
+            simulation.PrepareDayProduction(definition.Days[selectedDay], false, resetPhysics: true);
+            state.DayIndex = selectedDay;
+        }
+
+        internal bool TryGrantDeviceCatalog(out int granted, out string error)
+        {
+            granted = 0;
+            if (!UsesPermissionCatalog || Busy)
+            { error = progressSaveError ?? "尚未启用章节装置目录或日期阶段正在处理。"; return false; }
+            var ids = definition.DeviceUnlocks.Entries.Where(item => item.Method != DeviceUnlockMethod.Initial &&
+                !DailyLoadoutSystem.HasPermanentPermission(context, item.DeviceId))
+                .Select(item => item.DeviceId).ToArray();
+            if (ids.Length != 0)
+            {
+                if (!TryCommitProgress(progress.WithDeviceGrants(ids), out error)) return false;
+                DailyLoadoutSystem.ApplyChapterPermissions(context, progress, definition.DeviceUnlocks);
+                granted = ids.Length;
+            }
+            error = null;
+            return true;
+        }
 
         internal void RestoreCompletedChapter()
         {
@@ -265,7 +316,7 @@ namespace MarblesECS.Day
         private bool TryCommitClear()
         {
             var day = Current;
-            if (progress.clears.Any(clear => clear.dayId == day.DayId)) return true;
+            long previousBalance = progress.companyScripBalance;
 
             var state = State;
             var nextDay = definition.Days.Skip(state.DayIndex + 1)
@@ -278,7 +329,7 @@ namespace MarblesECS.Day
 
             DailyLoadoutSystem.ApplyChapterPermissions(context, progress, definition.DeviceUnlocks);
             CampaignWalletSystem.ApplyClearScrip(context, progress.companyScripBalance,
-                progress.clears[progress.clears.Length - 1].companyScripAwarded);
+                progress.companyScripBalance - previousBalance);
             state.CompletedDays = progress.clears.Length;
             State = state;
             return true;
@@ -355,7 +406,7 @@ namespace MarblesECS.Day
         }
 
         internal bool IsLastDay => UsesPermissionCatalog ? progress.recoveryEntry == ChapterSaveData.Completed :
-            State.CompletedDays + 1 == definition.Days.Count;
+            State.DayIndex + 1 == definition.Days.Count;
 
         internal void EndDay(ref DayRuntimeData state, bool completed)
         {
@@ -382,7 +433,7 @@ namespace MarblesECS.Day
         {
             var state = State;
             bool first = reason == DayTransitionReason.CampaignStarted;
-            bool retry = reason == DayTransitionReason.ProductionFailed;
+            bool retry = reason is DayTransitionReason.ProductionFailed or DayTransitionReason.DayRestarted;
             var day = definition.Days[state.DayIndex];
             if (first) simulation.PrepareDayProduction(day, true);
             if (!retry) state.DayId = new FixedString128Bytes(day.DayId);
@@ -397,7 +448,8 @@ namespace MarblesECS.Day
             else
             {
                 flow.Events.SetDay(day);
-                if (first) flow.Rules.Install(definition.CampaignRules, DayRuleScope.Campaign, Snapshot);
+                if (first || reason == DayTransitionReason.DaySelected)
+                    flow.Rules.Install(definition.CampaignRules, DayRuleScope.Campaign, Snapshot);
                 checkpoint = new DayCheckpoint(context, flow.Rules.Capture(), preserveMorningProgress: day.DailyLoadout != null);
             }
             simulation.AfterDayBoardRestore();

@@ -70,7 +70,7 @@ namespace MarblesECS.Editor
                 Check(f.Simulation.GetOwnedDevices().All(device => device.RemainingDurability == 20),
                     "blocked transit spends no durability on either portal");
                 f.Physics.BlockMoves = false;
-                WokUntil(f, f.C.Round.Time + .5);
+                f.StepUntil(f.C.Round.Time + .5);
                 f.Step(f.Hit(key, entry));
                 Near(1, f.Physics.Moves, "a subsequent clear transit succeeds");
                 Near(19, f.Simulation.GetOwnedDevices().Single(device => device.InstanceId == entry.InstanceId).RemainingDurability,

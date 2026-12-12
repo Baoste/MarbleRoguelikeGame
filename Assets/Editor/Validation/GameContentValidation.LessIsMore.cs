@@ -40,7 +40,7 @@ namespace MarblesECS.Editor
                 Near(bonus == 0 ? 0 : d.InstanceId, flags.FirstTriggeredDeviceId, "only a positive bonus records a successful device effect");
                 double product = Math.Pow(1 + bonus, 2);
                 f.Step(hit); Near(product, f.C.Manager.GetComponentData<MarbleScore>(f.Ball(key)).ScoreMultiplier, "repeat contacts multiply again");
-                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1 });
                 Near(10 * Math.Min(100, product), f.C.Round.Score + f.C.Round.FractionalScore, "score area applies the product up to the machine cap");
             }
             LessIsMoreLiveLayout(); LessIsMoreLimits();
@@ -149,7 +149,7 @@ namespace MarblesECS.Editor
                     for (int n = 0; n < 5; n++) Step(); Check(hits.Count == before + 1, "continuous contact does not reapply bonus");
                     Near(20 - uses, simulation.GetOwnedDevices().Single(x => x.InstanceId == owned.InstanceId).RemainingDurability, "physical effective-use durability");
                 }
-                simulation.EnqueueContact(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1, RushDisabled = true }); Step();
+                simulation.EnqueueContact(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1 }); Step();
                 Near(90, c.Round.Score, "two factors of three settle at nine times the value");
             }
             finally { view?.Dispose(); simulation.Dispose(); bridge.Dispose(); UnityEngine.Object.DestroyImmediate(board); SceneManager.UnloadSceneAsync(scene); }

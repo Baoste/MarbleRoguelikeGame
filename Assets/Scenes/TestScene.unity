@@ -5141,7 +5141,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100000
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1 &93596466
 GameObject:
   m_ObjectHideFlags: 0
@@ -9617,7 +9616,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100001
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1 &170608384
 GameObject:
   m_ObjectHideFlags: 0
@@ -18588,7 +18586,6 @@ MonoBehaviour:
   TargetId: 5
   Priority: 0
   Multiplier: 1
-  RushEnabled: 1
   ScoreStackEnabled: 0
   FlatScore: 0
 --- !u!65 &340758007
@@ -26132,7 +26129,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100002
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1 &500536531
 GameObject:
   m_ObjectHideFlags: 0
@@ -39183,7 +39179,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &768594053
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -41437,7 +41433,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100003
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1 &814693732
 GameObject:
   m_ObjectHideFlags: 0
@@ -42062,7 +42057,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100004
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1 &827640316
 GameObject:
   m_ObjectHideFlags: 0
@@ -45123,7 +45117,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100005
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1 &897251058
 GameObject:
   m_ObjectHideFlags: 0
@@ -48475,7 +48468,6 @@ MonoBehaviour:
   TargetId: 2
   Priority: 0
   Multiplier: 6
-  RushEnabled: 1
   ScoreStackEnabled: 1
   FlatScore: 0
 --- !u!1 &953050888
@@ -60377,6 +60369,11 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 58674402}
     m_Modifications:
+    - target: {fileID: 4060669479685122222, guid: 35024c96be7cfa540b98fbd18546700f,
+        type: 3}
+      propertyPath: m_AdditionalShaderChannelsFlag
+      value: 25
+      objectReference: {fileID: 0}
     - target: {fileID: 6123887114657194098, guid: 35024c96be7cfa540b98fbd18546700f,
         type: 3}
       propertyPath: m_Name
@@ -85560,7 +85557,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100006
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1 &1631750217
 GameObject:
   m_ObjectHideFlags: 0
@@ -87342,7 +87338,6 @@ MonoBehaviour:
   TargetId: 1
   Priority: 0
   Multiplier: 1
-  RushEnabled: 0
   ScoreStackEnabled: 1
   FlatScore: 0
 --- !u!136 &1662052446
@@ -87955,7 +87950,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100007
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1 &1671530931
 GameObject:
   m_ObjectHideFlags: 0
@@ -88906,7 +88900,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100008
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1 &1686704759
 GameObject:
   m_ObjectHideFlags: 0
@@ -89496,7 +89489,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100009
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1 &1690835487
 GameObject:
   m_ObjectHideFlags: 0
@@ -93237,55 +93229,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1761823587}
   m_Mesh: {fileID: 4300000, guid: abef5335a628dea4b8b51519dde3cf38, type: 2}
---- !u!1 &1764576942
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1764576944}
-  - component: {fileID: 1764576943}
-  m_Layer: 0
-  m_Name: "\u9053\u5177\u5E93_\u5168\u90E8\u88C5\u7F6E\u4E0E\u836F\u5242"
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1764576943
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1764576942}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7ce455f2a4a534d44a0a4068fc7c4f23, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  Controller: {fileID: 130887919}
-  Placement: {fileID: 1461905864}
-  Font: {fileID: 11400000, guid: e97039d3e2566d649ab4b956914ada51, type: 2}
-  ToggleKey: 282
-  ReferenceResolution: {x: 1920, y: 1080}
---- !u!4 &1764576944
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1764576942}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1766051287
 GameObject:
   m_ObjectHideFlags: 0
@@ -95383,7 +95326,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100010
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1 &1805237856
 GameObject:
   m_ObjectHideFlags: 0
@@ -96087,7 +96029,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100011
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1 &1814647759
 GameObject:
   m_ObjectHideFlags: 0
@@ -98570,7 +98511,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: RUSH  0 / 666
+  m_text: RUSH
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 159c4bcc88dad204aad22830629f5be1, type: 2}
   m_sharedMaterial: {fileID: -4552981658325668807, guid: 159c4bcc88dad204aad22830629f5be1,
@@ -108618,7 +108559,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100012
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1 &2017489933
 GameObject:
   m_ObjectHideFlags: 0
@@ -110318,7 +110258,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100013
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1 &2051678799
 GameObject:
   m_ObjectHideFlags: 0
@@ -115388,7 +115327,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100014
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1 &2143730083
 GameObject:
   m_ObjectHideFlags: 0
@@ -116090,7 +116028,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   TargetId: 100015
   ScoreMultiplier: 1
-  RushChanceAdd: 0
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -116112,7 +116049,6 @@ SceneRoots:
   - {fileID: 755799875}
   - {fileID: 395961795}
   - {fileID: 1250612420}
-  - {fileID: 1764576944}
   - {fileID: 577897370}
   - {fileID: 2100531815}
   - {fileID: 1831709853}

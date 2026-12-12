@@ -69,7 +69,7 @@ namespace MarblesECS.Editor
                 for (int i = 0; i < keys.Length; i++)
                     Near(i < 5 ? 8 : 10, f.Simulation.GetMarbleAttribute(keys[i], GameAttribute.BALL_BASE_VALUE), "only the first five deterministic contacts lose value");
                 Near(15, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "overflow contacts do not spend durability");
-                f.Step(new MarbleContact { Key = keys[0], Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = keys[0], Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1 });
                 Near(8, f.C.Round.Score, "normal settlement uses the reduced value");
             }
             foreach (int durability in new[] { 1, -1 })

@@ -49,7 +49,6 @@ public static class StatusHudInstaller
         }
         panel.gameObject.layer = 5;
         panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.one;
-        // Leave room for the existing top-right item-library button.
         panel.anchoredPosition = new Vector2(-28, -132);
         panel.sizeDelta = new Vector2(420, 164);
         panel.localScale = Vector3.one;
@@ -66,7 +65,7 @@ public static class StatusHudInstaller
         listener.RushText.name = "RushStatus";
         StyleText(listener.RushText, font, new Color32(244, 199, 120, 255));
         TopRect(listener.RushText.rectTransform, 18, -14, 384, 30);
-        listener.RushText.text = $"RUSH  0 / {MarblesECS.RushSystem.Threshold:0}";
+        listener.RushText.text = $"RUSH  0 / {MarblesECS.GameBalanceLoader.Load().Rush.ScoreThreshold:0}";
         listener.RushSlider.transform.SetParent(panel, false);
         listener.RushSlider.name = "RushProgress";
         TopRect((RectTransform)listener.RushSlider.transform, 18, -52, 384, 12);

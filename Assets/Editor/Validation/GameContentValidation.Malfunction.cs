@@ -48,7 +48,7 @@ namespace MarblesECS.Editor
                 VectorNear(motion.LinearVelocity, f.Physics.States[key].LinearVelocity, "normal solver bounce remains unchanged");
                 Check(f.Simulation.GetDeviceStatus(d.InstanceId).Contains(factor == 0 ? "归零" : "×" + factor), "status displays the sampled result");
                 var other = AddCashOut(f); api = CashApi(f, key, other); Check(api.HasTriggeredOtherDevice, "zero and neutral outcomes both record successful history"); api.Close();
-                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1 });
                 Near(10 * expected, f.C.Round.Score + f.C.Round.FractionalScore, "normal score area applies final accumulated factor once");
             }
             MalfunctionResets(); MalfunctionRandomAndWear(); DeviceMultiplierSetApi();
@@ -68,7 +68,7 @@ namespace MarblesECS.Editor
                 }
                 Near(11, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "each valid repeat is one use");
                 f.Step(new MarbleContact { Key = key, Kind = pending ? MarbleContactKind.RandomScore : MarbleContactKind.Score,
-                    TargetId = 700, Multiplier = 1, RushDisabled = true });
+                    TargetId = 700, Multiplier = 1 });
                 Near(0, pending ? f.C.Round.PendingScore + f.C.Round.FractionalPendingScore : f.C.Round.Score + f.C.Round.FractionalScore, "zero product settles at zero in ordinary or pending scoring");
             }
             using (var f = new Fixture())
@@ -77,7 +77,7 @@ namespace MarblesECS.Editor
                 f.Step(PiggyHit(f, key, pig)); MalfunctionRandom(f, 0); f.Step(PiggyHit(f, key, d));
                 Near(0, f.C.Manager.GetComponentData<MarbleScore>(f.Ball(key)).ScoreMultiplier, "zero removes contributions from all previous devices");
                 f.Step(PiggyHit(f, key, pig)); Near(0, f.C.Manager.GetComponentData<MarbleScore>(f.Ball(key)).ScoreMultiplier, "positive factor from another device preserves zero");
-                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1 });
                 Near(0, f.C.Round.Score, "the value portion settles at zero");
             }
             using (var f = new Fixture())
@@ -206,7 +206,7 @@ namespace MarblesECS.Editor
                     for (int n = 0; n < 5; n++) Step(); Check(hits.Count == pass, "continuous contact does not draw repeatedly");
                     Near(20 - pass, simulation.GetOwnedDevices().Single().RemainingDurability, "physical impact spends exactly one use");
                 }
-                simulation.EnqueueContact(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1, RushDisabled = true }); Step();
+                simulation.EnqueueContact(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1 }); Step();
                 Near(0, c.Round.Score, "real ball keeps zero after zero then three");
             }
             finally { view?.Dispose(); simulation.Dispose(); bridge.Dispose(); UnityEngine.Object.DestroyImmediate(board); SceneManager.UnloadSceneAsync(scene); }

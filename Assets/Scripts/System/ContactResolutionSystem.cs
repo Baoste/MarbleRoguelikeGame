@@ -34,11 +34,7 @@ namespace MarblesECS
                 bool multiplierApplied = contact.Kind == MarbleContactKind.Multiplier &&
                     score.MultiplyDeviceMultiplier(contact.Multiplier);
                 if (multiplierApplied) context.Manager.SetComponentData(entity, score);
-                var rush = context.Manager.GetComponentData<MarbleRush>(entity);
-                rush.RushChanceBonus = System.Math.Min(1, rush.RushChanceBonus + contact.RushChanceAdd);
-                context.Manager.SetComponentData(entity, rush);
                 visits.Add(new VisitedDeviceData { Key = target });
-                RushSystem.RecordTrigger(context, entity, target);
                 if (context.FloatingText == null) continue;
                 var source = contact.IsPin ? FloatingTextSource.Pin : FloatingTextSource.Zone;
                 if (multiplierApplied)
@@ -61,7 +57,7 @@ namespace MarblesECS
         }
 
         private static bool IsDevice(MarbleContactKind kind) =>
-            kind == MarbleContactKind.Multiplier || kind == MarbleContactKind.RushPin || kind == MarbleContactKind.Device ||
+            kind == MarbleContactKind.Multiplier || kind == MarbleContactKind.Device ||
             kind == MarbleContactKind.Pin || kind == MarbleContactKind.Pierced;
     }
 }

@@ -10,11 +10,7 @@ namespace MarblesECS
         public int InitialShell, RemainingShell;
         public float BloodInvestment;
         public double BaseScore, ScoreBonus, ScoreMultiplier;
-        public double RushChanceBonus;
-        public double RushDurationBonus;
-        public double RushContribution, EffectiveValue;
-        public bool HasScoreRushContribution;
-        public double ScoreRushContribution;
+        public bool IsRushSource;
         public float Restitution;
         public float PassiveBounceScale;
     }

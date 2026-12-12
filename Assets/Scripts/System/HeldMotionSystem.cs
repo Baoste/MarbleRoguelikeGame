@@ -56,6 +56,7 @@ namespace MarblesECS
         internal static bool CanReserveUse(SimulationContext c, int sourceId, int available)
         {
             if (available <= 0) return available < 0;
+            if (c.Rush.IsActive) return true;
             using var balls = c.SnapshotMarbles();
             foreach (var ball in balls.Items)
             {

@@ -111,7 +111,10 @@ namespace MarblesECS.PhysX
                 typeAppearances.Add(typeId, null);
                 typeAppearances[typeId] = resource = LoadTypeAppearance(typeId);
             }
-            if (resource == null)
+            // Surface-only types reuse the pooled body and renderer. No child, script instance
+            // or per-marble material is needed for a shader-driven appearance.
+            body.SetSurfaceMaterial(resource?.SurfaceMaterial);
+            if (resource == null || resource.SurfaceMaterial != null)
             {
                 view?.ClearType();
                 return;

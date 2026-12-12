@@ -22,7 +22,7 @@ namespace MarblesECS
     {
         public float x, y, radius;
         public bool collisionOnly;
-        public float scoreMultiplier, rushChanceAdd;
+        public float scoreMultiplier;
     }
 
     [Serializable]
@@ -33,7 +33,7 @@ namespace MarblesECS
         public float multiplier;
         public long flatScore;
         public int priority;
-        public bool rushEnabled, scoreStackEnabled;
+        public bool scoreStackEnabled;
 
         internal MarbleContactKind Kind => type == nameof(MarbleContactKind.RandomScore)
             ? MarbleContactKind.RandomScore : MarbleContactKind.Score;

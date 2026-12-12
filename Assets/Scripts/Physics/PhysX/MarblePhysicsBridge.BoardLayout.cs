@@ -6,7 +6,7 @@ using Object = UnityEngine.Object;
 
 namespace MarblesECS.PhysX
 {
-    public sealed partial class MarblePhysicsBridge : IMarbleBoardLayoutPhysics
+    public sealed partial class MarblePhysicsBridge : IMarbleBoardLayoutPhysics, IMarbleDropSurface
     {
         private const string BoardLayoutName = "Day Board Layout";
         private const float CollisionPinBounce = .8f;
@@ -29,6 +29,13 @@ namespace MarblesECS.PhysX
         {
             boardRoot = root;
             layoutSurface = surface;
+        }
+
+        bool IMarbleDropSurface.TryGetDropPosition(float radius, float sample, out Vector3 position)
+        {
+            var surface = layoutSurface ? layoutSurface : deviceSurface;
+            if (!surface) return BoardPlacementSurface.TryDefaultDrop(radius, sample, out position);
+            return surface.TryGetDropPosition(radius, sample, out position);
         }
 
         public void ValidateBoardLayout(BoardLayoutDefinition layout)
@@ -136,7 +143,6 @@ namespace MarblesECS.PhysX
             var pin = node.AddComponent<MarblePin>();
             pin.TargetId = TargetIdAllocator.TakeNext(ids, ref nextPinId);
             pin.ScoreMultiplier = data.scoreMultiplier;
-            pin.RushChanceAdd = data.rushChanceAdd;
         }
 
         private PhysicMaterial GetCollisionPinMaterial()
@@ -168,7 +174,6 @@ namespace MarblesECS.PhysX
             zone.Priority = data.priority;
             zone.Multiplier = data.multiplier;
             zone.FlatScore = data.flatScore;
-            zone.RushEnabled = data.rushEnabled;
             zone.ScoreStackEnabled = data.scoreStackEnabled;
 
             if (!createVisuals) return;

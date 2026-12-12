@@ -6,7 +6,7 @@ namespace MarblesECS.Session.States
     {
         public void Enter(SimulationContext context, RoundTransitionReason reason)
         {
-            if (reason != RoundTransitionReason.BloodRestored && reason != RoundTransitionReason.RushStarted) return;
+            if (reason != RoundTransitionReason.BloodRestored) return;
             var round = context.Round;
             round.DrainStartedAt = 0;
             context.Round = round;

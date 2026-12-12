@@ -15,8 +15,6 @@ namespace MarblesECS
         // Positive for reports collected by a substepping physics bridge. Zero is an unstamped report.
         public int PhysicsSubstep;
         public double Multiplier;
-        public double RushChanceAdd;
-        public bool RushDisabled;
         public bool ScoreStackEnabled;
         public long FlatScore;
         public Vector3 Position;
@@ -33,7 +31,7 @@ namespace MarblesECS
             new MarbleContact
             {
                 Key = key, Kind = MarbleContactKind.Device, TargetId = TargetIdForDevice(instanceId),
-                Position = position, Speed = speed, Multiplier = 1, RushDisabled = true
+                Position = position, Speed = speed, Multiplier = 1
             };
 
         internal static int TargetIdForDevice(int instanceId) => checked(DeviceTargetIdOffset + instanceId);

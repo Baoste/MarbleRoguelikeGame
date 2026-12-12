@@ -1,0 +1,2 @@
+-- Like a normal marble, this surface has no shell or per-ball callbacks.
+-- Animation is provided by the shared material.

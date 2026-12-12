@@ -9,6 +9,23 @@ namespace MarblesECS.PhysX
         internal MarbleKey Key;
         internal Rigidbody Body;
         internal PhysicMaterial RuntimeMaterial;
+        private Renderer replacedSurface;
+        private Material originalMaterial;
+
+        internal void SetSurfaceMaterial(Material material)
+        {
+            if (replacedSurface)
+            {
+                replacedSurface.sharedMaterial = originalMaterial;
+                replacedSurface = null;
+                originalMaterial = null;
+            }
+            if (!material || !TryGetComponent(out Renderer surface)) return;
+            replacedSurface = surface;
+            originalMaterial = surface.sharedMaterial;
+            surface.sharedMaterial = material;
+        }
+
         internal Vector3 PreviousPosition;
         internal float Radius;
         internal bool HasSettings;
@@ -71,7 +88,7 @@ namespace MarblesECS.PhysX
             {
                 Vector3 position = collision.contactCount > 0 ? collision.GetContact(0).point : Body.position;
                 Bridge.Report(pin.CreateContact(Key, position));
-                if (HasSettings && pin.ScoreMultiplier == 1 && pin.RushChanceAdd == 0)
+                if (HasSettings && pin.ScoreMultiplier == 1)
                     Bridge.Report(new MarbleContact { Key = Key, Kind = MarbleContactKind.Pin, TargetId = pin.TargetId, Multiplier = 1, Position = position, Speed = Body.velocity.magnitude });
             }
         }

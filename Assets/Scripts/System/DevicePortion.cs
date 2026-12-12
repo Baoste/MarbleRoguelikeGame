@@ -16,11 +16,9 @@ namespace MarblesECS
         private readonly double value;
         private float radius, mass;
         private bool submitted;
-        private readonly bool registerRush;
-        internal DevicePortion(Func<SimulationContext> context, Entity parent, int sourceId, double value, bool registerRush = true)
+        internal DevicePortion(Func<SimulationContext> context, Entity parent, int sourceId, double value)
         {
             this.context = context; this.parent = parent; this.sourceId = sourceId;
-            this.registerRush = registerRush;
             var c = context();
             if (!MarbleRules.IsFinite(value) || value <= 0) throw new ArgumentOutOfRangeException(nameof(value));
             this.value = value;
@@ -85,6 +83,7 @@ namespace MarblesECS
             var features = c.Manager.GetComponentData<BallFeatures>(parent);
             features.Generation++; features.SplitConsumed = true; features.SpawnSourceId = sourceId; features.MovedTick = c.Round.Tick;
             var spawn = new AttributeRuntime.Spawn { Values = values, Features = features, Count = 1,
+                IsRushSource = c.Manager.GetComponentData<ShotOrigin>(parent).IsRushSource,
                 Shell = c.Manager.GetComponentData<MarbleShell>(parent).WithoutShell(),
                 PassiveBounce = TimedPassiveBounceSystem.Get(c, parent),
                 Quote = new ShotQuote(0, 0, radius, mass, value, childScore.BaseMultiplier) };
@@ -95,7 +94,6 @@ namespace MarblesECS
             try
             {
                 c.Manager.SetComponentData(child, childScore);
-                c.Manager.SetComponentData(child, c.Manager.GetComponentData<MarbleRush>(parent));
                 MarbleAppearanceSystem.Copy(c, parent, child);
                 c.Manager.SetComponentData(child, c.Manager.GetComponentData<Lifetime>(parent));
                 var childAttributes = c.Manager.GetBuffer<AttributeValue>(child); childAttributes.CopyFrom(attributes);
@@ -136,7 +134,6 @@ namespace MarblesECS
                     if (entry.Attribute == MarbleModifierAttribute.ScoreAdd) { entry.Value -= entry.Value * fraction; parentModifiers[i] = entry; }
                 }
                 BallInteractionSystem.RecordDeviceEffect(c, parent, sourceId); BallInteractionSystem.RecordDeviceEffect(c, child, sourceId);
-                RushSystem.RecordSpawn(c, parent, new[] { child }, sourceId, registerRush);
                 if (last) BallInteractionSystem.Consume(c, parent, false);
                 committed = true;
                 MarbleAppearanceSystem.Spawn(c, child);

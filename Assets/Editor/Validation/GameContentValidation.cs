@@ -21,7 +21,17 @@ namespace MarblesECS.Editor
                 if (state == PlayModeStateChange.EnteredPlayMode && SessionState.GetBool("MarbleContentValidation.Pending", false))
                 {
                     SessionState.SetBool("MarbleContentValidation.Pending", false);
-                    EditorApplication.delayCall += Run;
+                    // The console releases its startup input capture on the next player update.
+                    // Let real pointer and inventory drag checks run with normal input enabled.
+                    double deadline = EditorApplication.timeSinceStartup + 2;
+                    EditorApplication.delayCall += AfterStartup;
+                    void AfterStartup()
+                    {
+                        if (!EditorApplication.isPlaying) return;
+                        if (MarbleGameController.GameplayInputBlocked && EditorApplication.timeSinceStartup < deadline)
+                            EditorApplication.delayCall += AfterStartup;
+                        else Run();
+                    }
                 }
             };
         }
@@ -85,11 +95,7 @@ namespace MarblesECS.Editor
                 GluttonBagLuaApi();
                 StarLampLuaApi();
                 DentalImplantLuaApi();
-                WokLuaApi();
-                CoolingTeaLuaApi();
                 RushReworkValidation();
-                BilliardsValidation();
-                IcedAmericanoLuaApi();
                 MetadataAndDurability();
                 GamblingWheelValidation();
                 RandomShopValidation.Run();
@@ -243,19 +249,17 @@ namespace MarblesECS.Editor
                 f.C.Content.Definition(GameAttribute.MACHINE_MULT).MaxValue = 7;
                 f.C.Content.Definition(GameAttribute.GLOBAL_MULT).MaxValue = 9;
                 f.C.Content.Definition(GameAttribute.GAMBLE_POT_VALUE).MaxValue = 3;
-                f.C.Content.Definition(GameAttribute.RUSH_DURATION).MaxValue = 240;
                 f.Simulation.ApplyGlobalAttribute(1, GameAttribute.MACHINE_MULT, AttributeOperation.Set, 7);
                 f.Simulation.ApplyGlobalAttribute(2, GameAttribute.GLOBAL_MULT, AttributeOperation.Set, 9);
                 f.Simulation.ApplyGlobalAttribute(3, GameAttribute.BALL_GAMBLE_VALUE_MOD, AttributeOperation.Set, 2);
                 f.Simulation.ApplyGlobalAttribute(4, GameAttribute.GAMBLE_POT_VALUE, AttributeOperation.Set, 3);
-                f.Simulation.ApplyGlobalAttribute(5, GameAttribute.RUSH_DURATION, AttributeOperation.Set, 180);
                 var key = f.Launch();
                 f.Step(new MarbleContact { Key = key, TargetId = 1,
                     Kind = pending ? MarbleContactKind.RandomScore : MarbleContactKind.Score,
                     Multiplier = 50 });
                 Near(630, pending ? f.C.Round.PendingScore : f.C.Round.Score,
                     "combined multipliers respect authored caps, pending=" + pending);
-                Near(0, f.C.Round.RushRemaining, "old probability and duration attributes do not bypass the new meter");
+                Check(f.C.Rush.IsActive != pending, "only an actual payout can start RUSH");
             }
         }
 
@@ -349,6 +353,8 @@ namespace MarblesECS.Editor
                 Simulation.FireOnce(); Step();
                 return C.Marbles.Keys.OrderBy(x => x.Sequence).Last();
             }
+            internal void StepUntil(double time)
+            { for (int i = 0; C.Round.Time + 1e-7 < time && i < 700; i++) Step(); }
             internal void Step(params MarbleContact[] contacts)
             {
                 Simulation.BeforePhysics(.1f, Physics, new Vector3(0,2,0), Quaternion.identity);
@@ -427,7 +433,8 @@ namespace MarblesECS.Editor
 
                 f.C.RemoveAllMarbles();
                 round = f.C.Round; round.Score = round.TargetScore + 20; f.C.Round = round;
-                GamblingWheelSystem.Deposit(f.C, 10);
+                // Even a 50x draw must leave the board empty for the settlement check.
+                GamblingWheelSystem.Deposit(f.C, 1);
                 double draw = MarbleRules.NextRandom(ref expected);
                 int outcome = GamblingWheelRules.Outcome(draw);
                 GamblingWheelSystem.Draw(f.C);
@@ -461,7 +468,7 @@ namespace MarblesECS.Editor
                 var multiplierPin = f.C.Balance.Devices.Single(x => x.Id == 9040);
                 Near(multiplierPin.ScoreMultiplier, f.C.Manager.GetComponentData<MarbleScore>(f.Ball(key)).ScoreMultiplier, "legacy multiplier pin applies once");
                 f.Simulation.ApplyAttribute(key, 900, GameAttribute.BALL_BASE_VALUE, AttributeOperation.Set, 20);
-                f.Step(new MarbleContact { Key = key, TargetId = 10, Kind = MarbleContactKind.Score, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = key, TargetId = 10, Kind = MarbleContactKind.Score, Multiplier = 1 });
                 Near(Math.Floor(20 * multiplierPin.ScoreMultiplier), f.C.Round.Score, "Multi Ding combines with the current ball value");
             }
         }
@@ -478,7 +485,6 @@ namespace MarblesECS.Editor
                     foreach (var key in new[] { first, second })
                     {
                         Near(definition.ScoreMultiplier, f.C.Manager.GetComponentData<MarbleScore>(f.Ball(key)).ScoreMultiplier, "pin per-ball score exactly once");
-                        Near(definition.RushChanceAdd, f.C.Manager.GetComponentData<MarbleRush>(f.Ball(key)).RushChanceBonus, "pin per-ball Rush exactly once");
                     }
                 }
             foreach (float speed in new[] { 0f, 2f, 10f })
@@ -518,7 +524,7 @@ namespace MarblesECS.Editor
                 bridge.Remove(key);
                 var pinObject=GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 SceneManager.MoveGameObjectToScene(pinObject,scene);pinObject.transform.position=new Vector3(0,2,.5f);pinObject.transform.localScale=Vector3.one*.2f;
-                var pin=pinObject.AddComponent<MarblePin>();pin.TargetId=321;pin.ScoreMultiplier=1;pin.RushChanceAdd=0;
+                var pin=pinObject.AddComponent<MarblePin>();pin.TargetId=321;pin.ScoreMultiplier=1;
                 settings.Gravity=0;settings.PierceCount=1;settings.MaxSpeed=12;
                 Check(bridge.TrySpawn(new MarbleSpawnData{Key=new MarbleKey(1,2),Position=new Vector3(0,2,0),Rotation=Quaternion.identity,
                     Quote=new ShotQuote(1,1,.08f,.1f,10,1),LinearVelocity=Vector3.forward*5,HasRestitution=true,Restitution=.6f,HasSettings=true,Settings=settings}),"piercing spawn");
@@ -567,16 +573,6 @@ namespace MarblesECS.Editor
                 f.Simulation.ApplyAttribute(key, 2, GameAttribute.BALL_LIFETIME, AttributeOperation.Set, 1);
                 for (int i = 0; i < 12; i++) f.Step();
                 Check(!f.C.Marbles.ContainsKey(key), "lifetime attribute actually expires body");
-            }
-            using (var f = new Fixture())
-            {
-                var key = f.Launch();
-                RushSystem.AddContribution(f.C, f.Ball(key), 666);
-                f.Step(new MarbleContact { Key = key, TargetId = 1, Kind = MarbleContactKind.Score, Multiplier = 1 });
-                Check(f.C.Round.RushRemaining > 0, "rush contribution activates meter");
-                double remaining = f.C.Round.RushRemaining;
-                f.Simulation.ApplyGlobalAttribute(9, GameAttribute.RUSH_DECAY, AttributeOperation.Set, 0);
-                f.Step(); Near(remaining - .1, f.C.Round.RushRemaining, "Rush always counts real simulation seconds");
             }
             using (var f = new Fixture())
             {

@@ -232,7 +232,7 @@ C 按当前血珠的 `extraDeviceDurabilityCost` 加扣耐久。E 在没有关�
 
 C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd` 内直接返回 `true`，不再扣除。延后扣耐久的完成事件使用 `TryUseOnce`。
 
-不记录访问、设置冷却或施加倍率。C 的成功登记还遵循本回调的 RUSH 贡献规则。连续力的同名方法另见 [DeviceFieldContext](#field-tryuse)。
+不记录访问、设置冷却或施加倍率。RUSH 期间仍检查装置是否可用，成功时免扣耐久。连续力的同名方法另见 [DeviceFieldContext](#field-tryuse)。
 
 <a id="canuseonce"></a>
 
@@ -340,10 +340,10 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 | `Hold` | [DeviceHoldInfo?](#deviceholdinfo) | 只读 | 仅滞留完成回调非空。 |
 | `Impact` | [DeviceImpactInfo?](#deviceimpactinfo) | 只读 | 仅带真实碰撞几何的接触非空；逐球更新、范围查询、Trigger 和滞留完成为 nil。 |
 | `BallId` | `string` | 只读 | 稳定 ID，格式为“回合:出生序号”；避免 64 位序号转换为 Lua 浮点数。 |
-| `Value` | `number` | 只读 | 当前 `BALL_BASE_VALUE`，含属性修正，不含 RUSH 临时加值。 |
+| `Value` | `number` | 只读 | 当前 `BALL_BASE_VALUE`，含属性修正。 |
 | `ShellRemaining` | `integer` | 只读 | 当前剩余外壳点数。普通珠和已破壳珠为 0。 |
 | `MarbleTypeId` | `string` | 只读 | 当前珠型 ID。读取净化后的血珠得到 `normal`。 |
-| `EffectiveValue` | `number` | 只读 | 当前基础价值加 RUSH 临时加值。 |
+| `EffectiveValue` | `number` | 只读 | 与 `Value` 相同，保留已有结算脚本的读法。 |
 | `DeviceScoreMultiplier` | `number` | 只读 | 球持有的装置倍率乘积，读取范围为 0–1000。 |
 | `EffectiveDeviceScoreMultiplier` | `number` | 只读 | 球持有的装置倍率乘以当前有效的全盘倍率，读取范围为 0–1000。 |
 | `HasTriggeredOtherDevice` | `boolean` | 只读 | 是否已有其他装置实例的有效作用历史；相同定义的另一实例也算其他装置。 |
@@ -351,14 +351,12 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 | `PairId` | `integer` | 只读 | 当前装置配对 ID，0 表示未配对。 |
 | `LinkKey` | `integer`（C# long） | 只读 | 当前接触的连线键。逐球更新和范围查询为 0，完成事件沿用原接触键。 |
 | `Radius` | `number` | 只读 | 当前弹珠世界半径，不是装置占位半径。 |
-| `RushActive` | `boolean` | 只读 | 当前全盘是否处于 RUSH。 |
-| `RushContribution` | `number` | 只读 | 当前球普通 RUSH 贡献。 |
-| `RushDurationBonus` | `number` | 读写 | 该球使条值累满时增加的秒数；有限 `[0, 3600]`，非法写入抛错，不刷新正在运行的 RUSH。 |
+| `IsRushSource` | `boolean` | 只读 | 来自 RUSH 的血珠及其衍生球为 true。转型后仍保留来源。全盘状态读 `api.Board.RushActive`。 |
 | `TransportLockedUntil` | `number` | 读写 | 球的传送锁截止回合时间；由 Lua 自行检查和设置。 |
 | `RefundOnDespawn` | `boolean` | 读写 | 球的消失返还标志，仍受家族返还规则约束。 |
 | `StoredValue` | `number` | 读写 | 实例旧储存字段，每回合重置；命名状态优先使用回合/实例数值接口。 |
 
-旧属性 `Speed`、`ExitDown`、`RushChanceAdd`、`RushOnSettlement` 见[兼容接口](#compatibility)。
+旧属性 `Speed`、`ExitDown` 见[兼容接口](#compatibility)。
 
 ### 方法索引
 
@@ -375,8 +373,6 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 | [Set(attribute, value)](#set) / [AddBase(attribute, amount)](#addbase) / [SetCurrent(attribute, value)](#setcurrent) | `void` | 修改基础属性或替换当前属性。 |
 | [MultiplyScore(factor)](#multiplyscore) / [SetDeviceScoreMultiplier(amount)](#setdevicescoremultiplier) | `void` | 将球持有的装置倍率乘以给定因子 / 替换该倍率。 |
 | [TryMultiplyScore(factor)](#trymultiplyscore) | `boolean` | 施加倍率因子并报告乘积是否变化。 |
-| [AddRushContribution(amount)](#addrushcontribution) | `void` | 增加球的普通 RUSH 贡献。 |
-| [SetScoreRushContribution(amount)](#setscorerushcontribution) / [ClearScoreRushContribution()](#clearscorerushcontribution) | `void` | 设置 / 清除得分区固定贡献。 |
 | [SetAppearance(label, red, green, blue)](#setappearance) | `void` | 修改球文字和颜色。 |
 | [TryResetMarbleType()](#tryresetmarbletype) | `boolean` | 将无壳血珠恢复为普通类型。 |
 | [CanReserveHeldUse()](#canreservehelduse) | `boolean` | 查询现有逐珠释放预留成本后是否还可接纳一颗。 |
@@ -402,7 +398,7 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 
 `points` 是正整数。削减 `min(points, ShellRemaining)`，成功时从当前实例扣 1 耐久并同步外壳。回调限于实体碰撞或触发区域的 `OnContact`，以球、装置实例与固定步去重。方法跳过正在公共冷却的装置。削壳访问使用独立记录，无需预先调用 `Visit`、`Trigger` 或 `TryUse`。零壳、无耐久、参数非正、连线接触、逐球更新及延时回调返回 0。扣到最后一次耐久时，本次削壳先完成，实例随后进入原有的耗尽清理。
 
-削壳保留球的运动和价值。耐久登记直接走底层扣除，避开通用倍率、RUSH 和普通收益访问。破凝钉用 `api:TryDamageShell(2)`，全部破壳可用 `api:TryDamageShell(api.ShellRemaining)`。复制、分出和等分请求在父球仍带壳时拒绝提交，成功生成的子珠继承父珠类型，出生壳值为 0。PhysX 接触在同一固定步内按子步顺序处理，同子步沿用优先级和目标 ID 排序。出口仍在当步的装置效果处理完成后结算。
+削壳保留球的运动和价值。耐久登记直接走底层扣除，遵循全盘耐久冻结，跳过通用倍率和普通收益访问。破凝钉用 `api:TryDamageShell(2)`，全部破壳可用 `api:TryDamageShell(api.ShellRemaining)`。复制、分出和等分请求在父球仍带壳时拒绝提交，成功生成的子珠继承父珠类型，出生壳值为 0。PhysX 接触在同一固定步内按子步顺序处理，同子步沿用优先级和目标 ID 排序。出口仍在当步的装置效果处理完成后结算。
 
 <a id="tryresetmarbletype"></a>
 
@@ -463,7 +459,7 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 
 ### VisitShared(visitKey, maximum, inheritOnCopy = false) → boolean
 
-同 `Visit` 的次数、步内去重和继承规则。整数始终按 Lua 自定义键处理，包括 0 和恰好等于当前连线键或配对别名的值。降降火（9030）用 `VisitShared(api.DefinitionId, 1, true)`，让所有该类型的实例共用每球一次的上限，并让复制的弹珠继承这条记录。
+同 `Visit` 的次数、步内去重和继承规则。整数始终按 Lua 自定义键处理，包括 0 和恰好等于当前连线键或配对别名的值。可用 `VisitShared(api.DefinitionId, 1, true)`，让所有该类型的实例共用每球一次的上限，并让复制的弹珠继承这条记录。
 
 <a id="marktriggered"></a>
 
@@ -471,7 +467,7 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 
 无参数。记录当前实例对当前球的成功作用，重复记录幂等。用于 Lua 自己完成的状态效果。
 
-不扣耐久、不增加访问次数或倍率。满足当前回调的 RUSH 登记条件时，同时登记一次通用装置贡献；完成滞留不会重复登记。哪些操作自动记录历史见[作用历史](#effect-history)。
+不扣耐久、不增加访问次数或倍率。哪些操作自动记录历史见[作用历史](#effect-history)。
 
 <a id="get"></a>
 
@@ -538,28 +534,6 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 
 乘以 0 后可以用此方法替换乘积。设为 1 后再乘以 3，球持有的装置倍率为 3。
 
-<a id="addrushcontribution"></a>
-
-### AddRushContribution(amount) → void
-
-参数：`amount: number`，有限 `[0, 1000000]`。
-
-增加当前球普通贡献，总值最多 1,000,000。只写球状态，不立即增加全盘条值、不扣耐久。正数修改登记有效作用；非法参数抛错。通用触发贡献和结算规则见 [RUSH](#rush-rules)。
-
-<a id="setscorerushcontribution"></a>
-
-### SetScoreRushContribution(amount) → void
-
-参数：`amount: number`，有限 `[-1000000, 1000000]`。
-
-设置当前球进入得分区时的固定入账值，替代普通“贡献 ×1.5”，不再乘 1.5。允许负数；底部流失仍读取普通贡献。不立即修改条值、不扣耐久；非法参数抛错。
-
-<a id="clearscorerushcontribution"></a>
-
-### ClearScoreRushContribution() → void
-
-无参数。清除得分区固定贡献覆盖，恢复普通入账规则，不改变普通贡献。
-
 <a id="setappearance"></a>
 
 ### SetAppearance(label, red, green, blue) → void
@@ -584,7 +558,7 @@ C 与 `Trigger`、旧 `Consume`、旧 `TrySettle` 共用登记；在 `OnHoldEnd`
 
 按明确金额结算并消耗当前球，保留小数累计、计分事件和消失返还资格；有限大值受单球/回合上限限制。成功返回 `true`；非法分数、已结算或待回收返回 `false`。
 
-不额外套用机器、全局、区域或 RUSH 倍率，不增加 RUSH 条或刷新得分区限时叠加，不扣耐久。成功后停止操作当前球；仍可更新装置状态文字。
+使用指定金额结算，不额外施加机器、全局或区域倍率，也不刷新得分区限时叠加或扣除耐久。实际入账的生产分遵循 [RUSH 来源规则](#rush-rules)。成功后停止操作当前球，仍可更新装置状态文字。
 
 <a id="addbiomassscrap"></a>
 
@@ -1052,9 +1026,8 @@ destination.Position
 | 属性 | 类型 | 访问 | 说明 |
 | --- | --- | --- | --- |
 | `RushActive` | `boolean` | 只读 | 是否处于 RUSH。 |
-| `RushMeter` | `number` | 只读 | 当前累积条值。 |
-| `RushMaximum` | `number` | 只读 | 条值上限，当前为 666。 |
-| `RushChanceBonus` | `number` | 只读 | 旧概率兼容值，新 RUSH 不读取，见兼容接口。 |
+| `RushScore` | `number` | 只读 | 当前滑动窗口内可计入的实际生产分。 |
+| `RushScoreThreshold` | `number` | 只读 | 触发所需生产分，读取 `GameBalance.Rush`。 |
 
 <a id="deviceboardapi-addscoremultiplier"></a>
 <a id="deviceboardapi-multiplyscore"></a>
@@ -1078,8 +1051,6 @@ destination.Position
 参数：`effectId: integer`。
 
 返回仍有效效果的回合截止时间。未知、过期、来源移除/收回或回合结束返回 0。可查询其他实例分发来的效果 ID，不延长效果。
-
-旧概率方法 SetRushChanceBonus、RemoveRushChanceBonus、GetRushChanceBonusEndTime 见[兼容接口](#compatibility)。
 
 <a id="generation-rules"></a>
 
@@ -1134,7 +1105,7 @@ destination.Position
 
 参数：`position: Vector3`、`velocity: Vector3`，有限世界值，零速允许。
 
-成功生成一颗副本返回 true，原球保留；失败清理候选球并返回 false。副本沿用原球尺寸、质量、属性修正及到期时间、持有倍率、RUSH、外观、临时重力截止时间、家族及剩余寿命。旋转沿用原球，新球角速度为零。
+成功生成一颗副本返回 true，原球保留；失败清理候选球并返回 false。副本沿用原球尺寸、质量、属性修正及到期时间、持有倍率、RUSH 来源、外观、临时重力截止时间、家族及剩余寿命。旋转沿用原球，新球角速度为零。
 
 普通访问记录不继承，只有 Visit(..., true) 标记的记录继承；作用历史和复制/等分祖先继承。复制祖先加入本实例，SpawnSourceId 改为本实例，ReplicationGeneration 加 1，Generation 不增加。复制代数使用 MaxSplitGeneration 上限，不重新抽血或增加家族返还次数。
 
@@ -1170,7 +1141,7 @@ destination.Position
 
 参数同 DeviceCopy.TrySpawn。成功创建新球后，才从原球扣除 Value；失败保留原球全部未分出价值。
 
-新球继承持有倍率、全部访问记录、作用历史、祖先、RUSH、外观、家族、剩余寿命及临时重力截止时间。Generation 加 1，等分祖先加入本实例；原球代数不变。全部价值转出时消耗原球，按替换后的数量检查容量。
+新球继承持有倍率、全部访问记录、作用历史、祖先、RUSH 来源、外观、家族、剩余寿命及临时重力截止时间。Generation 加 1，等分祖先加入本实例；原球代数不变。全部价值转出时消耗原球，按替换后的数量检查容量。
 
 固定 ScoreBonus / ScoreAdd 按转移价值占原球当前价值的比例分配，原球同步扣除。新球的价值、尺寸和质量不会重复应用旧修正；原球已扣价值不会在下一次属性计算时恢复。其他属性修正保留。不额外抽血或增加家族返还次数。
 
@@ -1206,7 +1177,7 @@ destination.Position
 
 全部创建成功后消耗原球并返回 true；任一失败清理本批全部子球、保留原球并返回 false。均分后低于属性下限时拒绝，不以钳制放大总量；容量按替换后的净数量检查。
 
-子球当前属性作为新基础，不复制属性修正列表。持有装置倍率、独立倍率、RUSH、外观、作用历史、祖先、家族和原寿命继承。`inheritVisits` 控制访问记录的继承。ScoreBonus / ScoreAdd 均分，其他独立倍率修正和临时重力沿用截止时间。
+子球当前属性作为新基础，不复制属性修正列表。持有装置倍率、独立倍率、RUSH 来源、外观、作用历史、祖先、家族和原寿命继承。`inheritVisits` 控制访问记录的继承。ScoreBonus / ScoreAdd 均分，其他独立倍率修正和临时重力沿用截止时间。
 
 Generation 加 1，SpawnSourceId 改为本实例，等分祖先加入本实例。新球零角速度，区域力按出生位置重新计算。不重新抽血，家族返还仍最多一次。
 
@@ -1351,22 +1322,8 @@ Generation 加 1，SpawnSourceId 改为本实例，等分祖先加入本实例�
 | `TrySettle(score)` | `number → boolean` | 校验金额/球状态并自动 TryUse，再显式金额结算。 |
 | `Children(count, replace)` | `integer, boolean → void` | 使用旧固定方向布局生成子球，可替换原球；无成功返回值。保留原生成来源，数量/代数由引擎处理，替换模式读取 BALL_CLONE_VALUE_RETENTION；不是通用等分请求。 |
 | `ExitDown` | 读写 `boolean` | 旧方向标志，当前只改位置的传送门不消费它。 |
-| `RushChanceAdd` | 只读 `number` | 装置旧概率配置，不参与新 RUSH 触发。 |
-| `RushOnSettlement` | 读写 `number` | 旧球概率字段，不参与新 RUSH 触发。 |
-| `AddRushChance(amount)` | `number → void` | 写入旧球概率增量，上限 1；新机制不读取。 |
 
 `TryHoldThenLaunch` 已移除；旧包需改用 TryHold 和 OnHoldEnd 中的 TryLaunch。
-
-### DeviceBoardApi 旧概率接口
-
-| 签名 / 属性 | 返回值 / 类型 | 说明 |
-| --- | --- | --- |
-| `SetRushChanceBonus(key, amount, seconds)` | `boolean` | key 非空且 UTF-8 ≤120 字节；amount 有限 [0,1]；seconds 有限 (0,60]。按来源和 key 新增或替换。 |
-| `RemoveRushChanceBonus(key)` | `boolean` | 删除本来源、本 key；成功删除返回 true。 |
-| `GetRushChanceBonusEndTime(key)` | `number` | 返回有效截止时间，未知/失效为 0。 |
-| `RushChanceBonus` | 只读 `number` | 全盘有效旧概率增量之和，上限 1。 |
-
-保留原存储和生命周期，但累积式 RUSH 不读取这些概率。非法 key、金额或时长抛错；Set 在阶段/来源/视图不允许或达到 256 份上限时返回 false。来源移除/收回、视图丢失、回合结束或到期时失效。
 
 <a id="lifecycle"></a>
 
@@ -1406,17 +1363,17 @@ HasTriggeredOtherDevice 按实例查询成功效果，不是访问尝试。成�
 
 单纯访问、耐久登记、中性触发、状态文字或失败请求不等于有效作用历史。记录不因装置移除或效果到期撤销；复制/分出继承，独立新球为空。
 
-作用历史与 RUSH 贡献登记是不同机制：TryUse 可以登记本次通用 RUSH 贡献，但不因此把中性效果记为“其他装置的有效作用”。
+单独调用 `TryUse` 不会把中性效果记为“其他装置的有效作用”。
 
 <a id="rush-rules"></a>
 
 ### RUSH 与结算
 
-当前普通球贡献从 2 开始，成功装置触发通常增加 5；同一步重复及同次回调的多个能力去重。滞留完成不再为接纳阶段重复加贡献；持续力场按每次进入登记。OnBallUpdate 的持续操作不会仅因逐步调用反复增加贡献，新的有效访问按引擎规则登记。
+是否开启由每日生产功能 `Rush` 决定。默认在最近 5 秒内获得 100 分时启动，持续 3 秒，每秒从顶部落下 15 颗血珠，随后冷却 3 秒。触发时清空记录，爆发和冷却期间的得分只计入生产目标，冷却结束后重新积累。
 
-底部流失按普通贡献入账；普通/赌博得分区按贡献 ×1.5 或 SetScoreRushContribution 的覆盖值入账。TryConsume、寿命结束、清理及显式 TrySettleAmount 不冒充入区/落底。
+普通结算、`TrySettleAmount` 和转盘实际兑付的生产分都按来源统计。待开奖分、血肉残料、消耗、流失及清理不计入。复制、分出、分裂和类型转换保留 `IsRushSource`。RUSH 来源的球即使在冷却后结算，也不会积累下一轮 RUSH。
 
-RUSH 达到 666 后清零并启动，期间暂停充能，基础时长为 6 秒，触发球可附加 RushDurationBonus。结束后进入 3 秒冷却，冷却期间照常得分，RUSH 贡献当次丢弃。冷却时 RushActive 为 false，免扣血、射速和临时价值加成均已结束。暂停冻结计时，新回合清空冷却。RUSH 临时价值 +1 通过 EffectiveValue 读取，普通结算和 Lua 可在活动期间读到这项加成。弹珠复制与分裂沿用基础价值的原有规则。其他 RUSH 与开奖规则见 [Balance.md](Balance.md)。
+`api.Board.RushActive` 为 true 时，所有装置免除当次耐久损耗，包括污染血珠的额外损耗。照常调用 `Trigger`、`TryUse` 或 `TryUseOnce`，已损坏装置仍不可用。结束后新作用正常扣除，已免除的损耗不会补扣。发射器耗血、射速和球价值遵循原有规则。参数见 [Balance.md](Balance.md)。
 
 撞击时将球持有的倍率与本次因子相乘。进入得分区时乘入仍有效的全盘倍率及其他结算倍率，并应用结算上限。直接金额结算使用 Lua 提供的金额。
 

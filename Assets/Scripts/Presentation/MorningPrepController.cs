@@ -76,6 +76,7 @@ namespace MarblesECS.Presentation
                 UpdateAfterWakeUp(day);
 
 #if ENABLE_LEGACY_INPUT_MANAGER
+            if (MarbleGameController.GameplayInputBlocked) return;
             bool escapePressed = Input.GetKeyDown(KeyCode.Escape);
             if (escapePressed ? IsReading && !day.ShopOpen : Input.GetKeyDown(KeyCode.E)) TryInteract();
 #endif
@@ -293,7 +294,8 @@ namespace MarblesECS.Presentation
             return offset.x * offset.x + offset.z * offset.z;
         }
 
-        private bool CameraReady(CinemachineVirtualCamera camera) => brain.ActiveVirtualCamera == camera && !brain.IsBlending;
+        private bool CameraReady(CinemachineVirtualCamera camera) =>
+            ReferenceEquals(brain.ActiveVirtualCamera, camera) && !brain.IsBlending;
 
         private void ClearNotes()
         {

@@ -54,7 +54,7 @@ namespace MarblesECS.Editor
                 Near(blood, f.C.Player.Blood, "new ball does not charge blood"); Near(0, f.C.Round.Score, "no premature score settlement");
                 Near(19, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "successful pair uses once");
                 api = CashApi(f, child, d); Check(api.HasCopiedFrom(d.InstanceId), "child records source ancestry"); api.Close();
-                f.Step(new MarbleContact { Key = child, TargetId = 700, Kind = MarbleContactKind.Score, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = child, TargetId = 700, Kind = MarbleContactKind.Score, Multiplier = 1 });
                 Near(pair.Item1 + pair.Item2, f.C.Round.Score + f.C.Round.FractionalScore, "mean value and mean multiplier settle normally");
             }
             TurfPairingBoundaries(); TurfCopyMultiplierApi();

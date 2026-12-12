@@ -67,7 +67,7 @@ namespace MarblesECS.Editor
                 Check(f.Simulation.GetDeviceStatus(d.InstanceId).Contains("挖洞"), "exhaustion updates stage text");
                 double product = Math.Pow(factor, limits[stage]);
                 f.Step(hit); Near(Math.Min(1000, product), f.C.Manager.GetComponentData<MarbleScore>(f.Ball(key)).ScoreMultiplier, "hole cannot keep awarding effects");
-                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1 });
                 Near(10 * Math.Min(f.C.Content.Definition(GameAttribute.MACHINE_MULT).MaxValue, product),
                     f.C.Round.Score + f.C.Round.FractionalScore, "scoring area applies the product up to the machine cap");
                 BagBuild(f.C); Check(f.Simulation.BeginRound(), "next round after tooth exhausted");

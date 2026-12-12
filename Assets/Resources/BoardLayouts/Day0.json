@@ -6,72 +6,63 @@
             "y": 0.10000000149011612,
             "radius": 0.10000000149011612,
             "collisionOnly": true,
-            "scoreMultiplier": 1.0,
-            "rushChanceAdd": 0.0
+            "scoreMultiplier": 1.0
         },
         {
             "x": 0.5,
             "y": 0.10000000149011612,
             "radius": 0.10000000149011612,
             "collisionOnly": true,
-            "scoreMultiplier": 1.0,
-            "rushChanceAdd": 0.0
+            "scoreMultiplier": 1.0
         },
         {
             "x": 0.30000001192092898,
             "y": 0.10000000149011612,
             "radius": 0.10000000149011612,
             "collisionOnly": true,
-            "scoreMultiplier": 1.0,
-            "rushChanceAdd": 0.0
+            "scoreMultiplier": 1.0
         },
         {
             "x": 0.20000000298023225,
             "y": 0.25,
             "radius": 0.10000000149011612,
             "collisionOnly": true,
-            "scoreMultiplier": 1.0,
-            "rushChanceAdd": 0.0
+            "scoreMultiplier": 1.0
         },
         {
             "x": 0.699999988079071,
             "y": 0.10000000149011612,
             "radius": 0.10000000149011612,
             "collisionOnly": true,
-            "scoreMultiplier": 1.0,
-            "rushChanceAdd": 0.0
+            "scoreMultiplier": 1.0
         },
         {
             "x": 0.8999999761581421,
             "y": 0.10000000149011612,
             "radius": 0.10000000149011612,
             "collisionOnly": true,
-            "scoreMultiplier": 1.0,
-            "rushChanceAdd": 0.0
+            "scoreMultiplier": 1.0
         },
         {
             "x": 0.4000000059604645,
             "y": 0.25,
             "radius": 0.10000000149011612,
             "collisionOnly": true,
-            "scoreMultiplier": 1.0,
-            "rushChanceAdd": 0.0
+            "scoreMultiplier": 1.0
         },
         {
             "x": 0.6000000238418579,
             "y": 0.25,
             "radius": 0.10000000149011612,
             "collisionOnly": true,
-            "scoreMultiplier": 1.0,
-            "rushChanceAdd": 0.0
+            "scoreMultiplier": 1.0
         },
         {
             "x": 0.800000011920929,
             "y": 0.25,
             "radius": 0.10000000149011612,
             "collisionOnly": true,
-            "scoreMultiplier": 1.0,
-            "rushChanceAdd": 0.0
+            "scoreMultiplier": 1.0
         }
     ],
     "zones": [
@@ -85,7 +76,6 @@
             "multiplier": 1.0,
             "flatScore": 0,
             "priority": 0,
-            "rushEnabled": true,
             "scoreStackEnabled": false
         }
     ]

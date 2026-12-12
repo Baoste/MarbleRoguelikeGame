@@ -9,13 +9,36 @@ namespace MarblesECS.PhysX
         [Min(.1f)] public float Length = DefaultLength;
         [Min(.1f)] public float TopWidth = DefaultTopWidth;
         [Min(.1f)] public float BottomWidth = DefaultBottomWidth;
-        [Min(0)] public float EdgeMargin = .12f;
+        private const float DefaultEdgeMargin = .12f;
+        [Min(0)] public float EdgeMargin = DefaultEdgeMargin;
         [Min(0)] public float TopClearance = .65f;
         [Min(0)] public float BottomClearance = .70f;
 
         internal BoardLayoutProjection LayoutProjection => new BoardLayoutProjection(Length, TopWidth, BottomWidth);
         internal static BoardLayoutProjection DefaultLayoutProjection =>
             new BoardLayoutProjection(DefaultLength, DefaultTopWidth, DefaultBottomWidth);
+
+        internal static bool TryDefaultDrop(float radius, float sample, out Vector3 position) =>
+            TryDropLocal(DefaultLayoutProjection, DefaultEdgeMargin, radius, sample, out position);
+
+        internal bool TryGetDropPosition(float radius, float sample, out Vector3 position)
+        {
+            if (!TryDropLocal(LayoutProjection, EdgeMargin, radius, sample, out position)) return false;
+            position = transform.TransformPoint(position);
+            return true;
+        }
+
+        private static bool TryDropLocal(BoardLayoutProjection board, float margin, float radius, float sample,
+            out Vector3 position)
+        {
+            // Drop inside the top rail, above the floor. Clear the angled sides by the entire radius.
+            float inset = radius + margin;
+            float y = inset / board.Length;
+            float slope = (board.BottomWidth - board.TopWidth) / (2 * board.Length);
+            float edge = inset * Mathf.Sqrt(1 + slope * slope) / board.WidthAt(y);
+            position = board.ToSurfaceLocal(Mathf.Lerp(edge, 1 - edge, sample), y, radius * 2);
+            return y < .5f && edge < .5f;
+        }
 
         public bool ContainsWorldPoint(Vector3 worldPoint, float radius)
         {

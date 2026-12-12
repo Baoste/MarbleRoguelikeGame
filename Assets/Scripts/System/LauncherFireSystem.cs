@@ -24,15 +24,14 @@ namespace MarblesECS
                 double after = before + c.StepSeconds;
                 // Integrate a linear 0..1 ramp, then the constant maximum rate.
                 double progress = (RampArea(after, duration) - RampArea(before, duration)) /
-                    RushSystem.FireInterval(c, c.Tuning.FireIntervalSeconds);
+                    c.Tuning.FireIntervalSeconds;
                 launcher.HeldSeconds = Math.Min(duration, after);
                 // A stall can make at most one held shot due, never a catch-up burst.
                 launcher.HeldShotProgress = Math.Min(1, launcher.HeldShotProgress + progress);
             }
 
             bool due = pressed || (launcher.FireHeld != 0 && launcher.HeldShotProgress >= 1 - 1e-7);
-            double interval = RushSystem.FireInterval(c, pressed
-                ? c.Tuning.MaxFireIntervalSeconds : c.Tuning.FireIntervalSeconds);
+            double interval = pressed ? c.Tuning.MaxFireIntervalSeconds : c.Tuning.FireIntervalSeconds;
             bool accepted = due && (launcher.HasFired == 0 || c.Round.Time + 1e-7 >= launcher.LastFireAt + interval);
             if (accepted) launcher.HeldShotProgress = 0;
             c.Launcher = launcher;

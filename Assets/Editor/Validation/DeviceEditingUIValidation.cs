@@ -361,10 +361,6 @@ namespace MarblesECS.Editor
                     game.Session.BiomassScrapBalance == scrapBeforeOffer && Device(bag).RemainingDurability == receiverDurability,
                     "the real drop reports growth without selling or spending the bag's durability");
 
-                Check(placement.HandleBoardPointerDown(Point(Device(bag))), "pick up the remaining device before opening the library");
-                var library = UnityEngine.Object.FindObjectOfType<ItemLibraryUI>(); library.Open(); yield return null;
-                sale.Refresh(); Check(placement.SelectedInstanceId == 0 && sale.Group.alpha == 0, "opening the item library cancels editing and hides the sale target");
-                library.Close(); while (library.InputBlocked) yield return null;
                 sale.Refresh(); viewport.Render(); Click(rig.Continue.gameObject); yield return null;
                 sale.Refresh(); Check(game.Session.Phase == RoundPhase.Playing && sale.Group.alpha == 0 && !sale.Group.blocksRaycasts, "starting the round removes editing UI and preserves the device");
                 CheckPlacedHover(bag, "Playing");

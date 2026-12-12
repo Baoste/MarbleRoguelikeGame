@@ -1,4 +1,4 @@
 namespace MarblesECS
 {
-    public enum MarbleModifierAttribute : byte { ScoreAdd, ScoreMul, RushChanceAdd }
+    public enum MarbleModifierAttribute : byte { ScoreAdd, ScoreMul }
 }

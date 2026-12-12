@@ -12,11 +12,11 @@ namespace MarblesECS
         public double ScoreBonus, ScoreAdd;
         public double PermanentMultiplier, ModifierMultiplier;
         public long FlatScore;
-        public double DeviceMultiplier, ZoneMultiplier, LauncherMultiplier, RushMultiplier;
+        public double DeviceMultiplier, ZoneMultiplier, LauncherMultiplier;
         public double ScoreStackBonus;
         public long Score;
         public long RoundScore;
-        public bool IsPending;
+        public bool IsPending, IsRushSource;
         public long PendingScore;
     }
 }

@@ -258,6 +258,13 @@
       },
       "url": "https://packages.unity.cn"
     },
+    "com.yasirkula.ingamedebugconsole": {
+      "version": "https://github.com/yasirkula/UnityIngameDebugConsole.git#v1.9.1",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {},
+      "hash": "afd8381d503c14d0b41c2d5f6711bdc7dc3d59e6"
+    },
     "com.unity.modules.ai": {
       "version": "1.0.0",
       "depth": 0,

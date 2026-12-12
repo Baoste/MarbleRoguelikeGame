@@ -32,8 +32,8 @@ namespace MarblesECS
         public ShotQuote QuoteShot(float flow)
         {
             var quote = AttributeRuntime.Enabled(context) ? AttributeRuntime.Prepare(context, flow).Quote : MarbleRules.Quote(context.Tuning, flow);
-            return RushSystem.Active(context) ? new ShotQuote(quote.Investment, (float)RushSystem.ShotCost(context, quote.Cost), quote.Radius, quote.Mass,
-                quote.BaseValue + RushSystem.ValueBonus, quote.LauncherMultiplier) : quote;
+            return new ShotQuote(quote.Investment, (float)PlayerBloodSystem.ShotCost(context, quote.Cost), quote.Radius, quote.Mass,
+                quote.BaseValue, quote.LauncherMultiplier);
         }
         private bool AddAttributeEffect(Entity entity, uint source, GameAttribute attribute, AttributeOperation operation,
             double value, long durationTicks, int priority)

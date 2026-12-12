@@ -11,7 +11,6 @@ namespace MarblesECS.PhysX
         public int Priority;
         [Range(0f, 50f)] public float Multiplier = 1f;
 
-        public bool RushEnabled = true;
         [Tooltip("启用得分叠加：进球增加全盘共享倍率并刷新时间；关闭时不增加、不刷新，也不享受叠加。仅得分区有效。")]
         public bool ScoreStackEnabled = true;
         [Min(0)] public long FlatScore;
@@ -27,7 +26,7 @@ namespace MarblesECS.PhysX
             {
                 Key = key, Kind = Kind, TargetId = TargetId, Priority = Priority,
                 Multiplier = Multiplier, Position = position,
-                RushDisabled = !RushEnabled, ScoreStackEnabled = ScoreStackEnabled, FlatScore = FlatScore
+                ScoreStackEnabled = ScoreStackEnabled, FlatScore = FlatScore
             };
         }
 

@@ -50,7 +50,7 @@ namespace MarblesECS.Editor
                 VectorNear(before.LinearVelocity, f.Physics.States[key].LinearVelocity, "Lua preserves normal bounce");
                 Near(0, f.C.Round.Score, "feeding multiplier is deferred to scoring area");
                 f.Step(hit); Near(Math.Pow(1 + gain, 2), f.C.Manager.GetComponentData<MarbleScore>(f.Ball(key)).ScoreMultiplier, "later collision applies the fed factor again");
-                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1 });
                 Near(10 * Math.Pow(1 + gain, 2), f.C.Round.Score + f.C.Round.FractionalScore, "score area applies the completed product");
             }
             BagRoundsAndLimits(); BagOfferContract(); BagAcceptsPairOnce(); BagRoundValueContract(); BagOfferUi();
@@ -243,7 +243,7 @@ function Verify() assert(not pcall(function() return saved.RoundId end)) end");
                     for (int n = 0; n < 5; n++) Step(); Check(hits.Count == before + 1, "continuous contact does not reapply bonus");
                     Near(20 - uses, simulation.GetOwnedDevices().Single(x => x.InstanceId == owned.InstanceId).RemainingDurability, "physical effective-use durability");
                 }
-                simulation.EnqueueContact(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1, RushDisabled = true }); Step();
+                simulation.EnqueueContact(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1 }); Step();
                 Near(270, c.Round.Score, "three factors of three settle at twenty-seven times the value");
             }
             finally { view?.Dispose(); simulation.Dispose(); bridge.Dispose(); UnityEngine.Object.DestroyImmediate(board); SceneManager.UnloadSceneAsync(scene); }

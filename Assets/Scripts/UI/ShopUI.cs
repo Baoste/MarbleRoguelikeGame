@@ -15,7 +15,8 @@ public sealed partial class ShopUI : MonoBehaviour
     {
         RefreshView();
 #if ENABLE_LEGACY_INPUT_MANAGER
-        if (Controller && Controller.ShopOpen && Input.GetKeyDown(KeyCode.Escape)) ConfirmLoadoutAndClose();
+        if (!MarbleGameController.GameplayInputBlocked && Controller && Controller.ShopOpen && Input.GetKeyDown(KeyCode.Escape))
+            ConfirmLoadoutAndClose();
 #endif
     }
 
@@ -24,7 +25,7 @@ public sealed partial class ShopUI : MonoBehaviour
         if (!ShopCanvasGroup) return;
         bool open = Controller && Controller.ShopOpen;
         ShopCanvasGroup.alpha = open ? 1f : 0f;
-        ShopCanvasGroup.interactable = open && Controller.ShopCommandsAvailable;
+        ShopCanvasGroup.interactable = open && !MarbleGameController.GameplayInputBlocked && Controller.ShopCommandsAvailable;
         ShopCanvasGroup.blocksRaycasts = open;
         RefreshDailyView(open);
     }

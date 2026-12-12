@@ -42,7 +42,7 @@ namespace MarblesECS.Editor
                     f.Step(keys.Select(k => f.Hit(k, device)).ToArray());
                     Near(8, f.C.Marbles.Count, "same source is transparent to every child");
                     Near(wear == -1 ? -1 : wear - 1, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "whole batch costs one use including final use; reentry costs none");
-                    f.Step(keys.Select(k => new MarbleContact { Key = k, TargetId = 702, Kind = MarbleContactKind.Score, Multiplier = 1, RushDisabled = true }).ToArray());
+                    f.Step(keys.Select(k => new MarbleContact { Key = k, TargetId = 702, Kind = MarbleContactKind.Score, Multiplier = 1 }).ToArray());
                     Near(22.5, f.C.Round.Score + f.C.Round.FractionalScore, "all eight shares settle to original value times accumulated factor");
                 }
             foreach (int failedChild in new[] { 1, 4, 8 })

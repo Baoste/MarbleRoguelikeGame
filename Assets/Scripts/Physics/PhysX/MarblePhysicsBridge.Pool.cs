@@ -17,6 +17,7 @@ namespace MarblesECS.PhysX
         private void ReturnToPool(MarbleBody view)
         {
             RestoreHeldVisibility(view);
+            view.SetSurfaceMaterial(null);
             view.GetComponent<MarbleAppearanceView>()?.ResetAppearance();
             if (view.Suspended && view.Body != null) view.Body.isKinematic = false;
             view.Suspended = false;

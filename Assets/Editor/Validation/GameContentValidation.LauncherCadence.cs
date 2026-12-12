@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnityEngine;
 
 namespace MarblesECS.Editor
@@ -10,7 +11,7 @@ namespace MarblesECS.Editor
             internal readonly FakePhysics Physics = new FakePhysics();
             internal readonly MarbleSimulation Simulation;
             internal SimulationContext C => Simulation.Context;
-            internal int Shots => checked((int)C.NextSpawnSequence);
+            internal int Shots => Physics.Spawns.Values.Count(s => s.Quote.Cost > 0);
 
             internal FireFixture(bool content, float holdInterval = .15f, float tapInterval = .15f)
             {
@@ -101,15 +102,15 @@ namespace MarblesECS.Editor
                 using (var f = new FireFixture(content))
                 {
                     f.Simulation.SetFireHeld(true); f.Advance(2);
-                    var round = f.C.Round; round.RushRemaining = 2; f.C.Round = round;
-                    Near(1 / (double)f.C.Tuning.FireIntervalSeconds + 5, f.Simulation.Snapshot.ShotsPerSecond,
-                        "RUSH raises the same maximum by five shots per second");
+                    f.C.Rush.RecordScore(f.Simulation.Rush.ScoreThreshold);
+                    Near(1 / (double)f.C.Tuning.FireIntervalSeconds, f.Simulation.Snapshot.ShotsPerSecond,
+                        "RUSH preserves the maximum firing rate");
                     int before = f.Shots; float blood = f.C.Player.Blood; f.Advance(1);
-                    Check(f.Shots - before >= 10 && f.Shots - before <= 12, "warmed hold accelerates under RUSH");
-                    Near(blood, f.C.Player.Blood, "RUSH shooting remains blood-free");
-                    f.Advance(1.1);
+                    Check(f.Shots - before >= 6 && f.Shots - before <= 7, "warmed hold is unchanged under RUSH");
+                    Near(blood - (f.Shots - before), f.C.Player.Blood, "normal shots still spend blood during RUSH");
+                    f.Advance(2.1);
                     before = f.Shots; f.Advance(1);
-                    Check(f.Shots - before >= 6 && f.Shots - before <= 7, "RUSH expiry restores the normal maximum");
+                    Check(f.Shots - before >= 6 && f.Shots - before <= 7, "the normal maximum persists after RUSH");
                     f.Simulation.SetFireHeld(false); before = f.Shots; f.Advance(.5);
                     Near(before, f.Shots, "RUSH expiry cannot restart firing after release");
                 }
@@ -166,16 +167,17 @@ namespace MarblesECS.Editor
                     f.Advance(.11);
                     f.Simulation.FireOnce(); f.Step();
                     Near(1, f.Physics.Spawns.Count, "tap before its ordinary interval is discarded");
-                    var round = f.C.Round; round.RushRemaining = .03; f.C.Round = round;
+                    f.C.Rush.RecordScore(f.Simulation.Rush.ScoreThreshold);
                     f.Simulation.FireOnce(); f.Step();
-                    Near(2, f.Physics.Spawns.Count, "RUSH shortens an already running tap cooldown");
+                    Near(1, f.Shots, "RUSH cannot shorten an already running tap cooldown");
                     f.Advance(.12);
                     f.Simulation.FireOnce(); f.Step();
-                    Near(2, f.Physics.Spawns.Count, "RUSH expiry restores the ordinary tap cooldown from the last shot");
+                    Near(2, f.Shots, "tap after the ordinary cooldown fires");
                     f.Advance(.1);
-                    Near(2, f.Physics.Spawns.Count, "expired RUSH never replays a rejected tap");
+                    Near(2, f.Shots, "RUSH never replays a rejected tap");
+                    f.Advance(.1);
                     f.Simulation.FireOnce(); f.Step();
-                    Near(3, f.Physics.Spawns.Count, "fresh tap after the restored cooldown fires");
+                    Near(3, f.Shots, "fresh tap after the cooldown fires");
                     f.Simulation.StartRound(f.Physics);
                     if (content) f.Simulation.BeginRound();
                     f.Simulation.FireOnce(); f.Step();
@@ -238,14 +240,14 @@ namespace MarblesECS.Editor
             Near(before + (canTap ? 1 : 0), f.Shots, "switching from held fire checks the tap interval since the last actual shot");
 
             f.Simulation.SetFireHeld(true); f.Advance(2.5);
-            var round = f.C.Round; round.RushRemaining = 2; f.C.Round = round;
+            f.C.Rush.RecordScore(f.Simulation.Rush.ScoreThreshold);
             before = f.Shots; float blood = f.C.Player.Blood; f.Advance(1);
-            Rate(1 / (double)holdInterval + 5, f.Shots - before, "RUSH adds five to the separate held rate");
-            Near(blood, f.C.Player.Blood, "separate held cadence preserves free RUSH firing");
+            Rate(1 / (double)holdInterval, f.Shots - before, "RUSH preserves the separate held rate");
+            Near(blood - (f.Shots - before), f.C.Player.Blood, "held shots retain ordinary cost");
             f.Simulation.SetFireHeld(false);
-            Rate(1 / (double)tapInterval + 5, RapidTaps(), "RUSH adds five to the separate tap rate");
+            Rate(1 / (double)tapInterval, RapidTaps(), "RUSH preserves the separate tap rate");
             f.Advance(.1);
-            Rate(1 / (double)tapInterval, RapidTaps(), "RUSH expiry restores the separate tap rate");
+            Rate(1 / (double)tapInterval, RapidTaps(), "separate tap rate remains stable");
             before = f.Shots; f.Advance(.5);
             Near(before, f.Shots, "release after mixed modes and RUSH stops all firing");
         }

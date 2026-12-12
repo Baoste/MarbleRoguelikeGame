@@ -7,10 +7,10 @@
         "MarbleDefinitionId": 1,
         "FireIntervalSeconds": 0.3,
         "MaxFireIntervalSeconds": 0.28,
-        "HoldAccelerationSeconds": 0.10000000149011612,
+        "HoldAccelerationSeconds": 0.1,
         "ScoreStackIncrement": 0.05,
         "ScoreStackInitialSeconds": 1.0,
-        "ScoreStackMinimumSeconds": 0.10000000149011612,
+        "ScoreStackMinimumSeconds": 0.1,
         "MaxActiveMarbles": 256,
         "DrainTimeoutSeconds": 15.0,
         "DespawnBelowY": -10.0,
@@ -19,6 +19,14 @@
         "MaxRoundScore": 9000000000000,
         "TargetScore": 350,
         "RandomSeed": 12345
+    },
+    "Rush": {
+        "ScoreWindowSeconds": 5.0,
+        "ScoreThreshold": 100,
+        "DurationSeconds": 3.0,
+        "CooldownSeconds": 3.0,
+        "SpawnRate": 15,
+        "MarbleTypeId": "rush"
     },
     "Campaign": {
         "SellRatio": 0.5,

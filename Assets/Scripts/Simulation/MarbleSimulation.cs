@@ -55,6 +55,7 @@ namespace MarblesECS
             if (physics == null) throw new ArgumentNullException(nameof(physics));
             if (insidePhysicsStep) throw new InvalidOperationException("Cannot reset during a physics step.");
             int newRoundId = checked(context.Round.RoundId + 1);
+            CancelMarbleRequest("回合已重置。");
             context.RemoveAllMarbles();
             if (!ReferenceEquals(context.Physics, physics))
             {
@@ -65,7 +66,6 @@ namespace MarblesECS
             context.Contacts.Clear();
             context.ScoreEvents.Clear();
             context.FloatingText?.Reset();
-            context.CloverFamilies.Clear();
             context.RefundedFamilies.Clear();
             if (AttributeRuntime.Enabled(context))
             {
@@ -102,7 +102,7 @@ namespace MarblesECS
                 effects.BindDeviceEffect((key, id) =>
                 {
                     if (IsAlive && context.TryGetFlying(key, out var ball))
-                    { BallInteractionSystem.RecordDeviceEffect(context, ball, id); RushSystem.RecordTrigger(context, ball, ContactTargetKey.ForDevice(id)); }
+                        BallInteractionSystem.RecordDeviceEffect(context, ball, id);
                 });
             started = true;
         }
@@ -125,12 +125,13 @@ namespace MarblesECS
                 round.Time += dt;
                 round.Tick = checked(round.Tick + 1);
                 context.Round = round;
-                RushSystem.Tick(context);
+                context.Rush.Tick();
                 ScoreStackSystem.Tick(context);
                 GamblingWheelSystem.Tick(context);
                 TimedGravitySystem.Tick(context, false);
                 AttributeRuntime.Tick(context);
                 EffectLifecycleSystem.Execute(context);
+                ProcessMarbleRequest(launchPosition, launchRotation);
                 LaunchSystem.Execute(context, physics, launchPosition, launchRotation);
                 context.BoardScores.Tick(context);
             }
@@ -179,6 +180,7 @@ namespace MarblesECS
         public void AbortPhysicsStep()
         {
             ThrowIfDisposed();
+            CancelMarbleRequest("物理步异常。");
             context.Contacts.Clear();
             context.FloatingText?.Reset();
             context.ClearFireInput();
@@ -199,6 +201,8 @@ namespace MarblesECS
         {
             if (disposed) return;
             disposed = true;
+            context.Rush.Shutdown();
+            CancelMarbleRequest("模拟已销毁。");
             context.FloatingText?.Reset();
             context.FloatingText = null;
             dayFlow?.Dispose();

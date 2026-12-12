@@ -92,7 +92,7 @@ namespace MarblesECS.Editor
                 }
                 foreach (var lamp in simulation.GetOwnedDevices()) Near(0, lamp.RemainingDurability, "one completed window charges every lamp once");
                 Check(simulation.TryGetMarble(key, out activeBall), "parked ball survives timeout"); Near(1, activeBall.ScoreMultiplier, "timeout removes aura from existing physical ball");
-                simulation.EnqueueContact(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1, RushDisabled = true }); Step();
+                simulation.EnqueueContact(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1 }); Step();
                 Near(10, c.Round.Score, "physical ball scoring after expiry has only base multiplier");
                 var round = c.Round; round.Phase = (byte)RoundPhase.Build; c.Round = round;
                 Check(simulation.BeginRound(), "next physical lamp round starts"); Step();

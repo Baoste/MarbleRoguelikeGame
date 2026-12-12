@@ -9,7 +9,6 @@
   "Value": 5,
   "Strength": 0.2,
   "RotationLocked": false,
-  "RushCategory": true,
   "MaxTriggersPerBall": 1,
   "Range": 0.1
 }

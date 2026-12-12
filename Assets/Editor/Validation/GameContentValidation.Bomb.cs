@@ -56,7 +56,7 @@ namespace MarblesECS.Editor
                     api = CashApi(f, k, device); Check(api.HasSplitFrom(device.InstanceId), "blast ancestry recorded"); api.Close();
                 }
                 BombUntil(f, 6.3); Near(0, f.C.Transients.Count, "flash removed after final use");
-                f.Step(children.Select(k => new MarbleContact { Key = k, TargetId = 709, Kind = MarbleContactKind.Score, Multiplier = 1, RushDisabled = true }).ToArray());
+                f.Step(children.Select(k => new MarbleContact { Key = k, TargetId = 709, Kind = MarbleContactKind.Score, Multiplier = 1 }).ToArray());
                 Near(32.5, f.C.Round.Score + f.C.Round.FractionalScore, "two original values and independent factors conserved at scoring");
                 BombUntil(f, 11.1); Near(0, f.C.Transients.Count, "depleted launcher throws no more bombs");
             }

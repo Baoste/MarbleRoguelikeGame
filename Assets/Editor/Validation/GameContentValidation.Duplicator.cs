@@ -59,9 +59,9 @@ namespace MarblesECS.Editor
                 Near(2, f.C.Marbles.Count, "original repeat and own descendant do not duplicate");
                 Near(wear == -1 ? -1 : wear - 1, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "only successful copy spends durability");
                 Near(0, f.Simulation.GetMarbleAttribute(copyKey, GameAttribute.BALL_BASE_VALUE), "next attribute tick does not restore copied value bonuses");
-                f.Step(new MarbleContact { Key = copyKey, TargetId = 700, Kind = MarbleContactKind.Score, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = copyKey, TargetId = 700, Kind = MarbleContactKind.Score, Multiplier = 1 });
                 Near(0, f.C.Round.Score + f.C.Round.FractionalScore, "untouched zero copy settles for zero even with inherited multiplier");
-                f.Step(new MarbleContact { Key = key, TargetId = 700, Kind = MarbleContactKind.Score, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = key, TargetId = 700, Kind = MarbleContactKind.Score, Multiplier = 1 });
                 Near(65.25, f.C.Round.Score + f.C.Round.FractionalScore, "original value and flat bonuses are untouched");
             }
             using (var f = new Fixture())

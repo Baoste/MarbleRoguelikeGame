@@ -4,7 +4,7 @@
 
 ## 配置与使用
 
-- `Resources/GameContent.json` 配置属性、内容规则和启用装置的 ID。装置资源位于 `Resources/Devices/<id>/`。半径、质量、基础分、弹性、发射速度、寿命、Rush 和赌博等属性不再叠乘旧数值；完整对应关系见 `Balance.md`。
+- `Resources/GameContent.json` 配置属性、内容规则和启用装置的 ID。装置资源位于 `Resources/Devices/<id>/`。半径、质量、基础分、弹性、发射速度、寿命和赌博等属性不再叠乘旧数值；完整对应关系见 `Balance.md`。
 - `Resources/GameBalance.json` 只保留血量、抽血档位、发射间隔、容量、阶段及战役参数，不再保存重复属性、`Devices`、`Drugs`、`Board`、`Zones`。
 - 盘面由场景手工搭建，区域在 `MarbleZone` 和 Trigger Collider 中配置；网格和间距在 `MarbleGameController.GridSize/PlacementClearance` 配置，固定钉避让检测 `PlacementObstacleRoots` 下实际启用的非 Trigger Collider。`TestScene` 已绑定 `PhysicsRoot/MarblePins`，完整迁移说明见 `Balance.md`。
 - `Resources/GameContent.json` 保存 30 个属性定义和内容规则；其中 `Devices` 是游戏加载的数字 ID 列表。添加或停用装置时编辑此列表。
@@ -17,7 +17,7 @@
 
 `Multi Ding` 的定义 ID 为 9040，行为通过 Lua 实现，包内 `StartingCount` 为 0。Rush Ding 已移出当前装置目录。`SourceId` 继续记录原始来源编号。
 
-每台 `Multi Ding` 对每颗球乘以 1.5 一次。猪猪存钱罐每次有效撞击按钱包提供 `1 + 0.1 × floor(血肉残料余额 / 10)`，同一颗球连续获得两次 ×1.2 后得到 ×1.44。得分区使用累计乘积。旧 `Rush Ding` 的概率字段仅为兼容。
+每台 `Multi Ding` 对每颗球乘以 1.5 一次。猪猪存钱罐每次有效撞击按钱包提供 `1 + 0.1 × floor(血肉残料余额 / 10)`，同一颗球连续获得两次 ×1.2 后得到 ×1.44。得分区使用累计乘积。
 
 ## 属性规则
 
@@ -34,7 +34,6 @@ BLOOD_COST 是先乘后加；其他可乘属性为先加后乘；分裂数量和
 | BALL_SPAWN_COUNT | 一次发射生成一排互不重叠的球；不足容量／余额／空间则整批回滚 |
 | BALL_BASE_VALUE | 出生、价值装置及最终计分。每日原珠可在供料条目中指定初始 `baseValue` |
 | BALL_GAMBLE_VALUE_MOD | 旧兼容属性，保留字典 ID |
-| BALL_RUSH_GAIN | 旧兼容属性；当前球贡献从 2 开始，每次有效装置作用 +5，通过 RushContribution API 累积 |
 | BALL_RADIUS | 球体半径，使用 Unity 世界单位。发射时按投入倍率的立方根缩放 |
 | BALL_MASS | 直接设置实际刚体质量，不再乘抽血量 |
 | BALL_BOUNCE | 独立物理材质，支持 0～2。静态或运动学实体装置取球属性和 `device.json.Bounce` 中的较大值。纯碰撞钉取球属性和 `0.8` 中的较大值。边墙等障碍按球属性校正反弹 |
@@ -48,11 +47,8 @@ BLOOD_COST 是先乘后加；其他可乘属性为先加后乘；分裂数量和
 | BALL_CLONE_VALUE_RETENTION | 通用分裂子球价值比例；装置 Lua 可指定各份价值 |
 | BALL_PIERCE_COUNT | 穿过普通圆钉的有限次数 |
 | MACHINE_MULT | 单球机器乘区，与既有装置／区域倍率合并后按字典 MaxValue 封顶，当前 100 |
-| GLOBAL_MULT | 结算时读取。RUSH 独立提供临时价值 +1 |
+| GLOBAL_MULT | 结算时读取 |
 | SCORE_BY_SPEED | 入区速度 / 最大速度得到 0～1 权重，对球价值加成 |
-| RUSH_DURATION | 旧兼容属性；当前满 666 条值后固定 6 秒，再加触发球的 RushDurationBonus；结束后冷却 3 秒 |
-| RUSH_MULT | 旧兼容属性；不再自动乘入 RUSH 得分 |
-| RUSH_DECAY | 旧兼容属性；当前条值不衰减，RUSH 每模拟秒倒计时 1 秒 |
 | GAMBLE_LOSS_CHANCE / GAMBLE_RETURN_CHANCE / GAMBLE_WIN_CHANCE / GAMBLE_QUADRUPLE_CHANCE | 旧兼容属性，保留字典 ID |
 | GAMBLE_POT_VALUE | 旧兼容属性，保留字典 ID |
 | DEVICE_TRIGGER_RATE | 机关有效冷却除以触发率，0 禁止触发 |
@@ -69,7 +65,6 @@ BLOOD_COST 是先乘后加；其他可乘属性为先加后乘；分裂数量和
 | 101 | 增幅塔 | 0.2 世界单位内连线；球从线一侧穿到另一侧才 ×1.2；无总次数上限 |
 | 102 | 离心机 | 沿盘面向下输出，速度 +5；每球每装置最多两次 |
 | 9039 | 传送门 | 成对购买。传送时保持完整世界速度，每对每球共用两次访问上限。成功传送后锁定该球 0.5 秒。 |
-| 104 | 黑色四叶草 | 下一次得分 RUSH 概率 SET 65%，再加肾上腺素等加成；同家族共享一次四叶草检定 |
 | 105 | 分流器 | 价值 ≥2 生成两球，价值与体积各半，左右 45°；家族最多两代；不足 2 随机向一侧输出 |
 | 106 | 弹板 | 沿装置朝向输出，保留较大速度并限制最大速度 |
 | 107 | 增值透镜 | 每次重新穿过价值 ×1.85，无总次数上限 |
@@ -96,4 +91,4 @@ BLOOD_COST 是先乘后加；其他可乘属性为先加后乘；分裂数量和
 
 ## 当前 RUSH 规则
 
-全盘条值上限 666。普通球贡献 2，每次有效触发装置 +5，底部流失原值入账、得分区 ×1.5 入账。满条进入 6 秒 RUSH，发射免扣血，射速 +5 发/秒，所有球的结算价值临时 +1。RUSH 期间暂停条值入账，到期进入 3 秒冷却，冷却结束后从 0 重新累积。降降火触发球额外延长 5 秒。台球和有锅气的 Lua 规则及迁移 API 见 [装置 Lua API](Device_Lua_API.md)。
+第一章在 `GameDays.json` 的 Day1 至 Day6 启用 `Rush`，Day0 关闭。默认在最近 5 秒内累计实际入账 100 分时，清空窗口并进入 3 秒爆发。期间从顶部每秒落下 15 颗 RUSH 血珠，全盘装置免扣耐久。结束后冷却 3 秒，再从零开始统计。爆发和冷却中的得分仍计入生产目标。RUSH 血珠沿用普通血珠的基础价值和物理属性。其复制、分出、分裂及转型后的血珠都保留来源标记，得分只计入生产目标。 参数见 [Balance.md](Balance.md)，Lua 接口见 [装置 Lua API](Device_Lua_API.md#rush-rules)。

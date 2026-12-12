@@ -22,8 +22,8 @@ namespace MarblesECS
         public int PiercesUsed;
         public long BirthTick;
         public bool Magnetic, ExitDown, Revive, SplitConsumed;
-        public double RushChanceAdd, PortalLockedUntil;
-        public float PierceChance, MagneticRadius, CloverChance;
+        public double PortalLockedUntil;
+        public float PierceChance, MagneticRadius;
         public float RefundBlood;
         public long MovedTick;
     }

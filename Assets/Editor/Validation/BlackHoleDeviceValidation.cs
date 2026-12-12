@@ -53,12 +53,12 @@ namespace MarblesECS.Editor
                 r.Simulation.ApplyAttribute(ball, 961, GameAttribute.BALL_BASE_VALUE, AttributeOperation.Set, 7.5);
                 r.Simulation.ApplyAttribute(ball, 962, GameAttribute.MACHINE_MULT, AttributeOperation.Set, 3);
                 r.Simulation.ApplyGlobalAttribute(963, GameAttribute.GLOBAL_MULT, AttributeOperation.Set, 4);
-                var round = r.C.Round; round.RushRemaining = 5; r.C.Round = round;
+                r.C.Rush.RecordScore(r.Simulation.Rush.ScoreThreshold);
                 r.Step();
                 Check(!r.C.Marbles.ContainsKey(ball), "active hole removes a ball through the real sensor");
                 Check(r.Simulation.TryDequeueScore(out var score), "direct settlement emits the normal score event");
-                Near(85, score.Score, "direct settlement includes the temporary Rush value");
-                Near(85, r.C.Round.Score, "score reaches the actual round account");
+                Near(75, score.Score, "direct settlement preserves the original value during RUSH");
+                Near(75, r.C.Round.Score, "score reaches the actual round account");
                 Check(!score.IsPending && !r.Simulation.TryDequeueScore(out _), "one immediate settlement only");
                 Check(score.Key.Equals(ball) && score.ZoneId == MarbleContact.TargetIdForDevice(r.Id), "event keeps ball and device identities");
             }

@@ -46,6 +46,7 @@ namespace MarblesECS.Presentation
 
         private void OnGUI()
         {
+            if (MarbleGameController.GameplayInputBlocked) { autoFire = false; return; }
             CaptureKeyboard();
             EnsureSkin();
             GUISkin oldSkin = GUI.skin;

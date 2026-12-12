@@ -7,9 +7,9 @@ namespace MarblesECS
     {
         internal static void Validate(GameBalance b)
         {
-            if (b.Marble == null || b.Campaign == null)
-                throw new ArgumentException("Marble and Campaign configurations are required.");
-            b.Marble.Validate(); b.Campaign.Validate();
+            if (b.Marble == null || b.Campaign == null || b.Rush == null)
+                throw new ArgumentException("Marble, Campaign and Rush configurations are required.");
+            b.Marble.Validate(); b.Campaign.Validate(); b.Rush.Validate();
             b.Content?.Validate();
             CheckRows(b.Devices, b.Content == null ? 0 : 1, 200, x => x.Id, x => x.Validate(), "Devices");
             ValidateInventory(b);

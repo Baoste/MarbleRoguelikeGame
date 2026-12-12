@@ -33,10 +33,6 @@ namespace MarblesECS
         public float DrainTimeoutSeconds = 15f;
         public float DespawnBelowY = -10f;
         public float WorldBoundsExtent = 200f;
-        [NonSerialized] public float RushDurationSeconds = 5f;
-        [NonSerialized] public float MaxRushSeconds = 20f;
-        [NonSerialized] public float RushTimeScale = 1f;
-        [NonSerialized] public bool RushExtendsDuration;
         [NonSerialized] public float BaseRestitution = 0.45f;
         public long MaxPerMarbleScore = 1000000000L;
         public long MaxRoundScore = 9000000000000L;
@@ -69,10 +65,7 @@ namespace MarblesECS
                 throw new ArgumentOutOfRangeException(nameof(ScoreStackMinimumSeconds));
             Multiplier(LauncherScoreMultiplier, nameof(LauncherScoreMultiplier));
             Positive(MaxLifeSeconds, nameof(MaxLifeSeconds)); Positive(DrainTimeoutSeconds, nameof(DrainTimeoutSeconds));
-            Positive(WorldBoundsExtent, nameof(WorldBoundsExtent)); Positive(RushDurationSeconds, nameof(RushDurationSeconds));
-            Positive(MaxRushSeconds, nameof(MaxRushSeconds));
-            Positive(RushTimeScale, nameof(RushTimeScale));
-            if (MaxRushSeconds < RushDurationSeconds) throw new ArgumentOutOfRangeException(nameof(MaxRushSeconds));
+            Positive(WorldBoundsExtent, nameof(WorldBoundsExtent));
             if (!MarbleRules.IsFinite(BaseRestitution) || BaseRestitution < 0 || BaseRestitution > 1)
                 throw new ArgumentOutOfRangeException(nameof(BaseRestitution));
             if (!MarbleRules.IsFinite(DespawnBelowY)) throw new ArgumentOutOfRangeException(nameof(DespawnBelowY));

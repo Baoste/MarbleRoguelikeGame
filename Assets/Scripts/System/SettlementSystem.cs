@@ -20,23 +20,22 @@ namespace MarblesECS
             manager.SetComponentData(entity, new SettlementState { IsSettled = true });
             manager.SetComponentData(entity, new DespawnState { PendingDespawn = true,
                 Reason = contact.Kind == MarbleContactKind.Drain ? MarbleDespawnReason.Drained : MarbleDespawnReason.Scored });
-            if (contact.Kind == MarbleContactKind.Drain) { RushSystem.Settle(context, entity, contact); return; }
+            if (contact.Kind == MarbleContactKind.Drain) return;
 
             double zoneMultiplier = ScoreStackSystem.RegisterScore(context, contact);
             var round = context.Round;
             long previousScore = round.Score;
             var marble = manager.GetComponentData<MarbleScore>(entity);
             var modifiers = MarbleModifierSystem.Aggregate(context, entity);
-            double rush = 1d;
-            long score = MarbleRules.Settle(RushSystem.BallValue(context, entity), marble.ScoreBonus, modifiers.ScoreAdd,
+            bool isRushSource = manager.GetComponentData<ShotOrigin>(entity).IsRushSource;
+            long score = MarbleRules.Settle(marble.BaseScore, marble.ScoreBonus, modifiers.ScoreAdd,
                 marble.ScoreMultiplier, modifiers.ScoreMul,
-                zoneMultiplier, contact.FlatScore, rush, context.Tuning.MaxPerMarbleScore);
+                zoneMultiplier, contact.FlatScore, context.Tuning.MaxPerMarbleScore);
             bool isPending = contact.Kind == MarbleContactKind.RandomScore;
-            if (isPending) { GamblingWheelSystem.Deposit(context, score, contact); round = context.Round; }
+            if (isPending) { GamblingWheelSystem.Deposit(context, score, contact, isRushSource); round = context.Round; }
             else round.Score = MarbleRules.AddScore(round.Score, score, context.Tuning.MaxRoundScore);
 
             context.Round = round;
-            RushSystem.Settle(context, entity, contact);
             context.PublishScore(new MarbleScoreEvent
             {
                 Key = contact.Key, ZoneId = contact.TargetId, Position = contact.Position,
@@ -45,7 +44,7 @@ namespace MarblesECS
                 PermanentMultiplier = marble.ScoreMultiplier, ModifierMultiplier = modifiers.ScoreMul,
                 DeviceMultiplier = marble.ScoreMultiplier, ZoneMultiplier = zoneMultiplier,
                 ScoreStackBonus = zoneMultiplier - contact.Multiplier,
-                LauncherMultiplier = 1, RushMultiplier = rush, Score = score, RoundScore = round.Score,
+                LauncherMultiplier = 1, IsRushSource = isRushSource, Score = score, RoundScore = round.Score,
                 IsPending = isPending, PendingScore = round.PendingScore
             }, round.Score - previousScore, contact);
         }

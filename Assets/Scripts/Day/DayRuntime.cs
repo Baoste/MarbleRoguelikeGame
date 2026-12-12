@@ -7,7 +7,8 @@ namespace MarblesECS
     public enum DayResult : byte { Pending, InProgress, Succeeded, Failed }
     public enum DayTransitionReason : byte
     {
-        None, CampaignStarted, WakeUpCompleted, ProductionSucceeded, ProductionFailed, DaySettlementCompleted, RestCompleted, CampaignCompleted
+        None, CampaignStarted, WakeUpCompleted, ProductionSucceeded, ProductionFailed, DaySettlementCompleted, RestCompleted, CampaignCompleted,
+        DaySelected, DayRestarted
     }
 
     public readonly struct DayProgressSnapshot

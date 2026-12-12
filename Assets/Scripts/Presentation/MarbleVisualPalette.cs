@@ -7,7 +7,7 @@ namespace MarblesECS.Presentation
     internal sealed class MarbleVisualPalette : IDisposable
     {
         private readonly List<Material> materials = new List<Material>();
-        public readonly Material Floor, Rail, Pin, Multiplier, Rush, Score, Random, Drain, Blood;
+        public readonly Material Floor, Rail, Pin, Multiplier, Score, Random, Drain, Blood;
 
         public MarbleVisualPalette(Material template)
         {
@@ -15,7 +15,6 @@ namespace MarblesECS.Presentation
             Rail = Make(template, "Rails", new Color(.2f, .32f, .4f));
             Pin = Make(template, "Pins", new Color(.72f, .82f, .88f));
             Multiplier = Make(template, "Multiplier x2", new Color(1, .66f, .14f));
-            Rush = Make(template, "Rush pin", new Color(.22f, .7f, 1));
             Score = Make(template, "Score", new Color(.12f, .72f, .5f));
             Random = Make(template, "Pending score", new Color(.66f, .3f, .92f));
             Drain = Make(template, "Drain", new Color(.35f, .15f, .22f));

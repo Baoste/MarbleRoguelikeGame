@@ -40,6 +40,11 @@ namespace MarblesECS.PhysX
                 try { simulation.PumpDayLifecycle(); PublishBloodIfChanged(); }
                 catch (Exception error) { StopAfterSimulationError(error); return; }
             }
+            if (SimulationUpdating != null && !RequiresRestart)
+            {
+                try { SimulationUpdating(this); PublishBloodIfChanged(); }
+                catch (Exception error) { StopAfterSimulationError(error); return; }
+            }
             if (SelectedProductionTool != null && !CanUseProductionTools) CancelProductionTool();
             UpdateFireInput();
             if (Paused) return;

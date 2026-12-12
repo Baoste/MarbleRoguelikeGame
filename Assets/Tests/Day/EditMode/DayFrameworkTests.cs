@@ -294,7 +294,8 @@ end");
                 var supply = MarbleSupplyDefinition.Prepare(day);
                 Assert.That(supply, Has.Length.EqualTo(day.MarbleSupplyCount));
                 Assert.That(supply.Select(marble => marble.BaseValue), Is.All.Not.Null);
-                Assert.That(day.ProductionFeatures.HasFlag(ProductionFeature.Rush), Is.False);
+                Assert.That(day.ProductionFeatures.HasFlag(ProductionFeature.Rush), Is.EqualTo(day.DayId != "day0"));
+                Assert.That(supply.Any(marble => marble.Shell.TypeId == "rush"), Is.False);
                 Assert.That(day.DailyLoadout.Shop, Is.Null);
             }
             var first = definition.Days[0];
@@ -386,6 +387,7 @@ end");
                     Assert.That(marble.BaseScore, Is.EqualTo(supplied.BaseValue));
                     Step(simulation, physics, SupplyScore(physics.Last, 0));
                 }
+                DrainRushDrops(simulation, physics);
                 Assert.That(simulation.Day.Phase, Is.EqualTo(DayPhase.WakeUp));
             }
         }
@@ -418,6 +420,7 @@ end");
                     Step(simulation, physics);
                     Step(simulation, physics, SupplyScore(physics.Last, 10));
                 }
+                DrainRushDrops(simulation, physics);
                 Assert.That(simulation.Day.Phase, Is.EqualTo(DayPhase.DaySettlement));
                 Assert.That(simulation.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == device).Status,
                     Is.EqualTo(DevicePermissionStatus.Unlocked));
@@ -542,13 +545,16 @@ end");
         {
             var balance = GameBalanceLoader.Load();
             balance.Marble.MaxFireIntervalSeconds = .005f;
-            string json = Resources.Load<TextAsset>("GameDays").text.Replace("\"startingCompanyScrip\": 0", "\"startingCompanyScrip\": 3");
-            var definition = GameDaysLoader.Parse(json, balance);
+            var definition = GameDaysLoader.Load(balance);
+            // Reserve enough for the second purchase after the configured Day0 reward.
+            long reward = definition.Days[0].ClearCompanyScripReward;
+            long reserve = 2 - reward;
             var days = definition.Days.ToArray();
             var purchaseDay = days[1];
             days[1] = purchaseDay.WithSetup(purchaseDay.BoardLayoutFile, purchaseDay.BoardLayout, 23,
                 purchaseDay.DailyLoadout, purchaseDay.SkipMorningPrep);
-            definition = definition.WithDays(days);
+            definition = new DayCampaignDefinition(definition.SchemaVersion, definition.SequenceId,
+                3 + reserve, days, definition.CampaignRules.ToArray(), definition.DeviceUnlocks, definition.MarbleTypes);
             var store = NewChapterSaveStore();
             var physics = new PhysicsStub();
             uint clearRandom;
@@ -586,7 +592,7 @@ end");
                 Assert.That(simulation.Snapshot.LastTransition, Is.EqualTo(RoundTransitionReason.SaveDeferred));
                 Assert.That(simulation.Session.TotalScore, Is.Zero);
                 Assert.That(simulation.Snapshot.ActiveMarbles, Is.Zero);
-                Assert.That(simulation.Session.CompanyScripBalance, Is.Zero);
+                Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(reserve));
                 Assert.That(simulation.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 9040).Status,
                     Is.EqualTo(DevicePermissionStatus.DayClear));
                 Assert.That(simulation.ChapterProgressSaveError, Does.Contain("写入失败"));
@@ -602,7 +608,7 @@ end");
                 Assert.That(simulation.Day.SettledRounds, Is.EqualTo(1));
                 Assert.That(simulation.Day.CompletedDays, Is.EqualTo(1));
                 Assert.That(simulation.Session.CompanyScripBalance, Is.EqualTo(2));
-                Assert.That(simulation.Session.LastCompanyScripReward, Is.EqualTo(2));
+                Assert.That(simulation.Session.LastCompanyScripReward, Is.EqualTo(reward));
                 Assert.That(simulation.GetDevicePermissionCatalog().Single(entry => entry.DeviceId == 9040).Status,
                     Is.EqualTo(DevicePermissionStatus.Unlocked));
                 CompleteSettlement(simulation);
@@ -610,7 +616,7 @@ end");
                 Assert.That(store.TryLoad(definition.SequenceId, out var clearSave, out error), Is.True, error);
                 Assert.That(clearSave.dayId, Is.EqualTo("day1"), "the next morning is durable before resting");
                 Assert.That(clearSave.clears.Select(clear => (clear.dayId, clear.companyScripAwarded)),
-                    Is.EqualTo(new[] { ("day0", 2L) }));
+                    Is.EqualTo(new[] { ("day0", reward) }));
             }
 
             using (var simulation = new MarbleSimulation(balance))
@@ -855,6 +861,25 @@ end");
                 simulation.BeforePhysics(.01f, physics, Vector3.zero, Quaternion.identity);
                 Assert.That(simulation.Session.OriginalMarblesLaunched, Is.EqualTo(launched + 1));
                 simulation.EnqueueContact(SupplyScore(physics.Last, 0));
+                simulation.AfterPhysics(physics);
+            }
+            DrainRushDrops(simulation, physics);
+        }
+
+        // This physics stub has no gravity or exit sensors. Let every automatic drop leave
+        // without changing the production score targeted by the chapter fixture.
+        private static void DrainRushDrops(MarbleSimulation simulation, PhysicsStub physics)
+        {
+            int steps = (int)Math.Ceiling(simulation.Rush.DurationSeconds / .01) + 2;
+            while (simulation.Rush.CurrentState == RushState.Active || simulation.Snapshot.ActiveMarbles > 0)
+            {
+                Assert.That(steps--, Is.Positive, "RUSH did not finish draining");
+                simulation.BeforePhysics(.01f, physics, Vector3.zero, Quaternion.identity);
+                foreach (var key in simulation.Context.Marbles.Keys)
+                {
+                    Assert.That(simulation.TryGetMarble(key, out var drop) && drop.IsRushSource, Is.True);
+                    simulation.EnqueueContact(new MarbleContact { Key = key, TargetId = 1, Kind = MarbleContactKind.Drain });
+                }
                 simulation.AfterPhysics(physics);
             }
         }
@@ -1252,20 +1277,15 @@ end");
 
             var context = simulation.Context;
             Assert.That(PlayerBloodSystem.Restore(context, 9), Is.EqualTo(4));
-            var round = context.Round;
-            round.RushRemaining = 1;
-            context.Round = round;
+            context.Rush.RecordScore(simulation.Rush.ScoreThreshold);
             simulation.FireOnce();
             Step(simulation, physics);
             Assert.That(context.Marbles, Has.Count.EqualTo(4));
-            Assert.That(simulation.Snapshot.Blood, Is.EqualTo(20));
-            Assert.That(simulation.Snapshot.BloodSpent, Is.EqualTo(4));
-            Assert.That(simulation.Snapshot.NextMarbleBaseValue, Is.EqualTo(flowMultiplier).Within(1e-6));
+            Assert.That(simulation.Snapshot.Blood, Is.EqualTo(16));
+            Assert.That(simulation.Snapshot.BloodSpent, Is.EqualTo(8));
+            Assert.That(simulation.Snapshot.NextMarbleBaseValue, Is.EqualTo(2 * flowMultiplier).Within(1e-6));
 
             context.RemoveAllMarbles();
-            round = context.Round;
-            round.RushRemaining = 0;
-            context.Round = round;
             var player = context.Player;
             player.Blood = 0;
             context.Player = player;
@@ -1382,7 +1402,7 @@ end");
             simulation.BeforePhysics(.01f, physics, Vector3.zero, Quaternion.identity);
             simulation.EnqueueContact(new MarbleContact
             {
-                Key = ball, TargetId = 10, Kind = MarbleContactKind.Score, Multiplier = 1, RushDisabled = true
+                Key = ball, TargetId = 10, Kind = MarbleContactKind.Score, Multiplier = 1
             });
             simulation.AfterPhysics(physics);
             Assert.That(context.Round.Score + context.Round.FractionalScore, Is.EqualTo(value * product).Within(1e-6));
@@ -1610,7 +1630,7 @@ end");
         }
 
         [Test]
-        public void RushAndFixedMultipliersTrackPinZoneAndDeviceSourcesIndependently()
+        public void OnlySettledScoresChargeRushAndFixedMultiplierSourcesStayIndependent()
         {
             const uint definition = 9033;
             using var simulation = new MarbleSimulation(GameBalanceLoader.Load());
@@ -1633,16 +1653,13 @@ end");
             zone.IsPin = false;
             zone.Multiplier = 3;
             var deviceHit = DeviceHit(ball, instance);
-            double initial = context.Manager.GetComponentData<MarbleRush>(entity).Contribution;
 
             Step(simulation, physics, pin, pin, zone, zone, deviceHit);
             Assert.That(context.Manager.GetComponentData<MarbleScore>(entity).DeviceMultiplier.Value, Is.EqualTo(6));
-            Assert.That(context.Manager.GetComponentData<MarbleRush>(entity).Contribution,
-                Is.EqualTo(initial + 3 * RushSystem.DeviceContribution));
+            Assert.That(simulation.Rush.CurrentScore, Is.Zero);
             Step(simulation, physics, pin, zone, deviceHit, deviceHit);
             Assert.That(context.Manager.GetComponentData<MarbleScore>(entity).DeviceMultiplier.Value, Is.EqualTo(6));
-            Assert.That(context.Manager.GetComponentData<MarbleRush>(entity).Contribution,
-                Is.EqualTo(initial + 4 * RushSystem.DeviceContribution));
+            Assert.That(simulation.Rush.CurrentScore, Is.Zero);
         }
 
         [Test]
@@ -1651,7 +1668,7 @@ end");
             var layout = BoardLayoutLoader.Parse(@"{
                 ""schemaVersion"":1,
                 ""pins"":[{""x"":0.43,""y"":0.43,""radius"":0.1},
-                          {""x"":0.6,""y"":0.5,""radius"":0.1,""collisionOnly"":true,""scoreMultiplier"":2,""rushChanceAdd"":0.25}],
+                          {""x"":0.6,""y"":0.5,""radius"":0.1,""collisionOnly"":true,""scoreMultiplier"":2}],
                 ""zones"":[{""type"":""Score"",""x"":0.5,""y"":0.96,""width"":8.3,""depth"":0.55}]}");
             var pins = new List<BoardLayoutPin>(layout.Pins);
             var zones = new List<BoardLayoutZone>(layout.Zones);
@@ -1659,15 +1676,11 @@ end");
             Assert.That(pins[0].scoreMultiplier, Is.EqualTo(2));
             Assert.That(pins[1].collisionOnly, Is.True);
             Assert.That(pins[1].scoreMultiplier, Is.EqualTo(1));
-            Assert.That(pins[1].rushChanceAdd, Is.Zero);
             zones.Add(new BoardLayoutZone
             {
                 type = "RandomScore", x = .2f, y = .7f, width = .6f, depth = .8f, triggerHeight = .75f,
-                multiplier = 2.5f, flatScore = 3, priority = -1, rushEnabled = true, scoreStackEnabled = false
+                multiplier = 2.5f, flatScore = 3, priority = -1, scoreStackEnabled = false
             });
-            var pin = pins[0];
-            pin.rushChanceAdd = .25f;
-            pins[0] = pin;
             var saved = BoardLayoutLoader.Parse(BoardLayoutLoader.ToJson(pins, zones));
             Assert.That(saved.Pins, Is.EqualTo(pins));
             Assert.That(saved.Zones, Is.EqualTo(zones));
@@ -1681,6 +1694,7 @@ end");
             Assert.That(position.x, Is.EqualTo(.25f).Within(.00001f));
             Assert.That(position.y, Is.EqualTo(.75f).Within(.00001f));
 
+            var pin = pins[0];
             pin.x = 0;
             pins[0] = pin;
             var outside = BoardLayoutLoader.Parse(BoardLayoutLoader.ToJson(pins, zones));
@@ -1715,7 +1729,7 @@ end");
             Assert.That(score.IsPending, Is.False);
             Assert.That(simulation.GamblingWheel.BallCount, Is.Zero);
             Assert.That(simulation.GamblingWheel.DrawCount, Is.Zero);
-            Assert.That(simulation.Snapshot.RushMeter, Is.Zero);
+            Assert.That(simulation.Rush.CurrentScore, Is.Zero);
             Assert.That(simulation.CashOut(), Is.True);
             Assert.That(simulation.Day.RandomState, Is.EqualTo(random));
             Assert.That(simulation.Day.Phase, Is.EqualTo(DayPhase.DaySettlement));
@@ -2139,6 +2153,7 @@ end");
             });
             simulation.AfterPhysics(physics);
             Assert.That(simulation.CashOut(), Is.True);
+            DrainRushDrops(simulation, physics);
         }
 
         private static void Step(MarbleSimulation simulation, PhysicsStub physics, params MarbleContact[] contacts)

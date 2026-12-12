@@ -52,7 +52,8 @@ namespace MarblesECS.Presentation
         private void Update()
         {
 #if ENABLE_LEGACY_INPUT_MANAGER
-            if (!Running || Controller.Paused || Controller.ProductionToolCapturesInput || !Input.GetMouseButtonDown(0)) return;
+            if (MarblesECS.PhysX.MarbleGameController.GameplayInputBlocked || !Running || Controller.Paused ||
+                Controller.ProductionToolCapturesInput || !Input.GetMouseButtonDown(0)) return;
             if (FindPlacement() is DevicePlacementUI board && board != null && board.BlocksDeviceActivation) return;
             var camera = ResolveCamera();
             if (camera != null && !PointerBlocked(Input.mousePosition))

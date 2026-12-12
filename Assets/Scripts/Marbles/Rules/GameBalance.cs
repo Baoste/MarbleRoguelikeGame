@@ -7,6 +7,7 @@ namespace MarblesECS
     {
         public MarbleTuning Marble;
         public CampaignTuning Campaign;
+        public RushTuning Rush = new RushTuning();
         public GameContent Content;
         // Catalogs are views of GameContent, never a second serialized copy.
         public DeviceDefinition[] Devices
@@ -25,7 +26,7 @@ namespace MarblesECS
             Validate();
             var copy = new GameBalance
             {
-                Marble = Marble.Copy(), Campaign = Campaign.Copy(),
+                Marble = Marble.Copy(), Campaign = Campaign.Copy(), Rush = Rush.Copy(),
                 Content = Content?.Copy()
             };
             if (Content == null)

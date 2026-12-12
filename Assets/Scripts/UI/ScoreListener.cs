@@ -103,9 +103,9 @@ public class ScoreListener : MonoBehaviour
         if (ready) RefreshBloodSlider(snapshot, Controller.CurrentDayDefinition);
         else bloodValueBar?.Hide();
         bool playing = ready && (snapshot.Phase == RoundPhase.Playing || snapshot.Phase == RoundPhase.Draining);
-        bool rushVisible = playing && Controller.HasProductionFeature(ProductionFeature.Rush);
-        bool rushActive = rushVisible && snapshot.RushSecondsRemaining > 0;
-        bool rushCooling = rushVisible && snapshot.RushCooldownSecondsRemaining > 0;
+        bool rushVisible = playing && snapshot.Rush.IsEnabled;
+        bool rushActive = rushVisible && snapshot.Rush.RemainingDuration > 0;
+        bool rushCooling = rushVisible && snapshot.Rush.RemainingCooldown > 0;
         bool stackActive = playing && snapshot.ScoreStackSecondsRemaining > 0;
 
         if (StatusHud != null)
@@ -117,14 +117,14 @@ public class ScoreListener : MonoBehaviour
         if (RushText != null)
         {
             RushText.enabled = rushVisible;
-            RushText.text = rushActive ? $"RUSH  {snapshot.RushSecondsRemaining:0.0}s · 锁血"
-                : rushCooling ? $"RUSH 冷却  {snapshot.RushCooldownSecondsRemaining:0.0}s"
-                : $"RUSH  {(playing ? snapshot.RushMeter : 0):0.#} / {snapshot.RushMaximum:0}";
+            RushText.text = rushActive ? $"RUSH  {snapshot.Rush.RemainingDuration:0.0}s · 耐久冻结"
+                : rushCooling ? $"RUSH 冷却  {snapshot.Rush.RemainingCooldown:0.0}s"
+                : $"RUSH  {(playing ? snapshot.Rush.CurrentScore : 0):0.#} / {snapshot.Rush.ScoreThreshold:0}";
         }
 
         SetProgress(RushSlider, rushVisible, rushActive
-            ? Fraction(snapshot.RushSecondsRemaining, snapshot.RushDurationSeconds)
-            : rushCooling ? 0 : Fraction(snapshot.RushMeter, snapshot.RushMaximum));
+            ? Fraction(snapshot.Rush.RemainingDuration, snapshot.Rush.DurationSeconds)
+            : rushCooling ? 0 : Fraction(snapshot.Rush.CurrentScore, snapshot.Rush.ScoreThreshold));
         if (ScoreStackText != null)
         {
             ScoreStackText.enabled = playing;

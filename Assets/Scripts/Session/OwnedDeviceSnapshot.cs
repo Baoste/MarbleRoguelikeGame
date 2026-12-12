@@ -32,7 +32,6 @@ namespace MarblesECS
         public bool CompletingEffect;
         public bool Exhausted => RemainingDurability == 0;
         public double ScoreMultiplier;
-        public double RushChanceAdd;
         public DeviceKind Kind;
         public string Description;
         public bool RotationLocked;

@@ -10,21 +10,18 @@ namespace MarblesECS
             snapshot = default;
             if (!context.TryGetFlying(key, out var entity)) return false;
             var score = context.Manager.GetComponentData<MarbleScore>(entity);
-            var rush = context.Manager.GetComponentData<MarbleRush>(entity);
             var shell = context.Manager.GetComponentData<MarbleShell>(entity);
+            var origin = context.Manager.GetComponentData<ShotOrigin>(entity);
             snapshot = new MarbleStateSnapshot
             {
                 Key = key, StableId = context.Manager.GetComponentData<StableIdentity>(entity).StableId,
                 DefinitionId = context.Manager.GetComponentData<DefinitionRef>(entity).DefinitionId,
                 TypeId = shell.TypeId, InitialShell = shell.InitialPoints, RemainingShell = shell.RemainingPoints,
                 PassiveBounceScale = TimedPassiveBounceSystem.Scale(context, entity),
-                BloodInvestment = context.Manager.GetComponentData<ShotOrigin>(entity).BloodInvestment,
+                BloodInvestment = origin.BloodInvestment,
                 BaseScore = AttributeRuntime.Enabled(context) ? AttributeRuntime.Get(context, entity, GameAttribute.BALL_BASE_VALUE) : score.BaseScore,
                 ScoreBonus = score.ScoreBonus, ScoreMultiplier = context.BoardScores.Multiplier(context, score),
-                RushChanceBonus = rush.RushChanceBonus,
-                RushDurationBonus = rush.DurationBonus,
-                RushContribution = rush.Contribution, EffectiveValue = RushSystem.BallValue(context, entity),
-                HasScoreRushContribution = rush.HasScoreContribution, ScoreRushContribution = rush.ScoreContribution,
+                IsRushSource = origin.IsRushSource,
                 Restitution = AttributeRuntime.Enabled(context) ? (float)AttributeRuntime.Get(context, entity, GameAttribute.BALL_BOUNCE) : context.Manager.GetComponentData<MarblePhysicsProperties>(entity).Restitution
             };
             return true;
@@ -37,27 +34,17 @@ namespace MarblesECS
             if (insidePhysicsStep) throw new InvalidOperationException("Apply effects outside the PhysX step.");
             ValidateAttribute(attribute, value);
             if (!context.TryGetFlying(key, out var entity)) return false;
-            if (attribute == MarbleModifierAttribute.RushChanceAdd)
+            var score = context.Manager.GetComponentData<MarbleScore>(entity);
+            if (attribute == MarbleModifierAttribute.ScoreAdd)
             {
-                var rush = context.Manager.GetComponentData<MarbleRush>(entity);
-                if (!MarbleRules.IsFinite(rush.RushChanceBonus + value)) return false;
-                rush.RushChanceBonus += value;
-                context.Manager.SetComponentData(entity, rush);
+                if (!MarbleRules.IsFinite(score.ScoreBonus + value)) return false;
+                score.ScoreBonus += value;
             }
             else
             {
-                var score = context.Manager.GetComponentData<MarbleScore>(entity);
-                if (attribute == MarbleModifierAttribute.ScoreAdd)
-                {
-                    if (!MarbleRules.IsFinite(score.ScoreBonus + value)) return false;
-                    score.ScoreBonus += value;
-                }
-                else
-                {
-                    score.BaseMultiplier = MarbleRules.CombineDeviceMultiplier(score.BaseMultiplier, value);
-                }
-                context.Manager.SetComponentData(entity, score);
+                score.BaseMultiplier = MarbleRules.CombineDeviceMultiplier(score.BaseMultiplier, value);
             }
+            context.Manager.SetComponentData(entity, score);
             return true;
         }
 
@@ -84,7 +71,7 @@ namespace MarblesECS
         private static void ValidateAttribute(MarbleModifierAttribute attribute, double value)
         {
             if (!MarbleRules.IsFinite(value) || (attribute != MarbleModifierAttribute.ScoreAdd &&
-                attribute != MarbleModifierAttribute.ScoreMul && attribute != MarbleModifierAttribute.RushChanceAdd))
+                attribute != MarbleModifierAttribute.ScoreMul))
                 throw new ArgumentOutOfRangeException();
             if (attribute == MarbleModifierAttribute.ScoreMul) MarbleRules.CheckMultiplier(value);
         }

@@ -19,12 +19,10 @@ namespace MarblesECS
         private double? valueOverride;
         private double? deviceMultiplierOverride;
         private bool submitted;
-        private readonly bool registerRush;
-        internal DeviceCopy(Func<SimulationContext> context, Entity parent, int sourceId, int count, bool registerRush)
+        internal DeviceCopy(Func<SimulationContext> context, Entity parent, int sourceId, int count)
         {
             if (count < 1 || count > 20) throw new ArgumentOutOfRangeException(nameof(count));
             this.context = context; this.parent = parent; this.sourceId = sourceId; this.count = count;
-            this.registerRush = registerRush;
             outputs = new List<(Vector3, Vector3)>(count);
         }
         public double Value { get { var c = context(); return valueOverride ?? AttributeRuntime.Get(c, parent, GameAttribute.BALL_BASE_VALUE); } }
@@ -99,6 +97,7 @@ namespace MarblesECS
             features.ReplicationGeneration++; features.SpawnSourceId = sourceId; features.MovedTick = c.Round.Tick;
             var quote = new ShotQuote(0, 0, Radius, (float)values[(int)GameAttribute.BALL_MASS], score.BaseScore, score.BaseMultiplier);
             var spawn = new AttributeRuntime.Spawn { Values = values, Features = features, Quote = quote, Count = 1,
+                IsRushSource = c.Manager.GetComponentData<ShotOrigin>(parent).IsRushSource,
                 Shell = c.Manager.GetComponentData<MarbleShell>(parent).WithoutShell(),
                 PassiveBounce = TimedPassiveBounceSystem.Get(c, parent) };
             var rotation = c.Manager.GetComponentData<Transform3D>(parent).Rotation;
@@ -111,7 +110,6 @@ namespace MarblesECS
                     if (!ContentSpawnSystem.Create(c, spawn, output.position, rotation, output.velocity, out var child)) return false;
                     created.Add(child);
                     c.Manager.SetComponentData(child, score);
-                    c.Manager.SetComponentData(child, c.Manager.GetComponentData<MarbleRush>(parent));
                     MarbleAppearanceSystem.Copy(c, parent, child);
                     c.Manager.SetComponentData(child, c.Manager.GetComponentData<Lifetime>(parent));
                     var targetAttributes = c.Manager.GetBuffer<AttributeValue>(child);
@@ -141,7 +139,6 @@ namespace MarblesECS
                     BallInteractionSystem.RecordDeviceEffect(c, child, sourceId);
                 }
                 BallInteractionSystem.RecordDeviceEffect(c, parent, sourceId);
-                RushSystem.RecordSpawn(c, parent, created, sourceId, registerRush);
                 committed = true;
                 foreach (var child in created) MarbleAppearanceSystem.Spawn(c, child);
                 return true;

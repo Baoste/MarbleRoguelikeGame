@@ -85,7 +85,7 @@ namespace MarblesECS.Tests
             zone.TargetId = 42;
             zone.FlatScore = 11;
             zone.Multiplier = 0;
-            zone.RushEnabled = zone.ScoreStackEnabled = false;
+            zone.ScoreStackEnabled = false;
 
             var balance = Balance();
             balance.Devices.Single(item => item.Id == 9033).RotationLocked = false;

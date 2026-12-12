@@ -1,6 +1,6 @@
 {
   "name": "MarblesECS.Day.PlayMode.Tests",
-  "references": ["MarblesECS.Runtime", "MarblesECS.Rules", "Unity.Entities", "Unity.Collections", "Unity.TextMeshPro", "Cinemachine", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+  "references": ["MarblesECS.Runtime", "MarblesECS.Rules", "IngameDebugConsole.Runtime", "Unity.Entities", "Unity.Collections", "Unity.TextMeshPro", "Cinemachine", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
   "overrideReferences": true,
   "precompiledReferences": ["nunit.framework.dll", "DOTween.dll"],
   "defineConstraints": ["UNITY_INCLUDE_TESTS"],

@@ -20,12 +20,10 @@ namespace MarblesECS
         private readonly bool shellContact;
         private bool triggered;
         private bool usageGranted;
-        private bool rushGranted, allowRushContribution;
         internal DeviceContactContext(SimulationContext c, Entity ball, Entity device, MarbleContact contact, DevicePose pose,
-            HeldMotion? completedHold = null, bool allowRushContribution = true, bool shellContact = false)
+            HeldMotion? completedHold = null, bool shellContact = false)
         {
             this.c = c; this.ball = ball; deviceEntity = device; this.contact = contact; this.pose = pose;
-            this.allowRushContribution = allowRushContribution && !completedHold.HasValue;
             this.shellContact = shellContact;
             var owned = c.Manager.GetComponentData<OwnedDeviceData>(device);
             definition = CampaignStateUtility.Device(c, owned.DefinitionId);
@@ -50,25 +48,9 @@ namespace MarblesECS
         private OwnedDeviceData Device => C.Manager.GetComponentData<OwnedDeviceData>(deviceEntity);
         private BallFeatures Features => C.Manager.GetComponentData<BallFeatures>(ball);
         public double Value => Get("BALL_BASE_VALUE");
-        public double EffectiveValue => RushSystem.BallValue(C, ball);
-        public bool RushActive => RushSystem.Active(C);
+        public double EffectiveValue => Value;
+        public bool IsRushSource => C.Manager.GetComponentData<ShotOrigin>(ball).IsRushSource;
         public void SetAppearance(string label, float red, float green, float blue) => MarbleAppearanceSystem.Set(C, ball, label, red, green, blue);
-        public double RushContribution => C.Manager.GetComponentData<MarbleRush>(ball).Contribution;
-        public void AddRushContribution(double amount)
-        { RushSystem.AddContribution(C, ball, amount); if (amount > 0) MarkTriggered(); }
-        public void SetScoreRushContribution(double amount)
-        {
-            var context = C;
-            if (!MarbleRules.IsFinite(amount) || Math.Abs(amount) > 1000000) throw new ArgumentOutOfRangeException(nameof(amount));
-            var rush = context.Manager.GetComponentData<MarbleRush>(ball);
-            rush.HasScoreContribution = true; rush.ScoreContribution = amount;
-            context.Manager.SetComponentData(ball, rush);
-        }
-        public void ClearScoreRushContribution()
-        {
-            var context = C; var rush = context.Manager.GetComponentData<MarbleRush>(ball);
-            rush.HasScoreContribution = false; rush.ScoreContribution = 0; context.Manager.SetComponentData(ball, rush);
-        }
         /// <summary>The ball's own product of device factors.</summary>
         public double DeviceScoreMultiplier => C.Manager.GetComponentData<MarbleScore>(ball).DeviceMultiplier.Value;
         /// <summary>Replaces the ball's own product of device factors.</summary>
@@ -94,12 +76,6 @@ namespace MarblesECS
         public void MarkTriggered()
         {
             BallInteractionSystem.RecordDeviceEffect(C, ball, InstanceId);
-            RecordRushTrigger();
-        }
-        private void RecordRushTrigger()
-        {
-            if (allowRushContribution && !rushGranted)
-            { RushSystem.RecordTrigger(C, ball, ContactTargetKey.ForDevice(sourceId)); rushGranted = true; }
         }
         internal bool RecordEffect(bool success) { if (success) MarkTriggered(); return success; }
         /// <summary>Current wallet balance as a Lua number; read only and exact through the wallet cap.</summary>
@@ -119,7 +95,6 @@ namespace MarblesECS
         public double Parameter => definition.Value;
         public double Strength => definition.Strength;
         public double ScoreMultiplier => definition.ScoreMultiplier;
-        public double RushChanceAdd => definition.RushChanceAdd;
         public float Speed => Motion.Speed;
         public long LinkKey => contact.LinkKey;
         public int PairId => Device.PairId;
@@ -134,8 +109,8 @@ namespace MarblesECS
         public int SpawnSourceId => Features.SpawnSourceId;
         public DeviceSpawnBatch CreateSpawnBatch() => new DeviceSpawnBatch(() => C, InstanceId);
         public DeviceCopy CreateCopy() => CreateCopy(1);
-        public DeviceCopy CreateCopy(int count) => new DeviceCopy(() => C, ball, InstanceId, count, allowRushContribution);
-        public DevicePortion CreatePortion(double value) => new DevicePortion(() => C, ball, InstanceId, value, allowRushContribution);
+        public DeviceCopy CreateCopy(int count) => new DeviceCopy(() => C, ball, InstanceId, count);
+        public DevicePortion CreatePortion(double value) => new DevicePortion(() => C, ball, InstanceId, value);
         public bool HasCopiedFrom(int instanceId)
         {
             var sources = C.Manager.GetBuffer<DeviceCopySource>(ball);
@@ -144,7 +119,7 @@ namespace MarblesECS
         }
         public DeviceSplitBatch CreateSplitBatch(int count) => CreateSplitBatch(count, true);
         public DeviceSplitBatch CreateSplitBatch(int count, bool inheritVisits) =>
-            new DeviceSplitBatch(() => C, ball, InstanceId, count, inheritVisits, allowRushContribution);
+            new DeviceSplitBatch(() => C, ball, InstanceId, count, inheritVisits);
         public bool HasSplitFrom(int instanceId)
         {
             var sources = C.Manager.GetBuffer<DeviceSplitSource>(ball);
@@ -227,34 +202,18 @@ namespace MarblesECS
         /// <summary>Can this device reserve one more individually paid release after its current holds?</summary>
         public bool CanReserveHeldUse() => HeldMotionSystem.CanReserveUse(C, sourceId, RemainingDurability);
         public bool CanUseOnce(string key) => DeviceDurabilitySystem.CanUseOnce(C, deviceEntity, key);
-        public bool TryUseOnce(string key)
-        { bool success = DeviceDurabilitySystem.TryUseOnce(C, deviceEntity, key, ball); if (success) RecordRushTrigger(); return success; }
+        public bool TryUseOnce(string key) => DeviceDurabilitySystem.TryUseOnce(C, deviceEntity, key, ball);
         public bool TryKeepActive(float seconds) => DeviceDurabilitySystem.KeepActive(C, deviceEntity, seconds);
         /// <summary>Accept one use for this callback. Trigger/Consume/TrySettle share the same use.</summary>
         public bool TryUse()
         {
             _ = C;
             if (hold != null) return true; // Completion of a previously accepted effect is not another use.
-            bool success = usageGranted || (usageGranted = DeviceDurabilitySystem.TryUse(C, deviceEntity, ball));
-            if (success) RecordRushTrigger(); return success;
+            return usageGranted || (usageGranted = DeviceDurabilitySystem.TryUse(C, deviceEntity, ball));
         }
         public double TransportLockedUntil { get => Features.PortalLockedUntil; set { var f = Features; f.PortalLockedUntil = value; C.Manager.SetComponentData(ball, f); } }
         public bool ExitDown { get => Features.ExitDown; set { var f = Features; f.ExitDown = value; C.Manager.SetComponentData(ball, f); } }
         public double StoredValue { get => Device.StoredValue; set { var d = Device; d.StoredValue = value; C.Manager.SetComponentData(deviceEntity, d); } }
-        public double RushOnSettlement { get => Features.CloverChance; set { var f = Features; f.CloverChance = (float)value; C.Manager.SetComponentData(ball, f); } }
-        /// <summary>Extra seconds applied only when this marble actually starts or refreshes Rush.</summary>
-        public double RushDurationBonus
-        {
-            get => C.Manager.GetComponentData<MarbleRush>(ball).DurationBonus;
-            set
-            {
-                var context = C;
-                if (!MarbleRules.IsFinite(value) || value < 0 || value > 3600) throw new ArgumentOutOfRangeException(nameof(value));
-                var rush = context.Manager.GetComponentData<MarbleRush>(ball);
-                bool changed = rush.DurationBonus != value; rush.DurationBonus = value;
-                context.Manager.SetComponentData(ball, rush); if (changed) MarkTriggered();
-            }
-        }
         public bool RefundOnDespawn { get => Features.Revive; set { var f = Features; f.Revive = value; C.Manager.SetComponentData(ball, f); } }
         public double Get(string attribute) => AttributeRuntime.Get(C, ball, Parse(attribute));
         public double Global(string attribute) => AttributeRuntime.Global(C, Parse(attribute));
@@ -319,9 +278,7 @@ namespace MarblesECS
 
         private bool MarkVisit(DeviceVisitKey key, int maximum, bool inheritOnCopy)
         {
-            bool success = BallInteractionSystem.MarkVisit(C, ball, key, maximum, inheritOnCopy);
-            if (success && hold == null) allowRushContribution = true;
-            return success;
+            return BallInteractionSystem.MarkVisit(C, ball, key, maximum, inheritOnCopy);
         }
         /// <summary>Rate, cooldown, per-ball visit limit and generic trigger modifiers.</summary>
         public bool Trigger(long visitKey = 0) => PrepareTrigger(visitKey, true);
@@ -351,7 +308,7 @@ namespace MarblesECS
             if (C.Manager.GetComponentData<SettlementState>(ball).IsSettled || C.Manager.GetComponentData<DespawnState>(ball).PendingDespawn) return false;
             MarkTriggered(); BallInteractionSystem.Consume(C, ball, refund); return true;
         }
-        /// <summary>Finalize this ball for an explicit score amount, without implicit multipliers or Rush rolls.</summary>
+        /// <summary>Finalize this ball for an explicit score amount, without implicit multipliers.</summary>
         public bool TrySettle(double score)
         {
             _ = C;
@@ -437,7 +394,5 @@ namespace MarblesECS
         public void MultiplyScore(double factor) => TryMultiplyScore(factor);
         /// <summary>Compatibility name for applying a multiplicative factor.</summary>
         public void AddScoreMultiplier(double amount) => MultiplyScore(amount);
-        public void AddRushChance(double amount)
-        { var r = C.Manager.GetComponentData<MarbleRush>(ball); r.RushChanceBonus = Math.Min(1, r.RushChanceBonus + amount); C.Manager.SetComponentData(ball, r); }
     }
 }

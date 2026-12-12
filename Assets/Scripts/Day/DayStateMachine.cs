@@ -29,6 +29,9 @@ namespace MarblesECS.Day
 
         internal void Pump() => Advance(DayTransitionReason.None);
 
+        internal bool StartAttempt(bool retry) => !Busy &&
+            Advance(retry ? DayTransitionReason.DayRestarted : DayTransitionReason.DaySelected);
+
         private bool Advance(DayTransitionReason signal)
         {
             if (processing || faulted) return false;
@@ -37,6 +40,8 @@ namespace MarblesECS.Day
             {
                 if (signal == DayTransitionReason.CampaignStarted) Reset(DayPhase.WakeUp, signal);
                 else if (signal == DayTransitionReason.CampaignCompleted) Reset(DayPhase.Rest, signal);
+                else if (signal is DayTransitionReason.DaySelected or DayTransitionReason.DayRestarted)
+                    BeginReset(DayPhase.WakeUp, signal);
                 else if (signal != DayTransitionReason.None && !Tick(signal)) return false;
 
                 // Finish notices from the previous boundary before committing an exit or
@@ -55,10 +60,12 @@ namespace MarblesECS.Day
         protected override void OnTransition(DayPhase? target, DayTransitionReason reason)
         {
             var state = Context.State;
-            if (state.Status == DayCampaignStatus.Active)
+            if (reason == DayTransitionReason.DaySelected) Context.Days.PrepareSelectedDay(ref state);
+            else if (state.Status == DayCampaignStatus.Active)
             {
                 // Keep the failed attempt visible until its checkpoint can actually be restored.
-                if (reason == DayTransitionReason.ProductionFailed) Context.Days.RestoreCheckpoint();
+                if (reason is DayTransitionReason.ProductionFailed or DayTransitionReason.DayRestarted)
+                    Context.Days.RestoreCheckpoint();
                 else if (state.Phase == DayPhase.Rest) Context.Days.EndDay(ref state, !target.HasValue);
                 else
                 {

@@ -8,7 +8,8 @@ namespace MarblesECS.Day.States
         {
             context.Days.BeginAttempt(reason);
             context.Install(DayRuleScope.Phase);
-            if (reason == DayTransitionReason.ProductionFailed) context.Publish(DayTrigger.DayRetried);
+            if (reason is DayTransitionReason.ProductionFailed or DayTransitionReason.DayRestarted)
+                context.Publish(DayTrigger.DayRetried);
             context.Publish(DayTrigger.WakeUpEntered);
         }
 

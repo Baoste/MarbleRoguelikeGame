@@ -56,7 +56,7 @@ namespace MarblesECS.Editor
         [MenuItem("Marbles ECS/新机子/验证左侧板与移动喷嘴")]
         public static void Run()
         {
-            if (IsRunning || NewMachineFlowValidation.IsRunning || ItemLibraryValidation.IsRunning)
+            if (IsRunning || NewMachineFlowValidation.IsRunning)
                 throw new InvalidOperationException("Another focused validation is running.");
             var scene = SceneManager.GetSceneByPath(ScenePath);
             if (!scene.IsValid() || !scene.isLoaded)

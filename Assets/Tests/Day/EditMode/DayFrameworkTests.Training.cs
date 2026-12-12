@@ -153,6 +153,7 @@ namespace MarblesECS.Tests
                     Assert.That(simulation.TryInstallDevice(9039, -2, 1, 0, 0, out _), Is.False);
                 }
             }
+            DrainRushDrops(simulation, physics);
             Assert.That(replacement, Is.Positive);
             Assert.That(simulation.Day.Attempt, Is.EqualTo(2));
             Assert.That(simulation.Day.Phase, Is.EqualTo(DayPhase.WakeUp));

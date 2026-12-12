@@ -128,7 +128,7 @@ namespace MarblesECS.PhysX
 
         public void SetLauncherPosition(float x)
         {
-            if (IsReady && !Paused && MarbleRules.IsFinite(x)) simulation.RequestLauncherPosition(x);
+            if (IsReady && !GameplayInputBlocked && !Paused && MarbleRules.IsFinite(x)) simulation.RequestLauncherPosition(x);
         }
 
         private static bool SpaceHeld()
@@ -142,6 +142,7 @@ namespace MarblesECS.PhysX
 
         private static float HorizontalInput()
         {
+            if (GameplayInputBlocked) return 0;
 #if ENABLE_LEGACY_INPUT_MANAGER
             return (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1 : 0) -
                 (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1 : 0);

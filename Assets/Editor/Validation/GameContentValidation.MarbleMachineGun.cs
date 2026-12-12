@@ -62,7 +62,7 @@ namespace MarblesECS.Editor
                 if (count >= 12) Check(angles.Max() > 22 && angles.Min() < -22 && angles[7] < angles[5] && angles[11] > angles[10], "fan sweeps to both ends and reverses repeatedly");
                 var children = f.C.Marbles.Keys.ToArray(); f.Step(children.Select(k => f.Hit(k, device)).ToArray());
                 Check(f.Physics.Suspended.Count == 0 && f.C.Marbles.Count == count, "own descendants pass through without being recaptured");
-                f.Step(children.Select(k => new MarbleContact { Key = k, TargetId = 700, Kind = MarbleContactKind.Score, Multiplier = 1, RushDisabled = true }).ToArray());
+                f.Step(children.Select(k => new MarbleContact { Key = k, TargetId = 700, Kind = MarbleContactKind.Score, Multiplier = 1 }).ToArray());
                 Near(count * 5.625, f.C.Round.Score + f.C.Round.FractionalScore, "remaining value and proportional bonuses settle once with inherited multiplier");
             }
             using (var f = new Fixture())
@@ -87,7 +87,7 @@ namespace MarblesECS.Editor
                 f.Step(f.Hit(key, device));
                 f.Step();
                 f.C.Tuning.MaxActiveMarbles = f.C.Round.ActiveMarbleCount;
-                WokUntil(f, f.C.Round.Time + 2.5);
+                f.StepUntil(f.C.Round.Time + 2.5);
                 Check(!f.Physics.Suspended.Contains(key) && !f.Physics.Hidden.Contains(key), "a stalled burst releases its remaining input");
                 VectorNear(entryVelocity, f.Physics.States[key].LinearVelocity, "stalled remainder restores entry velocity");
                 Near(9, f.Simulation.GetMarbleAttribute(key, GameAttribute.BALL_BASE_VALUE), "only the emitted bullet was debited");

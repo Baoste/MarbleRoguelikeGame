@@ -67,8 +67,7 @@ namespace MarblesECS
                 y = Number(entry, "y", 0, 1),
                 radius = Positive(entry, "radius"),
                 collisionOnly = collisionOnly,
-                scoreMultiplier = collisionOnly ? 1 : Number(entry, "scoreMultiplier", 0, 1000, 2),
-                rushChanceAdd = collisionOnly ? 0 : Number(entry, "rushChanceAdd", 0, 1, 0)
+                scoreMultiplier = collisionOnly ? 1 : Number(entry, "scoreMultiplier", 0, 1000, 2)
             };
         }
 
@@ -90,7 +89,6 @@ namespace MarblesECS
                 multiplier = Number(entry, "multiplier", 0, 1000, 1),
                 flatScore = (long)flatScore,
                 priority = entry.Int("priority", 0, optional: true),
-                rushEnabled = entry.Bool("rushEnabled", true),
                 scoreStackEnabled = entry.Bool("scoreStackEnabled", true)
             };
         }

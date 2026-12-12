@@ -46,7 +46,7 @@ namespace MarblesECS.Editor
                 var unused = f.Launch(); f.Step(PiggyHit(f, unused, d));
                 Near(1, f.C.Manager.GetComponentData<MarbleScore>(f.Ball(unused)).ScoreMultiplier, "new balls also receive no bonus after the machine is used up");
                 Near(0, f.C.Manager.GetComponentData<BallFeatures>(f.Ball(unused)).FirstTriggeredDeviceId, "neutral hit does not record a successful device effect");
-                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1 });
                 Near(1000, f.C.Round.Score + f.C.Round.FractionalScore, "settlement caps the accumulated multiplier at the machine limit");
             }
             IceCreamMachineInstances(); IceCreamMachineLimits();
@@ -147,7 +147,7 @@ namespace MarblesECS.Editor
                     for (int n = 0; n < 5; n++) Step(); Check(hits.Count == before + 1, "continuous contact does not reapply bonus");
                     Near(20 - uses, simulation.GetOwnedDevices().Single(x => x.InstanceId == owned.InstanceId).RemainingDurability, "physical effective-use durability");
                 }
-                simulation.EnqueueContact(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1, RushDisabled = true }); Step();
+                simulation.EnqueueContact(new MarbleContact { Key = key, Kind = MarbleContactKind.Score, TargetId = 700, Multiplier = 1 }); Step();
                 Near(1000, c.Round.Score, "nine declining multipliers reach the machine cap");
             }
             finally { view?.Dispose(); simulation.Dispose(); bridge.Dispose(); UnityEngine.Object.DestroyImmediate(board); SceneManager.UnloadSceneAsync(scene); }

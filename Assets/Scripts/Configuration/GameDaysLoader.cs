@@ -113,7 +113,9 @@ namespace MarblesECS
                     foreach (var unlock in unlocks.Entries)
                         if (unlock.DayId != null && !days.ContainsKey(unlock.DayId))
                             throw input.Error($"deviceUnlocks (device {unlock.DeviceId} references unknown dayId '{unlock.DayId}')");
-                return new DayCampaignDefinition(schemaVersion, sequenceId, startingScrip, ordered.ToArray(), campaignRules, unlocks);
+                return new DayCampaignDefinition(schemaVersion, sequenceId, startingScrip, ordered.ToArray(), campaignRules, unlocks,
+                    marbleTypes.ToDictionary(entry => entry.Key, entry => new MarbleShell(entry.Key, entry.Value.shell,
+                        entry.Value.passiveBounceScale, entry.Value.extraWear), StringComparer.Ordinal));
             }
             catch (ArgumentException error)
             {

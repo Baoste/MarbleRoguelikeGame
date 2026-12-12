@@ -9,7 +9,6 @@ namespace MarblesECS
     {
         public AttributeDefinition[] Attributes;
         [NonSerialized] public DeviceDefinition[] Devices;
-        public double RushThreshold = 100;
         public double FlowValueExponent = 1.15;
         public float CentimetersToUnits = 0.01f;
         public int MaxSplitGeneration = 2;
@@ -28,7 +27,6 @@ namespace MarblesECS
         {
             Attributes = Array.ConvertAll(Attributes, x => x.Copy()),
             Devices = Array.ConvertAll(Devices, x => x.Copy()),
-            RushThreshold = RushThreshold,
             FlowValueExponent = FlowValueExponent, CentimetersToUnits = CentimetersToUnits,
             MaxSplitGeneration = MaxSplitGeneration
         };
@@ -40,8 +38,7 @@ namespace MarblesECS
             var ids = new HashSet<string>();
             foreach (var attribute in Attributes)
             { attribute.Validate(); if (!ids.Add(attribute.Id)) throw new ArgumentException("Repeated attribute " + attribute.Id); }
-            if (RushThreshold <= 0 || !MarbleRules.IsFinite(RushThreshold) ||
-                FlowValueExponent < 1 || FlowValueExponent > 2 ||
+            if (FlowValueExponent < 1 || FlowValueExponent > 2 ||
                 !MarbleRules.IsFinite(FlowValueExponent) || CentimetersToUnits <= 0 || MaxSplitGeneration < 1)
                 throw new ArgumentException("Invalid content rules.");
             if (Devices == null) throw new ArgumentException("Missing content catalog.");

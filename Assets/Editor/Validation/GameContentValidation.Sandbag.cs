@@ -47,7 +47,7 @@ namespace MarblesECS.Editor
                 Near(19, f.Simulation.GetOwnedDevices().Single(d => d.InstanceId == other.InstanceId).RemainingDurability, "another instance has independent durability");
                 // The bonus modifies the ball, not the round score; normal terminal scoring still applies.
                 Near(0, f.C.Round.Score, "sandbag never settles or awards the round score immediately");
-                f.Step(new MarbleContact { Key = first, Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = first, Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1 });
                 Near(17, f.C.Round.Score, "ordinary settlement includes accumulated sandbag bonus");
                 var round = f.C.Round; round.Phase = (byte)RoundPhase.Build; f.C.Round = round;
                 Check(f.Simulation.BeginRound(), "new round retains placed sandbags");

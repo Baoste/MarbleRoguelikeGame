@@ -46,7 +46,7 @@ namespace MarblesECS.Editor
             MarbleContactKind kind = MarbleContactKind.Score, int target = 850) => new MarbleContact
         {
             Key = key, Kind = kind, TargetId = target, Multiplier = multiplier,
-            RushDisabled = true, ScoreStackEnabled = enabled
+            ScoreStackEnabled = enabled
         };
 
         private static void ScoreStackValidation()
@@ -110,7 +110,7 @@ namespace MarblesECS.Editor
                     Near(1.05, events[0].ZoneMultiplier, "earlier ball only gets first stack");
                     Near(1.1, events[1].ZoneMultiplier, "later ball gets second stack");
                     Near(43, f.C.Round.Score, "simultaneous balls are not retroactively repriced");
-                    var round = f.C.Round; round.RushRemaining = 5; f.C.Round = round;
+                    f.C.Rush.RecordScore(f.Simulation.Rush.ScoreThreshold);
                     f.Step(StackHit(f.Launch()));
                     Near(.15, f.Simulation.Snapshot.ScoreStackBonus, "RUSH and score stack run independently");
                     f.C.ScoreEvents.Clear();
@@ -120,6 +120,10 @@ namespace MarblesECS.Editor
                 }
                 using (var f = new ScoreStackFixture(content))
                 {
+                    // This sequence expects an empty board immediately after 192 scores.
+                    var campaign = f.C.Campaign;
+                    campaign.DisabledFeatures |= ProductionFeature.Rush;
+                    f.C.Campaign = campaign;
                     f.Step(StackHit(f.Launch()));
                     var key = f.Launch();
                     var round = f.C.Round; round.ScoreStackExpiresAt = round.Time + .01; f.C.Round = round;
@@ -171,7 +175,7 @@ namespace MarblesECS.Editor
             {
                 go.transform.position = new Vector3(0, 2, 2);
                 var box = go.AddComponent<BoxCollider>(); box.isTrigger = true; box.size = new Vector3(3, 3, .2f);
-                var zone = go.AddComponent<MarbleZone>(); zone.Kind = MarbleContactKind.Score; zone.TargetId = 858; zone.Multiplier = 2; zone.RushEnabled = false;
+                var zone = go.AddComponent<MarbleZone>(); zone.Kind = MarbleContactKind.Score; zone.TargetId = 858; zone.Multiplier = 2;
                 Check(new SerializedObject(zone).FindProperty("ScoreStackEnabled") != null, "Inspector exposes zone participation switch");
                 simulation.StartSession(bridge); simulation.BeginRound();
                 simulation.ApplyGlobalAttribute(859, GameAttribute.BALL_GRAVITY_MOD, AttributeOperation.Set, 0);

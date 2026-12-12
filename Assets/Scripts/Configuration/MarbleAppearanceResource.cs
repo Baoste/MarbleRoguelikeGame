@@ -8,11 +8,13 @@ namespace MarblesECS
     {
         internal GameObject Prefab { get; }
         internal string LuaSource { get; }
+        internal Material SurfaceMaterial { get; }
 
-        internal MarbleAppearanceResource(GameObject prefab, string luaSource)
+        internal MarbleAppearanceResource(GameObject prefab, string luaSource, Material surfaceMaterial = null)
         {
             Prefab = prefab;
             LuaSource = luaSource;
+            SurfaceMaterial = surfaceMaterial;
         }
 
         internal static MarbleAppearanceResource Load(string typeId)
@@ -26,12 +28,15 @@ namespace MarblesECS
             var prefab = DeviceResourceCatalog.ReadEntry<GameObject>(folder, manifest, "prefab", ".prefab");
             bool shellConfigured = prefab.TryGetComponent<MarbleShellView>(out var shell) && shell.IsConfigured;
             bool trailConfigured = prefab.TryGetComponent<MarbleTrailView>(out var trail) && trail.IsConfigured;
-            if (shellConfigured == trailConfigured || (shell != null && trail != null) ||
-                prefab.GetComponentsInChildren<Collider>(true).Length != 0 ||
+            bool surfaceOnly = manifest.Bool("surfaceOnly", false);
+            Material material = surfaceOnly ? prefab.GetComponent<Renderer>()?.sharedMaterial : null;
+            bool valid = surfaceOnly ? material != null && shell == null && trail == null
+                : shellConfigured != trailConfigured && (shell == null || trail == null);
+            if (!valid || prefab.GetComponentsInChildren<Collider>(true).Length != 0 ||
                 prefab.GetComponentsInChildren<Rigidbody>(true).Length != 0)
-                throw new ArgumentException($"{folder}: expected a renderer-only prefab with a configured shell or trail.");
+                throw new ArgumentException($"{folder}: expected a renderer-only prefab with a shared surface, shell or trail.");
             var lua = DeviceResourceCatalog.ReadEntry<TextAsset>(folder, manifest, "lua", ".lua");
-            return new MarbleAppearanceResource(prefab, lua.text);
+            return new MarbleAppearanceResource(prefab, lua.text, material);
         }
 
         internal static ConfigFields ReadManifest(string folder)

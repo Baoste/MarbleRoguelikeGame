@@ -26,14 +26,22 @@ namespace MarblesECS.Core.FSM
         // A new session or a restored checkpoint starts a fresh lifetime.
         protected void Reset(TId id, TReason reason)
         {
+            BeginReset(id, reason);
+            Commit();
+        }
+
+        // Starting a fresh lifetime can require asynchronous exit work, even for the same state.
+        protected void BeginReset(TId id, TReason reason)
+        {
             if (dispatching || HasPending) throw new InvalidOperationException("Cannot reset during a state transition.");
+            if (!states.ContainsKey(id)) throw new InvalidOperationException($"Unregistered state {id}.");
             dispatching = true;
             try
             {
-                var next = states[id];
+                pending = new StateTransition<TId, TReason>(id, reason);
                 current?.Exit(Context, reason);
-                Enter(id, next, reason);
             }
+            catch { pending = null; throw; }
             finally { dispatching = false; }
         }
 

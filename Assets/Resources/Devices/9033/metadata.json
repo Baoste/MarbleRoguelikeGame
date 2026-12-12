@@ -3,6 +3,6 @@
   "description": "碰撞使弹珠当前基础价值减半，回收 1 份血肉残料。",
   "biomassScrapPrice": 4,
   "rarity": "common",
-  "durability": 20,
+  "durability": 10,
   "type": "device"
 }

@@ -28,7 +28,7 @@ namespace MarblesECS
         internal ulong NextSpawnSequence;
         internal ulong NextStableId;
         internal float StepSeconds;
-        internal readonly HashSet<ulong> CloverFamilies = new HashSet<ulong>();
+        internal bool FreeShots, UnlimitedDeviceDurability;
         internal readonly HashSet<ulong> RefundedFamilies = new HashSet<ulong>();
         internal readonly DeviceScriptSystem DeviceScripts;
         internal readonly RoundStateMachine RoundFlow;
@@ -36,12 +36,15 @@ namespace MarblesECS
         internal HashSet<int> ChangedDeviceDurability;
         internal readonly DeviceTransientSystem Transients = new DeviceTransientSystem();
         internal readonly BoardScoreEffectSystem BoardScores = new BoardScoreEffectSystem();
-        internal readonly BoardRushEffectSystem BoardRush = new BoardRushEffectSystem();
+        internal readonly RushSystem Rush;
+        internal MarbleShell RushShell;
 
         internal SimulationContext(MarbleTuning tuning, GameBalance balance = null, GameContent content = null)
         {
             Tuning = tuning;
             Balance = balance;
+            Rush = new RushSystem(this, balance?.Rush ?? new RushTuning());
+            RushShell = new MarbleShell(Rush.Tuning.MarbleTypeId, 0);
             Content = balance?.Content ?? content;
             World = new World("MarblesECS.OwnedGameplayWorld");
             RoundEntity = Manager.CreateEntity(typeof(RoundData));
@@ -76,6 +79,7 @@ namespace MarblesECS
         internal void PublishScore(MarbleScoreEvent score, long creditedScore, MarbleContact contact)
         {
             ScoreEvents.Enqueue(score);
+            if (!score.IsPending && !score.IsRushSource) Rush.RecordScore(creditedScore);
             if (score.IsPending || FloatingText == null) return;
             bool fromDevice = contact.Kind == MarbleContactKind.Device;
             FloatingText.Enqueue(FloatingTextEvent.FromInteger(score.Position,
@@ -95,7 +99,7 @@ namespace MarblesECS
         internal void RemoveAllMarbles()
         {
             BoardScores.Clear();
-            BoardRush.Clear();
+            Rush.Reset();
             Transients.Clear();
             using (var entities = MarbleQuery.ToEntityArray(Allocator.Temp))
             {

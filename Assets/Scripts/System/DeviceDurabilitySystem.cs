@@ -12,8 +12,42 @@ namespace MarblesECS
     internal struct DeviceEffectContinuation : IComponentData { internal int Round; internal double Until; }
     internal static class DeviceDurabilitySystem
     {
-        internal static int Limit(SimulationContext c, OwnedDeviceData device) => device.HasDurabilityLimit
+        internal static int Limit(SimulationContext c, OwnedDeviceData device)
+        {
+            int limit = BaseLimit(c, device);
+            return c.UnlimitedDeviceDurability && limit > 0 ? -1 : limit;
+        }
+
+        private static int BaseLimit(SimulationContext c, OwnedDeviceData device) => device.HasDurabilityLimit
             ? device.DurabilityLimit : CampaignStateUtility.Device(c, device.DefinitionId).Durability;
+
+        internal static int RestoreAll(SimulationContext c)
+        {
+            int restored = 0;
+            using var devices = c.SnapshotDevices();
+            foreach (var entity in devices.Items)
+            {
+                var device = c.Manager.GetComponentData<OwnedDeviceData>(entity);
+                if (BaseLimit(c, device) <= 0 || device.DurabilityRound != c.Round.RoundId || device.UsesThisRound == 0) continue;
+                Write(c, entity, Restored(c, device));
+                restored++;
+            }
+            if (restored > 0) Refresh(c);
+            return restored;
+        }
+
+        internal static void SetUnlimited(SimulationContext c, bool enabled)
+        {
+            if (c.UnlimitedDeviceDurability == enabled) return;
+            c.UnlimitedDeviceDurability = enabled;
+            using var devices = c.SnapshotDevices();
+            foreach (var entity in devices.Items)
+            {
+                var device = c.Manager.GetComponentData<OwnedDeviceData>(entity);
+                if (device.Placed) c.ChangedDeviceDurability?.Add(device.InstanceId);
+            }
+            Refresh(c);
+        }
         internal static OwnedDeviceData WithLimit(OwnedDeviceData device, int maximum)
         {
             if (maximum < -1 || maximum > 10000) throw new System.ArgumentOutOfRangeException(nameof(maximum));
@@ -95,7 +129,7 @@ namespace MarblesECS
             if (!TryUse(c, entity, device, extraCost)) return false;
             var keys = c.Manager.HasBuffer<DeviceUseKey>(entity) ? c.Manager.GetBuffer<DeviceUseKey>(entity) : c.Manager.AddBuffer<DeviceUseKey>(entity);
             for (int i = keys.Length - 1; i >= 0; i--) if (keys[i].Round != c.Round.RoundId) keys.RemoveAt(i);
-            keys.Add(new DeviceUseKey { Round = c.Round.RoundId, Key = new FixedString128Bytes(key), ExtraCost = extraCost });
+            keys.Add(new DeviceUseKey { Round = c.Round.RoundId, Key = new FixedString128Bytes(key), ExtraCost = c.Rush.IsActive ? int.MaxValue : extraCost });
             return true;
         }
         internal static bool TryUse(SimulationContext c, int instanceId) =>
@@ -119,7 +153,9 @@ namespace MarblesECS
 
         private static void Spend(SimulationContext c, Entity entity, OwnedDeviceData device, int remaining, int amount)
         {
-            if (remaining <= 0) return;
+            // Reject broken devices in TryUse as usual. Waive the whole accepted cost,
+            // including contamination and any later adjustment to a shared use key.
+            if (remaining <= 0 || c.Rush.IsActive) return;
             if (device.DurabilityRound != c.Round.RoundId) { device.DurabilityRound = c.Round.RoundId; device.UsesThisRound = 0; }
             device.UsesThisRound += System.Math.Min(remaining, amount);
             Write(c, entity, device);

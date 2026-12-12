@@ -1,100 +1,127 @@
 using System;
-using Unity.Entities;
+using System.Collections.Generic;
 
 namespace MarblesECS
 {
-    internal struct RushTriggerVisit : IBufferElementData
+    /// <summary>One score window per simulation. Only positive, committed production credits enter it.</summary>
+    internal sealed class RushSystem
     {
-        public ContactTargetKey Source;
-        public long Tick;
-    }
+        private const double Epsilon = 1e-6;
+        private readonly SimulationContext context;
+        private readonly Queue<(double Expires, long Points)> credits = new Queue<(double, long)>();
+        private RushState state;
+        private double startedAt;
+        private int spawned;
+        private long score;
 
-    /// <summary>One board-wide meter. Balls carry contributions until a terminal zone accepts them.</summary>
-    internal static class RushSystem
-    {
-        internal const double InitialContribution = 2, DeviceContribution = 5;
-        internal const double Threshold = 666, Duration = 6, Cooldown = 3, ValueBonus = 1, ExtraShotsPerSecond = 5;
-        internal static bool Active(SimulationContext c) => c.IsRunning && c.Round.RushRemaining > 1e-7 &&
-            c.HasProductionFeature(ProductionFeature.Rush);
-        internal static double BallValue(SimulationContext c, Entity ball) =>
-            (AttributeRuntime.Enabled(c) ? AttributeRuntime.Get(c, ball, GameAttribute.BALL_BASE_VALUE)
-                : c.Manager.GetComponentData<MarbleScore>(ball).BaseScore) + (Active(c) ? ValueBonus : 0);
-        internal static double FireInterval(SimulationContext c, double baseInterval) => Active(c)
-            ? 1 / (1 / baseInterval + ExtraShotsPerSecond) : baseInterval;
-        internal static double ShotCost(SimulationContext c, double cost) =>
-            Active(c) && !c.HasMarbleSupply ? 0 : cost;
-        internal static void Tick(SimulationContext c)
+        internal RushSystem(SimulationContext context, RushTuning tuning)
         {
-            var round = c.Round;
-            if (round.RushRemaining > 0)
-            {
-                double afterRush = c.StepSeconds - round.RushRemaining;
-                round.RushRemaining = Math.Max(0, -afterRush);
-                // Consume only the part of this step after expiry from the cooldown.
-                if (round.RushRemaining < 1e-7)
-                    round.RushCooldownRemaining = Math.Max(0, Cooldown - Math.Max(0, afterRush));
-            }
-            else round.RushCooldownRemaining = Math.Max(0, round.RushCooldownRemaining - c.StepSeconds);
-            if (round.RushRemaining < 1e-7) round.RushRemaining = 0;
-            if (round.RushCooldownRemaining < 1e-7) round.RushCooldownRemaining = 0;
-            if (round.RushRemaining == 0) round.RushDuration = 0;
-            c.Round = round;
+            this.context = context;
+            Tuning = tuning;
         }
-        internal static void AddContribution(SimulationContext c, Entity ball, double amount)
+
+        internal RushTuning Tuning { get; }
+        private bool Enabled => context.HasProductionFeature(ProductionFeature.Rush);
+        internal bool IsActive => state == RushState.Active && Enabled;
+        internal event Action<RushState, RushSnapshot> StateChanged;
+        internal event Action<RushSnapshot> ProgressChanged;
+
+        internal RushSnapshot Snapshot
         {
-            if (!MarbleRules.IsFinite(amount) || amount < 0 || amount > 1000000) throw new ArgumentOutOfRangeException(nameof(amount));
-            if (!c.HasProductionFeature(ProductionFeature.Rush)) return;
-            var rush = c.Manager.GetComponentData<MarbleRush>(ball);
-            rush.Contribution = Math.Min(1000000, rush.Contribution + amount);
-            c.Manager.SetComponentData(ball, rush);
-        }
-        internal static void RecordTrigger(SimulationContext c, Entity ball, ContactTargetKey source)
-        {
-            if (!c.HasProductionFeature(ProductionFeature.Rush) ||
-                !c.Manager.Exists(ball) || !c.Manager.HasComponent<MarbleRush>(ball)) return;
-            var visits = c.Manager.GetBuffer<RushTriggerVisit>(ball);
-            for (int i = 0; i < visits.Length; i++)
+            get
             {
-                var visit = visits[i];
-                if (!visit.Source.Equals(source)) continue;
-                if (visit.Tick == c.Round.Tick) return;
-                visit.Tick = c.Round.Tick; visits[i] = visit; AddContribution(c, ball, DeviceContribution); return;
-            }
-            visits.Add(new RushTriggerVisit { Source = source, Tick = c.Round.Tick });
-            AddContribution(c, ball, DeviceContribution);
-        }
-        internal static void RecordSpawn(SimulationContext c, Entity parent, System.Collections.Generic.IEnumerable<Entity> children, int instanceId, bool accepted)
-        {
-            if (!accepted || !c.HasProductionFeature(ProductionFeature.Rush)) return;
-            var source = ContactTargetKey.ForDevice(instanceId);
-            double before = c.Manager.GetComponentData<MarbleRush>(parent).Contribution;
-            RecordTrigger(c, parent, source);
-            double delta = c.Manager.GetComponentData<MarbleRush>(parent).Contribution - before;
-            foreach (var child in children)
-            {
-                AddContribution(c, child, delta);
-                c.Manager.GetBuffer<RushTriggerVisit>(child).Add(new RushTriggerVisit { Source = source, Tick = c.Round.Tick });
+                double untilEnd = startedAt + Tuning.DurationSeconds - context.Round.Time;
+                return new RushSnapshot(Enabled, state, score, Tuning,
+                    state == RushState.Active ? Math.Max(0, untilEnd) : 0,
+                    state == RushState.Cooldown ? Math.Max(0, untilEnd + Tuning.CooldownSeconds) : 0);
             }
         }
-        internal static void Settle(SimulationContext c, Entity ball, MarbleContact contact)
+
+        internal void RecordScore(long credited)
         {
-            if (!c.HasProductionFeature(ProductionFeature.Rush) || Active(c) || c.Round.RushCooldownRemaining > 0 ||
-                (contact.Kind != MarbleContactKind.Drain && contact.RushDisabled)) return;
-            var rush = c.Manager.GetComponentData<MarbleRush>(ball);
-            double amount = contact.Kind == MarbleContactKind.Drain ? rush.Contribution
-                : rush.HasScoreContribution ? rush.ScoreContribution : rush.Contribution * 1.5;
-            var round = c.Round;
-            round.RushMeter = Math.Max(0, Math.Min(Threshold, round.RushMeter + amount));
-            if (round.RushMeter >= Threshold)
+            if (credited <= 0 || state != RushState.Accumulating || !Enabled || !context.IsRunning) return;
+            double now = context.Round.Time;
+            Expire(now);
+            score += credited;
+            if (score < Tuning.ScoreThreshold)
             {
-                round.RushMeter = 0;
-                round.RushRemaining = Duration + rush.DurationBonus;
-                round.RushDuration = round.RushRemaining;
-                c.Round = round;
-                c.RoundFlow.Request(RoundTransitionReason.RushStarted);
+                credits.Enqueue((now + Tuning.ScoreWindowSeconds, credited));
+                ProgressChanged?.Invoke(Snapshot);
                 return;
             }
-            c.Round = round;
+
+            startedAt = now;
+            spawned = 0;
+            credits.Clear();
+            score = 0;
+            // A late score or wheel draw can reopen supply during draining. Give the
+            // last drop the same time to settle as the last player shot.
+            var round = context.Round;
+            if (round.Phase == (byte)RoundPhase.Draining)
+            {
+                round.DrainStartedAt = now + Tuning.DurationSeconds;
+                context.Round = round;
+            }
+            ChangeState(RushState.Active);
+            ProgressChanged?.Invoke(Snapshot);
+        }
+
+        internal void Tick()
+        {
+            if (!Enabled) return;
+            double now = context.Round.Time;
+            if (state == RushState.Accumulating)
+            {
+                Expire(now);
+                return;
+            }
+
+            // Anchor both deadlines to activation, so even a step spanning a boundary
+            // consumes exactly the elapsed simulation time. Retry blocked slots only while active.
+            double elapsed = now - startedAt;
+            if (state == RushState.Active)
+            {
+                int due = (int)Math.Floor(Math.Min(elapsed + Epsilon, Tuning.DurationSeconds) * Tuning.SpawnRate + 1e-7);
+                while (spawned < due && ContentSpawnSystem.TryDrop(context, context.RushShell)) spawned++;
+                if (elapsed + Epsilon < Tuning.DurationSeconds) return;
+                ChangeState(RushState.Cooldown);
+            }
+            if (elapsed + Epsilon >= Tuning.DurationSeconds + Tuning.CooldownSeconds)
+                ChangeState(RushState.Accumulating);
+        }
+
+        private void Expire(double now)
+        {
+            long before = score;
+            while (credits.Count != 0 && credits.Peek().Expires <= now + Epsilon)
+                score -= credits.Dequeue().Points;
+            if (score != before) ProgressChanged?.Invoke(Snapshot);
+        }
+
+        private void ChangeState(RushState next)
+        {
+            if (next == state) return;
+            var previous = state;
+            state = next;
+            StateChanged?.Invoke(previous, Snapshot);
+        }
+
+        internal void Shutdown()
+        {
+            StateChanged = null;
+            ProgressChanged = null;
+            Reset();
+        }
+
+        internal void Reset()
+        {
+            bool hadScore = score != 0;
+            score = 0;
+            credits.Clear();
+            spawned = 0;
+            startedAt = 0;
+            ChangeState(RushState.Accumulating);
+            if (hadScore) ProgressChanged?.Invoke(Snapshot);
         }
     }
 }

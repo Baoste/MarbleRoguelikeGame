@@ -5,7 +5,7 @@ namespace MarblesECS
     public enum RoundTransitionReason : byte
     {
         None, SessionStarted, DayStarted, RoundStarted, SupplyExhausted, FiringEnded, CashOut,
-        BloodRestored, MarbleRefunded, RushStarted, RoundSettled, SaveDeferred, ProgressSaved,
+        BloodRestored, MarbleRefunded, RoundSettled, SaveDeferred, ProgressSaved,
         CheckpointRestored, ChapterRestored
     }
 }

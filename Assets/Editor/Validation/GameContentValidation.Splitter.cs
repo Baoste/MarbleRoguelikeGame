@@ -51,7 +51,7 @@ namespace MarblesECS.Editor
                     f.Step(children.Select(k => f.Hit(k, device)).ToArray());
                     Check(f.C.Marbles.Count == 3, "returning children cannot split again at their source");
                     Near(wear == -1 ? -1 : wear - 1, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "complete batch spends one use; self returns are free");
-                    f.Step(children.Select(k => new MarbleContact { Key = k, TargetId = 700, Kind = MarbleContactKind.Score, Multiplier = 1, RushDisabled = true }).ToArray());
+                    f.Step(children.Select(k => new MarbleContact { Key = k, TargetId = 700, Kind = MarbleContactKind.Score, Multiplier = 1 }).ToArray());
                     Near(31.5, f.C.Round.Score + f.C.Round.FractionalScore, "value and apportioned flat bonuses settle with the inherited factor");
                 }
             using (var f = new Fixture())

@@ -512,7 +512,7 @@ namespace MarblesECS.Tests
                 Simulation.DeviceBroken += item => Broken.Add(item.InstanceId);
                 var exit = Node("Score exit", new Vector3(0, .24f, -6));
                 var zone = exit.AddComponent<MarbleZone>();
-                zone.RushEnabled = zone.ScoreStackEnabled = false;
+                zone.ScoreStackEnabled = false;
                 exit.AddComponent<BoxCollider>().isTrigger = true;
             }
 

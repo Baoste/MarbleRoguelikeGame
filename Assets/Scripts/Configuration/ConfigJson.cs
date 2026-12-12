@@ -6,12 +6,14 @@ using System.Text;
 namespace MarblesECS
 {
     // A bounded JSON reader: rejects duplicate fields, malformed numbers and trailing input.
-    internal sealed class ConfigJson
+    public sealed class ConfigJson
     {
         private readonly string text;
         private int position;
         private ConfigJson(string text) { this.text = text; }
 
+        public static bool ReadBool(string text, string path, string key, bool fallback = false) =>
+            Read(text, path).Bool(key, fallback);
 
         internal static ConfigFields Read(string text, string path)
         {

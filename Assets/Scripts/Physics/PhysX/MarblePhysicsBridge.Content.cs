@@ -196,7 +196,7 @@ namespace MarblesECS.PhysX
             {
                 var collider = pinHits[i].collider;
                 var pin = collider.GetComponentInParent<MarblePin>();
-                if (pin == null || !pin.enabled || pin.ScoreMultiplier != 1 || pin.RushChanceAdd != 0 || collider.GetComponentInParent<DeviceBody>() != null) continue;
+                if (pin == null || !pin.enabled || pin.ScoreMultiplier != 1 || collider.GetComponentInParent<DeviceBody>() != null) continue;
                 int id = collider.GetInstanceID(); nearbyPiercePins.Add(id);
                 if (!view.PierceAttempts.Add(id) || view.IgnoredPins.Contains(collider)) continue;
                 bool useCount = view.Settings.PierceCount > 0;
@@ -259,7 +259,7 @@ namespace MarblesECS.PhysX
             foreach (var root in scene.GetRootGameObjects())
                 foreach (var pin in root.GetComponentsInChildren<MarblePin>())
                 {
-                    if (pin.ScoreMultiplier != 1 || pin.RushChanceAdd != 0 || pin.GetComponentInParent<DeviceBody>() != null) continue;
+                    if (pin.ScoreMultiplier != 1 || pin.GetComponentInParent<DeviceBody>() != null) continue;
                     Vector3 offset = Vector3.ProjectOnPlane(pin.transform.position - pose.Position, pose.Up);
                     float z = Vector3.Dot(offset, pose.Forward), x = Vector3.Dot(offset, Vector3.Cross(pose.Up, pose.Forward));
                     foreach (var collider in pin.GetComponentsInChildren<Collider>())

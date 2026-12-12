@@ -101,7 +101,7 @@ namespace MarblesECS.Tests
 
         private static MachineSlot[] HeavyDeclottingLayout() => new[]
         {
-            Slot(9036, 1.75f, 1.08f), Slot(9035, 1.08f, .06f), Slot(9034, .40f, .68f),
+            Slot(9036, 1.70f, 1.20f), Slot(9035, 1.08f, .06f), Slot(9034, .40f, .68f),
             Slot(9034, -1.55f, 1f), Slot(9034, .35f, -.55f), Slot(9034, -.83f, -.22f)
         };
 

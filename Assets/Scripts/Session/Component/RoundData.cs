@@ -19,9 +19,8 @@ namespace MarblesECS
         public byte Phase;
         // The run's only random stream: starters, shop, device effects and settlement share it.
         public uint RandomState;
-        public long RushEndTick;
-        public double RushRemaining, RushMeter, FractionalScore, FractionalPendingScore;
-        public double RushDuration, RushCooldownRemaining;
+        public double FractionalScore, FractionalPendingScore;
+        public double WheelRushPool;
         public long ScoreStackCount;
         public double ScoreStackExpiresAt;
         public double ScoreStackWindowSeconds;

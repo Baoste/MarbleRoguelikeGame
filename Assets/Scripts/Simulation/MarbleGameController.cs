@@ -38,6 +38,12 @@ namespace MarblesECS.PhysX
         public Transform[] PlacementObstacleRoots = Array.Empty<Transform>();
 
         public bool Paused { get; private set; }
+        // Input capture by an overlay is independent of simulation time and pause ownership.
+        public static bool GameplayInputBlocked { get; set; }
+        private bool inputSuppressed;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetInputCapture() => GameplayInputBlocked = false;
         public bool RequiresRestart { get; private set; }
         public bool IsReady => simulation != null && simulation.IsAlive;
         public GamblingWheelSnapshot GamblingWheel => !IsReady ? default : simulation.GamblingWheel;
@@ -64,11 +70,11 @@ namespace MarblesECS.PhysX
 
         public void SetFireHeld(bool held)
         {
-            externalFireHeld = held && !ProductionToolBlocksFiring;
+            externalFireHeld = held && !GameplayInputBlocked && !ProductionToolBlocksFiring;
             UpdateFireInput();
         }
 
-        public void FireOnce() { if (simulation != null && !Paused && !ProductionToolBlocksFiring) simulation.FireOnce(); }
+        public void FireOnce() { if (simulation != null && !GameplayInputBlocked && !Paused && !ProductionToolBlocksFiring) simulation.FireOnce(); }
         public bool TryActivateDevice(int instanceId) => IsReady && !Paused && !ProductionToolCapturesInput &&
             simulation.TryActivateDevice(instanceId);
         public bool TryActivateDevice(Ray ray) => IsReady && !Paused && !ProductionToolCapturesInput && bridge != null &&
@@ -109,6 +115,18 @@ namespace MarblesECS.PhysX
             if (!IsReady)
                 return;
 
+            if (GameplayInputBlocked)
+            {
+                if (!inputSuppressed)
+                {
+                    CancelProductionTool();
+                    externalFireHeld = submittedFireHeld = false;
+                    simulation.ClearFireInput();
+                    inputSuppressed = true;
+                }
+                return;
+            }
+            inputSuppressed = false;
             if (waitForToolFireRelease && !SpaceHeld()) waitForToolFireRelease = false;
             bool canFire = !Paused && !ProductionToolBlocksFiring &&
                 simulation.ProductionCommandsAvailable && simulation.Snapshot.Phase == RoundPhase.Playing;
@@ -146,6 +164,7 @@ namespace MarblesECS.PhysX
 
         private void OnDisable()
         {
+            simulation?.CancelMarbleRequest("控制器已停用。");
             CancelProductionTool();
             devicePresentation?.SetImpactFeedbackActive(false);
             SuspendFloatingText();

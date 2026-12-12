@@ -4,6 +4,22 @@ namespace MarblesECS
 {
     internal static class PlayerBloodSystem
     {
+        internal static bool TrySet(SimulationContext c, float blood)
+        {
+            if (!MarbleRules.IsFinite(blood) || blood < 0 || blood > c.BloodCapacity || !c.IsRunning ||
+                c.Round.SettlementComplete || c.Round.CashoutRequested) return false;
+            var player = c.Player;
+            if (blood > player.Blood) Restore(c, (double)blood - player.Blood);
+            else
+            {
+                player.Blood = blood;
+                c.Player = player;
+            }
+            return true;
+        }
+
+        internal static double ShotCost(SimulationContext c, double cost) => c.FreeShots ? 0 : cost;
+
         internal static void SpendOnLaunch(SimulationContext c, double cost)
         {
             if (cost == 0) return;

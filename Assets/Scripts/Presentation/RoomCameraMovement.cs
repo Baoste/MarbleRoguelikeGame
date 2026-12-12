@@ -31,7 +31,7 @@ namespace MarblesECS.Presentation
         private void Update()
         {
 #if ENABLE_LEGACY_INPUT_MANAGER
-            if (!CanMove) return;
+            if (!CanMove || MarblesECS.PhysX.MarbleGameController.GameplayInputBlocked) return;
             if (Input.GetMouseButton(1))
             {
                 yaw += Input.GetAxisRaw("Mouse X") * lookSensitivity;

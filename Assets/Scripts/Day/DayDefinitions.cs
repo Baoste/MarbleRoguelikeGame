@@ -39,11 +39,13 @@ namespace MarblesECS
         public string SequenceId { get; }
         public IReadOnlyList<DayDefinition> Days { get; }
         public DeviceUnlockCatalog DeviceUnlocks { get; }
+        internal IReadOnlyDictionary<string, MarbleShell> MarbleTypes { get; }
         public bool IsConfigured => Days.Count != 0;
         internal IReadOnlyList<DayRuleDefinition> CampaignRules { get; }
 
         internal DayCampaignDefinition(int schemaVersion, string id, long startingCompanyScrip,
-            DayDefinition[] days, DayRuleDefinition[] campaignRules, DeviceUnlockCatalog deviceUnlocks = null)
+            DayDefinition[] days, DayRuleDefinition[] campaignRules, DeviceUnlockCatalog deviceUnlocks = null,
+            IReadOnlyDictionary<string, MarbleShell> marbleTypes = null)
         {
             if (days.Any(day => day.EmployeeQualificationOnClear && (deviceUnlocks == null || day != days[days.Length - 1])))
                 throw new ArgumentException("employeeQualificationOnClear requires the final day of a chapter with saved device permissions.");
@@ -53,11 +55,12 @@ namespace MarblesECS
             Days = Array.AsReadOnly(days);
             CampaignRules = Array.AsReadOnly(campaignRules);
             DeviceUnlocks = deviceUnlocks;
+            MarbleTypes = marbleTypes ?? new Dictionary<string, MarbleShell>();
         }
 
         public DayCampaignDefinition WithDays(params DayDefinition[] days) =>
             new DayCampaignDefinition(SchemaVersion, SequenceId, StartingCompanyScrip, days.ToArray(),
-                CampaignRules.ToArray(), DeviceUnlocks);
+                CampaignRules.ToArray(), DeviceUnlocks, MarbleTypes);
 
         internal int IndexOfDay(string id)
         {

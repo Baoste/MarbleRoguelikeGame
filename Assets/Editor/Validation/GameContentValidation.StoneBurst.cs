@@ -56,7 +56,7 @@ namespace MarblesECS.Editor
                 f.Step(f.Hit(key, device));
                 Check(f.Simulation.GetDeviceStatus(device.InstanceId).Contains("4/8"), "trigger-only contacts do not charge");
                 // Independent new balls settle using their configured value, not the triggering ball's multiplier.
-                f.Step(new MarbleContact { Key = children[1], Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1, RushDisabled = true });
+                f.Step(new MarbleContact { Key = children[1], Kind = MarbleContactKind.Score, TargetId = 10, Multiplier = 1 });
                 Near(1, f.C.Round.Score, "generated ball settles for its own value");
                 var round = f.C.Round; round.Phase = (byte)RoundPhase.Build; f.C.Round = round; f.Simulation.BeginRound(); f.Step();
                 Check(f.C.Marbles.Count == 0 && f.Simulation.GetDeviceStatus(device.InstanceId).Contains("0/8"), "new round clears generated balls, charge and cooldown");

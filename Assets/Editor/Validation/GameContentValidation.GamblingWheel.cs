@@ -86,7 +86,7 @@ namespace MarblesECS.Editor
                 f.Step(contact, contact);
                 Near(61.5, f.Simulation.GamblingWheel.PoolValue, "entry includes value, zone, device and score-stack multipliers");
                 Near(1, f.Simulation.GamblingWheel.BallCount, "duplicate terminal contacts count once");
-                Near(3, f.C.Round.RushMeter, "gambling entry still deposits RUSH at 1.5x");
+                Near(0, f.Simulation.Rush.CurrentScore, "pending entries do not count before payout");
                 var second = f.Launch();
                 f.Step(new MarbleContact { Key = second, TargetId = 10, Kind = MarbleContactKind.RandomScore, Multiplier = 1 });
                 Near(2, f.Simulation.GamblingWheel.BallCount, "different gambling zones share one pool");

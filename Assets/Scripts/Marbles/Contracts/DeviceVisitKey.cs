@@ -16,7 +16,7 @@ namespace MarblesECS
         {
             if (contact.Kind == MarbleContactKind.Device) return ForDevice(contact.DeviceInstanceId);
             bool pin = contact.IsPin || contact.Kind == MarbleContactKind.Pin ||
-                contact.Kind == MarbleContactKind.RushPin || contact.Kind == MarbleContactKind.Pierced;
+                contact.Kind == MarbleContactKind.Pierced;
             return new ContactTargetKey(pin ? Source.Pin : Source.Zone, contact.TargetId);
         }
 

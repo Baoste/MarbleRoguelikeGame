@@ -7,6 +7,63 @@ namespace MarblesECS
 {
     internal static class ContentSpawnSystem
     {
+        // Use ordinary baseline attributes, independently of the next daily batch and launcher flow.
+        internal static bool TryDrop(SimulationContext c, MarbleShell shell)
+        {
+            if (c.Round.ActiveMarbleCount >= c.Tuning.MaxActiveMarbles) return false;
+            var spawn = AttributeRuntime.Enabled(c) ? AttributeRuntime.Prepare(c, 0, useSupply: false) : null;
+            var basis = spawn?.Quote ?? MarbleRules.Quote(c.Tuning, 0);
+            var quote = new ShotQuote(0, 0, basis.Radius, basis.Mass, basis.BaseValue, basis.LauncherMultiplier);
+            if (spawn != null)
+            {
+                spawn.Quote = quote;
+                spawn.Count = 1;
+                spawn.Shell = shell;
+                spawn.IsRushSource = true;
+            }
+
+            // Spread retries across the full width without consuming more random samples for collisions.
+            var round = c.Round;
+            double sample = MarbleRules.NextRandom(ref round.RandomState);
+            c.Round = round;
+            const int attempts = 8;
+            for (int i = 0; i < attempts; i++)
+            {
+                float x = (float)((sample + (double)i / attempts) % 1);
+                Vector3 position;
+                bool valid = c.Physics is IMarbleDropSurface surface
+                    ? surface.TryGetDropPosition(quote.Radius, x, out position)
+                    : PhysX.BoardPlacementSurface.TryDefaultDrop(quote.Radius, x, out position);
+                if (!valid) return false;
+                if (spawn == null)
+                {
+                    if (LaunchSystem.TryCreate(c, quote, position, Quaternion.identity, Vector3.zero, shell, true)) return true;
+                }
+                else if (Create(c, spawn, position, Quaternion.identity, Vector3.zero, out var entity))
+                {
+                    MarbleAppearanceSystem.Spawn(c, entity);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // An independent marble inherits launch attributes but reserves no original supply.
+        internal static bool TryLaunchExtra(SimulationContext c, MarbleShell shell, Vector3 position, Quaternion rotation)
+        {
+            if (c.Round.ActiveMarbleCount >= c.Tuning.MaxActiveMarbles) return false;
+            var spawn = AttributeRuntime.Prepare(c, c.Launcher.Flow);
+            spawn.Shell = shell;
+            spawn.IsRushSource = shell.Type.Equals(c.RushShell.Type);
+            spawn.Count = 1;
+            var quote = spawn.Quote;
+            spawn.Quote = new ShotQuote(0, 0, quote.Radius, quote.Mass, quote.BaseValue, quote.LauncherMultiplier);
+            var velocity = rotation * Vector3.down * (float)spawn.Values[(int)GameAttribute.BALL_LAUNCH_SPEED];
+            if (!Create(c, spawn, position, rotation, velocity, out var entity)) return false;
+            MarbleAppearanceSystem.Spawn(c, entity);
+            return true;
+        }
+
         internal static void Launch(SimulationContext c, Vector3 position, Quaternion rotation)
         {
             var round = c.Round;
@@ -14,7 +71,7 @@ namespace MarblesECS
             if (round.Phase != (byte)RoundPhase.Playing) return;
             if (c.HasMarbleSupply && round.OriginalMarblesLaunched >= c.OriginalMarbleSupply.Length) return;
             var spawn = AttributeRuntime.Prepare(c, launcher.Flow);
-            double cost = RushSystem.ShotCost(c, spawn.Count * spawn.Quote.Cost);
+            double cost = PlayerBloodSystem.ShotCost(c, spawn.Count * spawn.Quote.Cost);
             if (round.ActiveMarbleCount + spawn.Count > c.Tuning.MaxActiveMarbles || c.Player.Blood < cost) return;
             var created = new List<Entity>();
             bool committed = false;
@@ -51,13 +108,13 @@ namespace MarblesECS
             int pendingCredit = replacementCredit > 0 ? PendingCount(c) : 0;
             if (c.Round.ActiveMarbleCount - pendingCredit >= c.Tuning.MaxActiveMarbles + replacementCredit) return false;
             var key = new MarbleKey(c.Round.RoundId, checked(++c.NextSpawnSequence));
-            Entity candidate = MarbleFactory.Create(c, key, spawn.Quote);
+            Entity candidate = MarbleFactory.Create(c, key, spawn.Quote, spawn.IsRushSource);
             bool committed = false;
             try
             {
                 AttributeRuntime.Initialize(c, candidate, spawn.Values);
                 var features = spawn.Features;
-                if (features.Family == 0) { features.Family = key.Sequence; features.RefundBlood = (float)RushSystem.ShotCost(c, spawn.Quote.Cost); features.BirthTick = c.Round.Tick; }
+                if (features.Family == 0) { features.Family = key.Sequence; features.RefundBlood = (float)PlayerBloodSystem.ShotCost(c, spawn.Quote.Cost); features.BirthTick = c.Round.Tick; }
                 c.Manager.AddComponentData(candidate, features);
                 c.Manager.SetComponentData(candidate, spawn.Shell);
                 if (spawn.PassiveBounce.HasValue) c.Manager.AddComponentData(candidate, spawn.PassiveBounce.Value);
@@ -142,7 +199,7 @@ namespace MarblesECS
             var effectCopy = c.Manager.GetBuffer<AttributeModifierData>(parent).ToNativeArray(Unity.Collections.Allocator.Temp);
             var modifierCopy = c.Manager.GetBuffer<MarbleModifier>(parent).ToNativeArray(Unity.Collections.Allocator.Temp);
             var parentScore = c.Manager.GetComponentData<MarbleScore>(parent);
-            var parentRush = c.Manager.GetComponentData<MarbleRush>(parent);
+            spawn.IsRushSource = origin.IsRushSource;
             long expiry = c.Manager.GetComponentData<Lifetime>(parent).ExpireTick;
             bool success = false;
             try
@@ -160,7 +217,6 @@ namespace MarblesECS
                     c.Manager.GetBuffer<DeviceCopySource>(child).CopyFrom(copySources);
                     c.Manager.GetBuffer<VisitedDeviceData>(child).CopyFrom(legacyVisits);
                     c.Manager.GetBuffer<MarbleModifier>(child).CopyFrom(modifierCopy);
-                    c.Manager.SetComponentData(child, parentRush);
                     MarbleAppearanceSystem.Copy(c, parent, child);
                     var childScore = parentScore;
                     childScore.BaseScore = values[(int)GameAttribute.BALL_BASE_VALUE];

@@ -45,7 +45,7 @@ flowchart LR
 
 每次尝试运行一个生产回合。`CampaignSettlementSystem` 用该回合最终分数判定是否达成 `targetScore`。主动拨动开关会停止供血并进入排空。独立机台及版本 2 Day 可以使用实例库存。装置出售按实付血肉残料计算返还，每日达标奖励由外层结算发放公司工票。
 
-`defaultProductionFeatures` 启用整段序列共用的功能，各日可以通过 `productionFeatures` 增设功能。第一章七天关闭 RUSH 和转盘。各日原珠总量取自 `marbleSupply` 的 `count` 合计，发射提交累加原珠产量，排空后按 `targetScore` 和 `successRequirements` 判定。
+`defaultProductionFeatures` 启用整段序列共用的功能，各日可以通过 `productionFeatures` 增设功能。第一章 Day0 关闭 RUSH，Day1 至 Day6 启用 RUSH，七天都关闭转盘。各日原珠总量取自 `marbleSupply` 的 `count` 合计，发射提交累加原珠产量，排空后按 `targetScore` 和 `successRequirements` 判定。
 
 适配器在现有 `BeginRound`、`CashOut` 和完整的 `AfterPhysics` 边界取结果。`SettlementComplete` 首次生效时发布 `RoundSettled`。若同一步进入排空并完成结算，先发 `DrainingEntered`，再发 `RoundSettled`。`Won` 和 `Lost` 分别触发 `ProductionSucceeded` 和 `ProductionFailed`。外层发射和布置命令只在无待处理生命周期的 Production 阶段可用。
 
@@ -80,7 +80,9 @@ Morning Prep 属于 `WakeUp`。ECS 保存晨间目标的完成记录，剩余目
 
 跨日准备集中在 `PrepareDayProduction`。该入口补血、读取目标和残料初始值，重置当天选择、临时权限和货架。永久权限和公司工票随 Campaign 跨日保留。失败时 `DayCheckpoint` 恢复生产基线，保留晨间已确认的选择、权限、工票变化和货架，并回到本次进入生产时的随机状态。版本 2 的夹具仍采用原购买前检查点。`IMarbleBoardLayoutPhysics` 在捕获当天基线前投影配置盘面，重试复用当日盘面并通过物理检查点恢复破钉状态。
 
-第一章的 `chapter-campaign.json` 位于 `Application.persistentDataPath/Chapters/`。首次成功购买或通关创建版本 1 存档。购买保存当日晨间入口，通关保存下一日晨间入口，终章通关保存 `ChapterCompleted`。每次提交先写同目录临时文件并冲刷到磁盘，再原子替换。写入失败时保留上一版记录，购买可在终端重试，通关可在机台按 E 重试保存。
+第一章的 `chapter-campaign.json` 位于 `Application.persistentDataPath/Chapters/`。当前写入版本 2，兼容读取版本 1。购买保留当前恢复入口，通关保存后续首个未通关日期的晨间入口，后续日期均已通关时保存 `ChapterCompleted`。每次提交先写同目录临时文件并冲刷到磁盘，再原子替换。写入失败时保留上一版记录，购买可在终端重试，通关可在机台按 E 重试保存。
+
+[调试控制台](DebugConsole.md) 的跳日、重启和批量授权共用正式存档。跳日和重启通过 `BeginReset` 开始一次新的状态生命周期，即使当前已在晨间，也会先执行退出并等待异步事件排空，再由 `Commit` 恢复检查点或准备目标日期。重新进入已通关日期或已获正式员工资格的章节时，使用 `ReplayMorning` 保留通关和资格记录。每个日期仅首次通关发放工票。
 
 ## 文件索引
 

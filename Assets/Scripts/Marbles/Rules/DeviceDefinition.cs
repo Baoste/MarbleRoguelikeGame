@@ -14,7 +14,6 @@ namespace MarblesECS
         public int Durability = 20;
         public float Bounce;
         public double ScoreMultiplier = 1;
-        public double RushChanceAdd;
         // Runtime-only geometry from the package's placement SphereCollider; never serialized as business data.
         public float PlacementRadius { get; private set; }
         public float PlacementOffsetX { get; private set; }
@@ -22,7 +21,6 @@ namespace MarblesECS
         public float PlacementOffsetZ { get; private set; }
         public int StartingCount;
         public int PurchaseQuantity = 1;
-        public bool RushCategory;
         public string LinkGroup;
         public float GroupClearance = .01f;
         // Historical category retained for offline balance reports; never dispatches device behaviour.
@@ -67,7 +65,6 @@ namespace MarblesECS
             BalanceGuard.Range(PurchaseQuantity, 1, 20, nameof(PurchaseQuantity));
             BalanceGuard.Range(GroupClearance, 0, 1, nameof(GroupClearance));
             BalanceGuard.Range(Bounce, 0, 1, nameof(Bounce));
-            BalanceGuard.Range(RushChanceAdd, 0, 1, nameof(RushChanceAdd));
             BalanceGuard.Range(Cooldown, 0, 60, nameof(Cooldown));
             BalanceGuard.Range(Range, 0.01, 100, nameof(Range));
             BalanceGuard.Range(Strength, 0, 1000, nameof(Strength));

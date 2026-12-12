@@ -72,7 +72,7 @@ namespace MarblesECS
                 RemainingDurability = remaining,
                 CompletingEffect = remaining == 0 && item.Placed &&
                     DeviceDurabilitySystem.HasPendingEffect(context, entity, item.InstanceId),
-                ScoreMultiplier = definition.ScoreMultiplier, RushChanceAdd = definition.RushChanceAdd,
+                ScoreMultiplier = definition.ScoreMultiplier,
                 Kind = definition.Kind, Description = definition.Description, RotationLocked = definition.RotationLocked,
                 Angle = definition.ResolvePlacementAngle(item.Angle),
                 PairId = item.PairId, Range = definition.Range * (context.Content?.CentimetersToUnits ?? .01f) / .01f, Strength = definition.Strength

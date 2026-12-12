@@ -455,12 +455,6 @@ namespace MarblesECS.Editor
             uint runSeed = game.LastRunRandomSeed;
             Check(runSeed != 0 && game.GetOwnedDevices().Length == 0,
                 "Restoring the seed option still starts with empty inventory");
-            var library = UnityEngine.Object.FindObjectsOfType<ItemLibraryUI>().Single(l => l.Controller == game);
-            var libraryCheck = ItemLibraryValidation.Validate(library, message => Report.Add(message));
-            try { while (libraryCheck.MoveNext()) yield return null; }
-            finally { (libraryCheck as IDisposable)?.Dispose(); }
-            Check(!library.InputBlocked && !game.Paused && rig.Placement.enabled,
-                "Item-library subvalidation restores playable input");
             Check(rig.LeverPivot, "Physical lever pivot is assigned");
             wait = Wait(.4);
             while (wait.MoveNext()) yield return null;

@@ -14,7 +14,7 @@ namespace MarblesECS.Session.States
             if (waitingForSave) round.SettlementComplete = false;
             else
             {
-                round.DrainStartedAt = round.Time;
+                round.DrainStartedAt = round.Time + context.Rush.Snapshot.RemainingDuration;
                 if (reason == RoundTransitionReason.CashOut) round.CashoutRequested = true;
                 context.ClearFireInput();
             }
@@ -33,12 +33,17 @@ namespace MarblesECS.Session.States
             if (round.SettlementComplete) return null;
             if (signal == RoundTransitionReason.None)
             {
-                if (round.ActiveMarbleCount != 0) return null;
+                if (round.ActiveMarbleCount != 0 || context.Rush.IsActive) return null;
+                // A final wheel payout can start a burst even after the last original leaves.
+                GamblingWheelSystem.Draw(context);
+                if (context.Rush.IsActive) return null;
                 return new(RoundFlowSystem.Settle(context), RoundTransitionReason.RoundSettled);
             }
 
-            if (round.CashoutRequested || context.HasMarbleSupply) return null;
-            if (signal == RoundTransitionReason.RushStarted || signal == RoundTransitionReason.MarbleRefunded ||
+            if (round.CashoutRequested) return null;
+            if (context.HasMarbleSupply && (round.OriginalMarblesLaunched >= context.OriginalMarbleSupply.Length ||
+                signal != RoundTransitionReason.BloodRestored)) return null;
+            if (signal == RoundTransitionReason.MarbleRefunded ||
                 (signal == RoundTransitionReason.BloodRestored && RoundFlowSystem.CanAffordShot(context)))
                 return new(RoundPhase.Playing, signal);
             return null;

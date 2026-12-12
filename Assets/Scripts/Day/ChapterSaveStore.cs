@@ -14,6 +14,7 @@ namespace MarblesECS
     {
         internal const int CurrentVersion = 2;
         internal const string Morning = "Morning";
+        internal const string ReplayMorning = "ReplayMorning";
         internal const string Completed = "ChapterCompleted";
 
         [Serializable]
@@ -55,20 +56,39 @@ namespace MarblesECS
             return updated;
         }
 
+        internal ChapterSaveData WithMorning(string targetId, uint random)
+        {
+            var updated = NextRevision();
+            updated.dayId = targetId;
+            updated.recoveryEntry = formalEmployee || clears.Any(clear => clear.dayId == targetId)
+                ? ReplayMorning : Morning;
+            updated.randomState = random;
+            return updated;
+        }
+
+        internal ChapterSaveData WithDeviceGrants(IEnumerable<uint> ids)
+        {
+            var updated = NextRevision();
+            updated.fixedDeviceIds = fixedDeviceIds.Union(ids.Except(purchasedDeviceIds)).ToArray();
+            return updated;
+        }
+
         internal ChapterSaveData WithClear(DayDefinition day, DayDefinition nextDay, uint random,
             IEnumerable<uint> fixedUnlocks)
         {
-            var updated = NextRevision();
-            updated.companyScripBalance = MarbleRules.AddScore(companyScripBalance, day.ClearCompanyScripReward,
-                CampaignWalletSystem.MaxBalance);
-            updated.clears = clears.Append(new DayClear
+            var updated = WithDeviceGrants(fixedUnlocks);
+            if (!clears.Any(clear => clear.dayId == day.DayId))
             {
-                dayId = day.DayId,
-                companyScripAwarded = updated.companyScripBalance - companyScripBalance
-            }).ToArray();
-            updated.fixedDeviceIds = fixedDeviceIds.Union(fixedUnlocks.Except(purchasedDeviceIds)).ToArray();
+                updated.companyScripBalance = MarbleRules.AddScore(companyScripBalance, day.ClearCompanyScripReward,
+                    CampaignWalletSystem.MaxBalance);
+                updated.clears = clears.Append(new DayClear
+                {
+                    dayId = day.DayId,
+                    companyScripAwarded = updated.companyScripBalance - companyScripBalance
+                }).ToArray();
+            }
             updated.dayId = nextDay?.DayId ?? day.DayId;
-            updated.recoveryEntry = nextDay == null ? Completed : Morning;
+            updated.recoveryEntry = nextDay == null ? Completed : formalEmployee ? ReplayMorning : Morning;
             if (nextDay == null && day.EmployeeQualificationOnClear)
                 updated.formalEmployee = updated.chapterTwoUnlocked = true;
             updated.randomState = random;
@@ -120,15 +140,17 @@ namespace MarblesECS
                     companyScripAwarded = ReadInteger(clear, "companyScripAwarded", CampaignWalletSystem.MaxBalance)
                 };
             }
-            if ((save.recoveryEntry != Morning && save.recoveryEntry != Completed) ||
-                (save.recoveryEntry == Completed) != clearedDays.Contains(save.dayId)) throw record.Error("recoveryEntry");
+            bool replay = save.recoveryEntry == ReplayMorning && version == CurrentVersion;
+            if (!replay && ((save.recoveryEntry != Morning && save.recoveryEntry != Completed) ||
+                (save.recoveryEntry == Completed) != clearedDays.Contains(save.dayId))) throw record.Error("recoveryEntry");
             if (version == CurrentVersion)
             {
                 if (!record.Has("formalEmployee") || !record.Has("chapterTwoUnlocked"))
                     throw record.Error("formalEmployee / chapterTwoUnlocked");
                 save.formalEmployee = record.Bool("formalEmployee", false);
                 save.chapterTwoUnlocked = record.Bool("chapterTwoUnlocked", false);
-                if (save.formalEmployee != save.chapterTwoUnlocked || (save.formalEmployee && save.recoveryEntry != Completed))
+                if (replay && !save.formalEmployee && !clearedDays.Contains(save.dayId)) throw record.Error("recoveryEntry");
+                if (save.formalEmployee != save.chapterTwoUnlocked || (save.formalEmployee && save.recoveryEntry != Completed && !replay))
                     throw record.Error("formalEmployee / chapterTwoUnlocked (requires a completed chapter)");
             }
             return save;
