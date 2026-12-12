@@ -103,6 +103,7 @@ namespace MarblesECS.PhysX
 
         private void AfterDayBoardRestore()
         {
+            ClearStains();
             SyncLauncherTransform();
         }
     }

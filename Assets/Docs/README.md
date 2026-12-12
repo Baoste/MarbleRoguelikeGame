@@ -44,6 +44,24 @@ Unity **2022.3.62f3c1 + Entities 1.0.11 + URP 14.0.12** 的三维弹珠游戏，
 
 字段说明见 [数值表说明](Balance.md) 和 [每日内容制作指南](DayFramework_Content_Guide.md)。
 
+## 盘面血迹
+
+在 `Scenes/TestScene.unity` 选中 **GameController → Marble Game Controller → Blood Stains**，Play 中也可调节。所有血珠共用这组表现参数。
+
+| 参数 | 默认值 | 调节效果 |
+|---|---:|---|
+| Max Opacity | 0.58 | 限制最浓处的着色比例。血珠或数字不够清晰时优先调低，现有血迹立即生效 |
+| Blood Color | #78151D | 调整血迹基色，保留盘面纹理和原有光照 |
+| Brush Width | 0.35 | 新血迹宽度占珠径的比例 |
+| Deposit Strength | 0.12 | 调整每段移动的沉积量。降低后需要更多次滚过才会变深 |
+| Width Variation / Edge Noise | 0.20 / 0.14 | 分别调整新血迹的宽度起伏和边缘细节 |
+| Brush Wetness / Wet Smoothness | 1 / 0.90 | 前者调整新血迹写入的湿润度，后者控制液膜反光的锐度 |
+| Mask Resolution | 1024 | 遮罩长边像素数。修改后按盘面比例重建空白遮罩 |
+
+回收血珠或进入 RUSH 时保留血迹。新生产日、同日重试和独立机台重开时由 `MarbleGameController.ClearStains()` 清空。关闭 **Enabled** 会恢复原材质并释放资源，再次开启从空白盘面开始。
+
+**Board Renderer** 指向主机网格，盘面和外壳共享原始材质。绘制使用碰撞面的局部 Z、X 和梯形边界，采样时还会检查表面高度和朝向。物理子步提供每段的两个端点，表现层在 LateUpdate 批量提交。Profiler 中的 `BloodStains.Draw` 只计入更新遮罩的 GPU 命令。可在 Test Runner 中搜索 `BloodStain` 运行裁剪、浓度、回收和重置验证。
+
 ## 代码结构
 
 | 路径 | 职责 |

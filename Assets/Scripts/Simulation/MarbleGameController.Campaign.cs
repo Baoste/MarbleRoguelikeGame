@@ -30,6 +30,7 @@ namespace MarblesECS.PhysX
         public bool BeginRound()
         {
             if (simulation == null || ProductionToolCapturesInput || !simulation.BeginRound()) return false;
+            if (!simulation.HasDayFlow) ClearStains();
             SyncLauncherTransform();
             accumulator = 0;
             externalFireHeld = submittedFireHeld = false;

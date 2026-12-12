@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using MarblesECS.Presentation;
 using UnityEngine;
 
 namespace MarblesECS.PhysX
@@ -13,6 +14,11 @@ namespace MarblesECS.PhysX
         [Tooltip("Defaults to the device placement root.")]
         public Transform DevicePlacementPlane;
         public float DevicePlaneDistance;
+
+        public BloodStainProfile BloodStains = new BloodStainProfile();
+        private readonly BloodStainSystem stains = new BloodStainSystem();
+
+        public void ClearStains() => stains.ClearStains();
 
         internal Transform DeviceOrigin => DevicePlacementRoot != null ? DevicePlacementRoot :
             (PlacementSurface != null ? PlacementSurface.transform : PhysicsRoot);

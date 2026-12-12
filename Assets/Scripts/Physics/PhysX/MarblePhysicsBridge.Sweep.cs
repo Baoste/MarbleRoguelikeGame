@@ -46,7 +46,8 @@ namespace MarblesECS.PhysX
             {
                 if (view == null || view.Body == null || view.Suspended || !view.gameObject.activeInHierarchy) continue;
                 ReportOverlaps(view, view.PreviousPosition);
-                var displacement = view.Body.position - view.PreviousPosition;
+                var position = view.Body.position;
+                var displacement = position - view.PreviousPosition;
                 float distance = displacement.magnitude;
                 if (distance > 0.00001f)
                 {
@@ -59,6 +60,7 @@ namespace MarblesECS.PhysX
                         Array.Resize(ref sweepHits, checked(sweepHits.Length * 2));
                     } while (true);
                     for (int i = 0; i < count; i++) ReportSensor(view, sweepHits[i].collider);
+                    MarbleSwept?.Invoke(view.Key, view.PreviousPosition, position, view.Radius);
                 }
                 ReportOverlaps(view, view.Body.position);
             }

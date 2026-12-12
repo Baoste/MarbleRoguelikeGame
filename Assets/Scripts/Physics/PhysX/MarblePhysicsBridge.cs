@@ -27,6 +27,9 @@ namespace MarblesECS.PhysX
         // Direct device entries, already deduplicated per marble visit by ReportDevice.
         internal event Action<DeviceBody, MarbleContact> DeviceContacted;
 
+        // Both endpoints belong to the same active body and the same PhysX substep.
+        internal event Action<MarbleKey, Vector3, Vector3, float> MarbleSwept;
+
         public MarblePhysicsBridge(Scene scene, GameObject prefab, PhysicMaterial material, Action<MarbleContact> onContact,
             bool createVisuals = true)
         {
@@ -106,6 +109,7 @@ namespace MarblesECS.PhysX
             recordDeviceEffect = null;
             deviceCallbacks = null;
             DeviceContacted = null;
+            MarbleSwept = null;
             orderedFieldBodies.Invalidate();
             disposed = true;
         }

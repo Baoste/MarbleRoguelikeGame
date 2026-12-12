@@ -35,6 +35,7 @@ namespace MarblesECS.PhysX
         private void Update()
         {
             if (!IsReady) return;
+            stains.BeginFrame(bridge, PlacementSurface, BloodStains);
             if (simulation.HasDayFlow && !RequiresRestart)
             {
                 try { simulation.PumpDayLifecycle(); PublishBloodIfChanged(); }

@@ -1,5 +1,32 @@
 # 验证记录
 
+**2026-12-12 盘面血迹 P0**
+
+Unity 2022.3.62f3c1、URP 14.0.12、D3D11、RTX 4070 SUPER，在项目内隔离副本运行。C# 和两个血迹 Shader 编译通过。[内容校验](../../.utmp/blood-stain-p0-3cb899e/FullContent.log)通过 8,099 条断言。新增 EditMode **2/2**、PlayMode **3/3**。测试覆盖斜边和悬空裁剪、连续笔触、交叉叠加、传送、滞留、对象池复用、回收、RUSH、跨日、重试、开关和分辨率切换。测试中使用 GPU 回读核对遮罩，运行时代码没有回读。
+
+- 同一路径分成 30 和 120 帧，逐像素浓度绝对差之和相对 60 帧总浓度分别为 **0.65%** 和 **1.39%**。该项检验采样间隔，不代表整机帧率。
+- [普通珠](../../.utmp/blood-stain-p0-3cb899e/Single.png) 和[回收后](../../.utmp/blood-stain-p0-3cb899e/After.png) 仍可见同一段轨迹。[RUSH 机台视角](../../.utmp/blood-stain-p0-3cb899e/RushInPlay.png) 使用场景相机机位单独渲染。空白及清除后的同帧对照均无 RGB 差异。重开 10 次复用一张遮罩，开关 10 次后关闭，存活的血迹 RT 和运行时材质均为 0。
+- [RUSH 开关对照](../../.utmp/blood-stain-p0-3cb899e/RushParity.log) 共加载并卸载场景 4 次。每次生成 45 颗，峰值 26 颗，8,172 段物理轨迹校验值一致，得分、血量、RUSH 状态和随机状态一致。每轮采 120 个固定步，物理与玩法步进加血迹提交的 CPU 中位耗时关闭为 1.237–1.272 ms，开启为 1.341–1.343 ms。两组计时段内主线程 GC Alloc 均为 0 B。开启时遮罩绘制 GPU 中位耗时 0.012–0.013 ms，关闭时无提交。
+
+[合成轨迹压力测试](../../.utmp/blood-stain-p0-3cb899e/Probe7.log) 每珠每帧 3 段，预热 15 帧后采 75 帧。CPU 仅计血迹投影、裁剪、上传与提交，GPU 仅计 `BloodStains.Draw`，均为中位数，不含机台材质的场景渲染。每档开启时复用一张 1024 × 931、无深度的 R8G8_UNorm 遮罩，Profiler 报告 1,907,200 B。300 颗为额外压力档，游戏配置上限保持 256。
+
+| 同时运动的血珠 | CPU ms | 遮罩 GPU ms | 每帧托管分配 | 每帧遮罩绘制 |
+|---|---:|---:|---:|---:|
+| 关闭 | 0.0005 | 无 | 0 B | 0 |
+| 26 | 0.0732 | 0.0154 | 0 B | 1 |
+| 100 | 0.1423 | 0.0236 | 0 B | 1 |
+| 256 | 0.2934 | 0.0358 | 0 B | 1 |
+| 300 | 0.3370 | 0.0399 | 0 B | 1 |
+
+工作区配置的全量回归为 [EditMode 118/119](../../.utmp/blood-stain-p0-3cb899e/FullEditMode.xml) 和 [PlayMode 76/83](../../.utmp/blood-stain-p0-3cb899e/FullPlayMode.xml)。8 项失败均为原有用例。保持血迹开启，仅在副本内做了两次独立的装置配置对照。
+
+- 将价值钉 `9034` 的两个 JSON 恢复到 `3cb899e`（价值 +3、耐久 8），[EditMode 119/119](../../.utmp/blood-stain-p0-3cb899e/ControlEditMode.xml)，[原失败的 PlayMode 通过 6/7](../../.utmp/blood-stain-p0-3cb899e/ControlPlayMode.xml)。工作区为价值 +1、耐久 12。
+- 仅将倍率钉 `9040` 的耐久从 12 换回 `60a4803` 的 14，[最后一项也通过](../../.utmp/blood-stain-p0-3cb899e/Control9040.xml)。`MarbleShellPhysicsTests.cs` 第 144 行固定要求消耗一次后剩余 13，当前配置实测 11。
+
+已保留工作区的装置配置和原测试断言。上述 GPU 数值只覆盖编辑器 D3D11，其他图形后端与独立播放器未验证。
+
+---
+
 2026-12-10 第一章兼容回归。Unity 2022.3.62f3c1 在独立副本中通过 EditMode **92/92**、PhysX PlayMode **60/60**、七天配置、41 个装置包、内容主校验 **11,002** 条断言和装置编辑 UI **110** 项检查。静态核对启用 ID、Manifest、Metadata、定义、Lua 和 Prefab 的 564 处外部资源引用。覆盖权限三态、工票购买与失败重试、残料与实训配额的原子扣减、同型实例计价与耐久、补装与回收限制。一般随机商店专项通过 **2,318** 条断言，验证 60/30/7/3 权重、空档归一、同次无重复和共享随机序列。 [EditMode XML](../../.utmp/chapter1-compatibility-20261210/Verified-EditMode.xml) · [PlayMode XML](../../.utmp/chapter1-compatibility-20261210/Final-PlayMode.xml) · [内容日志](../../.utmp/chapter1-compatibility-20261210/Verified-Content.log)
 
 修复了传送门、示例弹射台和反重力在移动受阻时扣除耐久，以及经济钉在零价值和残料满额时消耗耐久的问题。台球与弹珠机关枪保留短时重试，将每次预定释放或出弹后的等待限为 2 秒。专项验证覆盖持续阻挡、最后一点耐久、异常回调、装置移除及池化复用。 [修改前复现日志](../../.utmp/chapter1-compatibility-20261210/Repro-Content.log) · [装置 Lua API](Device_Lua_API.md#滞留)

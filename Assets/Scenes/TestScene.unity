@@ -7327,6 +7327,20 @@ MonoBehaviour:
   DevicePlacementRoot: {fileID: 935685558}
   DevicePlacementPlane: {fileID: 935685558}
   DevicePlaneDistance: 0.12
+  BloodStains:
+    Enabled: 1
+    BoardRenderer: {fileID: 1480105858}
+    SurfaceShader: {fileID: 4800000, guid: 83c34143edfd9314faaf37197cbca7a4, type: 3}
+    BrushShader: {fileID: 4800000, guid: 143d835f2267d394c89847b408b4bc66, type: 3}
+    MaskResolution: 1024
+    BrushWidth: 0.35
+    WidthVariation: 0.2
+    EdgeNoise: 0.14
+    DepositStrength: 0.12
+    MaxOpacity: 0.58
+    BrushWetness: 1
+    BloodColor: {r: 0.47058824, g: 0.08235294, b: 0.11372549, a: 1}
+    WetSmoothness: 0.9
   BalanceJson: {fileID: 4900000, guid: 81ad9a4d7795d004f913d14a460a353e, type: 3}
   EnableCampaign: 1
   Tuning:

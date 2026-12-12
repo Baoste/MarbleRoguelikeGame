@@ -119,6 +119,7 @@ namespace MarblesECS.PhysX
 
         private void Cleanup()
         {
+            stains.Dispose();
             ReleaseFloatingText();
             devicePresentation?.Dispose();
             devicePresentation = null;

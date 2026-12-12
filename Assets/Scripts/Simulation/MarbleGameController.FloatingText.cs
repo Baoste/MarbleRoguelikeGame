@@ -40,6 +40,7 @@ namespace MarblesECS.PhysX
 
         private void LateUpdate()
         {
+            stains.Flush();
             UpdateDevicePresentation();
             if (floatingText == null || !IsReady) return;
             try

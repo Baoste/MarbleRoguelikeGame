@@ -101,6 +101,7 @@ namespace MarblesECS.PhysX
             if (simulation == null || bridge == null || simulation.HasDayFlow) return;
             bridge.RestorePins();
             StartSimulationSession();
+            ClearStains();
             BeginRoundWhenInventoryIsEmpty();
             PublishBloodIfChanged();
             externalFireHeld = submittedFireHeld = false;
@@ -164,6 +165,7 @@ namespace MarblesECS.PhysX
 
         private void OnDisable()
         {
+            stains.Dispose();
             simulation?.CancelMarbleRequest("控制器已停用。");
             CancelProductionTool();
             devicePresentation?.SetImpactFeedbackActive(false);
