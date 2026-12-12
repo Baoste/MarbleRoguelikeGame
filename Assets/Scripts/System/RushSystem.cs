@@ -90,8 +90,9 @@ namespace MarblesECS
                 round.RushMeter = 0;
                 round.RushRemaining = Duration + rush.DurationBonus;
                 round.RushDuration = round.RushRemaining;
-                if (c.CanResumeFiring(round))
-                { round.Phase = (byte)RoundPhase.Playing; round.DrainStartedAt = 0; }
+                c.Round = round;
+                c.RoundFlow.Request(RoundTransitionReason.RushStarted);
+                return;
             }
             c.Round = round;
         }

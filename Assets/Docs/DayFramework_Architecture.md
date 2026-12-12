@@ -1,6 +1,6 @@
 # 每日挑战运行架构
 
-每日流程使用 `MarbleSimulation` 的 ECS World。`TestScene` 通过 `StartWithDayCampaign` 读取 `Resources/GameDays.json`，从首日或已保存的入口启动。入口可在控制器启动前用 `ConfigureDayCampaign` 提供配置变换，也可显式把日期定义传入 `TryStartDayCampaign`。启动后由 `DayFlowSystem` 执行日期和生产状态转换。
+每日流程使用 `MarbleSimulation` 的 ECS World。`TestScene` 通过 `StartWithDayCampaign` 读取 `Resources/GameDays.json`，从首日或已保存的入口启动。入口可在控制器启动前用 `ConfigureDayCampaign` 提供配置变换，也可显式把日期定义传入 `TryStartDayCampaign`。启动后由 `DayStateMachine` 调度日期阶段，`RoundStateMachine` 调度生产回合。两者通过回合结果衔接。
 
 `PrepareDayProduction` 应用盘面、血珠曲线、目标分、生产规则和初始残料。`ProductionSettings` 独立配置装置供给、生产货币、实时安装、耐久销毁、装置收回、出售和日结清理。运行系统读 ECS 的生产规则，UI 从 `SessionSnapshot` 读取同一份规则和余额。背包负责装置类型权限与选择，钱包负责资金和通关奖励。
 
@@ -24,7 +24,9 @@ flowchart LR
 | `SimulationContext.RoundEntity` | `RoundData` 持有内层阶段和本回合指标。`CampaignData` 保存运行中的工票余额。ECS Buffer 保存背包选择和权限，随机商店模式同时使用货架和会话领奖记录。 |
 | `ChapterSaveStore` | 保存启用权限目录的章节进度，记录工票、授权、通关领奖和恢复入口。 |
 | `SimulationContext.PlayerEntity` | `PlayerData` 保存血量和血肉残料，当天检查点可恢复生产钱包。 |
-| `DayStateMachine`、`DayFlowSystem` | 校验命令与状态，串行提交转换、发送进入和退出通知，并独占 Day Index 写入。 |
+| `DayStateMachine`、`DayFlowContext` | 串行调度日期阶段，将阶段、版本与原因写入 ECS。上下文提供日期数据、事件、规则和业务系统。 |
+| `DayFlowSystem` | 校验命令版本，处理晨间准备、存档、检查点、跨日准备和回合结果。 |
+| `RoundStateMachine`、`SimulationContext` | 通过当前回合状态处理发射、排空、恢复和结算请求。供给检查、计分和清理由回合业务系统执行。 |
 | `GameDaysLoader`、`DayCampaignDefinition` | 复用项目的配置 JSON 读取器检查语法和字段类型。校验日期顺序和引用后发布不可变定义，配置通过后才允许切换正在运行的会话。 |
 | `MarbleGameController.Day` | 提供只读进度、三个外层阶段完成命令和启动入口。Controller 在固定步之间轮询待完成的 Action，并在恢复时同步发射器和盘面。 |
 | `DayEventSystem`、`DayRuleSystem` | 监听低频边界、执行类型化事件、管理规则来源和 Feature 生命周期。数值效果由 `AttributeRuntime` 与 `AttributeMath` 计算。 |
@@ -32,6 +34,12 @@ flowchart LR
 `DayProgressSnapshot` 给出当前 Sequence/Day ID、进度、Attempt、上一阶段、转换原因、结算标记、已结算回合数、生产 Tick 和随机状态。外层 UI 从快照取得 `Version` 并传给 `TryCompleteWakeUp`、`TryCompleteDaySettlement` 或 `TryCompleteRest`。版本过期、阶段不匹配和生命周期尚未结束时，命令返回具体原因。有效命令可以等待异步退出 Action，期间重复提交仍会被拒绝。退出通知完成后清理阶段规则，提交状态，再应用进入规则和通知。
 
 启动 Day 时重用整局初始化。生产失利会自动恢复到当日检查点。第一章在排空达标后先保存通关、工票奖励和固定解锁，再更新 `CompletedDays` 并进入 DaySettlement。日结清空残料并清理盘面。`TryCompleteDaySettlement` 推进到 Rest，完成 Rest 后推进日期。最后一天完成后，Campaign 进入 `Completed`，Day 阶段保留为 `Rest`。
+
+## 状态调度与调试
+
+每个模拟实例只注册一次状态对象。状态在 `Tick` 中返回一个切换请求，空请求保持原状态。状态机拒绝同阶段请求和回调重入。接受请求后调用一次 `Exit`，待退出工作完成再提交切换并调用 `Enter`。日期流程按顺序处理已发布事件、待提交的退出请求和当前阶段的自动条件。生产失败时，先完成失败通知与退出通知，再恢复检查点。需要自动跳过晨间准备时，仍完整执行起床阶段的进入和退出。
+
+`MarbleSimulation.Day` 和 `MarbleSimulation.Snapshot` 都提供 `Phase`、`PhaseElapsedSeconds`、`LastTransition`。持续时间用单调时钟记录现实秒数，包含暂停和异步等待，仅供调试。模拟计时继续使用生产 Tick 和回合固定步。回合在同一步耗尽供给并清空盘面时，先提交 `Draining`，再判定结算。存档失败时保留盘面结果，重试成功只确认胜利，不重复开奖或计分。
 
 ## 生产与结算
 
@@ -78,17 +86,21 @@ Morning Prep 属于 `WakeUp`。ECS 保存晨间目标的完成记录，剩余目
 
 | 目录 | 文件与职责 |
 | --- | --- |
-| `Scripts/Day/` | `DayDefinitions` 与 `DayBehaviorRegistry` 定义内容和代码注册，`DayRuntime`、`DayStateMachine`、`DayFlowSystem` 驱动流程，`DayEventSystem`、`DayRuleSystem` 管理生命周期，`DayCheckpoint` 保存恢复数据。 |
+| `Scripts/Core/FSM/` | `IState` 定义生命周期与切换请求，`StateMachine` 负责状态复用、退出与提交调度、调试计时。 |
+| `Scripts/Day/`、`Scripts/Day/States/` | `DayStateMachine` 调度起床、生产、日结和休息。`DayFlowContext` 连接 ECS 与 `DayFlowSystem`，`DayEventSystem`、`DayRuleSystem` 管理事件和规则，`DayCheckpoint` 保存恢复数据。 |
+| `Scripts/Session/`、`Scripts/Session/States/` | `RoundStateMachine` 调度 Build、Playing、Draining、Won 和 Lost。`RoundFlowSystem` 与 `CampaignSettlementSystem` 执行供给检查和结算。 |
 | `Scripts/Simulation/` | `MarbleSimulation.Day.cs`、`MarbleGameController.Day.cs` 对接现有固定步、外部命令、生产结果和场景投影。 |
-| `Scripts/Session/`、`Scripts/Marbles/` | 生产回合结算发放当日奖励，库存创建和检查点重建共享装置实体构建入口。属性 Modifier 记录规则句柄，`IMarbleDayPhysics` 定义物理检查点边界。 |
+| `Scripts/Session/`、`Scripts/Marbles/` | 钱包系统发放当日奖励，库存创建和检查点重建共享装置实体构建入口。属性 Modifier 记录规则句柄，`IMarbleDayPhysics` 定义物理检查点边界。 |
 | `Scripts/Physics/PhysX/`、`Scripts/UI/`、`Scripts/Presentation/` | Bridge 与盘面投影实现物理清理和重建，现有按钮遵循生产命令可用性。 |
 | `Resources/`、`Scripts/Configuration/`、`Editor/Validation/` | `GameDays.json`、`GameDaysLoader.cs` 和 `GameDaysValidation.cs` 提供制作、加载和校验入口。 |
-| `Tests/Day/` | `DayFrameworkTests.cs` 和 `DaySceneTests.cs` 覆盖配置、ECS 流程、实际物理和旧场景。 |
+| `Tests/Day/` | `DayFrameworkTests.StateMachines.cs` 检查异步切换、重试、排空和连续回合。`DayFrameworkTests.cs` 和 `DaySceneTests.cs` 覆盖配置、ECS 流程、实际物理和旧场景。 |
 
 ## 验证入口
 
 运行 `Marbles ECS → Validate Day Configuration` 验证 `GameDays.json`。空序列给出 `DAY_CONFIGURATION_UNCONFIGURED`。Unity Test Runner 中 `MarblesECS.Day.EditMode.Tests` 和 `MarblesECS.Day.PlayMode.Tests` 验证状态、检查点和实际场景。编辑器内容验证继续用 `Marbles ECS → Validate Attribute and Content Runtime`。数值工具继续使用 `Tools → Pachinko → Balance`。字段和扩展入口见 [每日内容制作指南](DayFramework_Content_Guide.md)。
 
-本次在 Unity 2022.3.62f3c1 的隔离副本中验证。新增的 10 项 EditMode 和 3 项 PlayMode 测试通过。全量 EditMode 通过 64 / 65 项，全量 PlayMode 通过 9 / 9 项。内容验证通过 11,832 条断言，空 Day 配置校验、Excel 导入和使用已有数据的 Dashboard 加载均完成。
+## 初版日期框架验证记录
+
+初版在 Unity 2022.3.62f3c1 的隔离副本中验证。新增的 10 项 EditMode 和 3 项 PlayMode 测试通过。全量 EditMode 通过 64 / 65 项，全量 PlayMode 通过 9 / 9 项。内容验证通过 11,832 条断言，空 Day 配置校验、Excel 导入和使用已有数据的 Dashboard 加载均完成。
 
 改造前提交 `9ffbaa6` 可复现三项回归检查失败。MResPacker 物理材质测试读到的反弹系数为零，预期为 0.7。Balance 物理采样在场景发射口拒绝生成弹珠。使用现有采样报告运行经济模拟时，Python 仍读取已撤下的 `Drugs` 字段。运行报告位于项目根的 `.utmp/day-framework-9ffbaa6/`，基线报告位于 `.utmp/day-framework-baseline-9ffbaa6/`。

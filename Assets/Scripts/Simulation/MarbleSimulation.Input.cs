@@ -49,7 +49,7 @@ namespace MarblesECS
         {
             ThrowIfDisposed();
             if (context.Balance != null) { CashOut(); return; }
-            if (CanAcceptInput) context.BeginDraining();
+            if (CanAcceptInput) context.RoundFlow.Request(RoundTransitionReason.FiringEnded);
         }
 
 

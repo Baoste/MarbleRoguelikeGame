@@ -23,17 +23,7 @@ namespace MarblesECS
             double restored = (double)player.Blood - before;
             if (restored <= 0) return 0;
             c.Player = player;
-            var round = c.Round;
-            if (c.CanResumeFiring(round))
-            {
-                var cheapest = AttributeRuntime.Enabled(c) ? AttributeRuntime.Prepare(c, 0) : null;
-                double cost = cheapest == null ? MarbleRules.Quote(c.Tuning, 0).Cost : cheapest.Quote.Cost * cheapest.Count;
-                if (player.Blood >= cost)
-                {
-                    round.Phase = (byte)RoundPhase.Playing; round.DrainStartedAt = 0; c.Round = round;
-                    // BeginDraining cleared input; restoring blood never creates an unsolicited shot.
-                }
-            }
+            c.RoundFlow.Request(RoundTransitionReason.BloodRestored);
             return restored;
         }
     }

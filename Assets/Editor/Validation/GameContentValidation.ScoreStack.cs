@@ -131,7 +131,7 @@ namespace MarblesECS.Editor
                     Near(.1, f.Simulation.Snapshot.ScoreStackWindowSeconds, "HUD denominator respects minimum duration");
                     Check(f.Simulation.Snapshot.ScoreStackBonus > 9, "minimum duration does not prevent further increments");
                     round = f.C.Round; round.Phase = (byte)RoundPhase.Draining; f.C.Round = round;
-                    RoundFlowSystem.Execute(f.C);
+                    f.C.RoundFlow.Advance();
                     Near(0, f.Simulation.Snapshot.ScoreStackBonus, "round completion clears bonus");
                     Near(0, f.Simulation.Snapshot.ScoreStackSecondsRemaining, "round completion clears timer");
                     Near(0, f.Simulation.Snapshot.ScoreStackWindowSeconds, "round completion clears HUD window");

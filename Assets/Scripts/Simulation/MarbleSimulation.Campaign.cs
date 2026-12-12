@@ -16,7 +16,7 @@ namespace MarblesECS
         {
             ThrowIfDisposed();
             if (context.Balance == null) throw new InvalidOperationException("Construct with GameBalance to start a campaign.");
-            ResetRound(physics, randomSeed: randomSeed);
+            ResetRound(physics, RoundTransitionReason.SessionStarted, randomSeed: randomSeed);
             context.OriginalMarbleSupply = Array.Empty<OriginalMarble>();
             CampaignStateUtility.ClearDevices(context);
             if (AttributeRuntime.Enabled(context))
@@ -36,9 +36,6 @@ namespace MarblesECS
                 foreach (var device in context.Balance.Devices)
                     for (int i = 0; i < device.StartingCount; i++)
                         CampaignStateUtility.CreateDevice(context, device, 0);
-            var round = context.Round;
-            round.Phase = (byte)RoundPhase.Build;
-            context.Round = round;
             FillBlood();
         }
 
@@ -47,7 +44,7 @@ namespace MarblesECS
             if (!CanCampaignAct(RoundPhase.Build)) return false;
             var before = context.Round;
             long scrap = context.Player.BiomassScrapBalance;
-            ResetRound(context.Physics, resetRandom: false);
+            ResetRound(context.Physics, RoundTransitionReason.RoundStarted, resetRandom: false);
             CampaignWalletSystem.Set(context, GameCurrency.BiomassScrap, scrap);
             var round = context.Round;
             round.TargetScore = before.TargetScore;
@@ -60,16 +57,15 @@ namespace MarblesECS
 
         public bool CashOut()
         {
-            if (!CanCampaignAct(RoundPhase.Playing) || !CampaignStateUtility.CanCashOut(context)) return false;
+            if (!CanCampaignAct(RoundPhase.Playing)) return false;
             var before = context.Round;
             long previousTotalScore = context.Campaign.TotalScore;
+            if (!context.RoundFlow.Request(RoundTransitionReason.CashOut)) return false;
             var player = context.Player;
             player.Blood = 0;
             context.Player = player;
-            context.BeginDraining();
-            var cashoutRound = context.Round; cashoutRound.CashoutRequested = true; context.Round = cashoutRound;
             if (!AttributeRuntime.Enabled(context)) context.RemoveAllMarbles();
-            RoundFlowSystem.Execute(context);
+            context.RoundFlow.Advance();
             dayFlow?.ObserveRound(before, context.Round, previousTotalScore, stepped: false, cashout: true);
             return true;
         }

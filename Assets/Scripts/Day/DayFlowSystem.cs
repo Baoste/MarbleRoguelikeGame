@@ -4,7 +4,7 @@ using System.Linq;
 using Unity.Collections;
 using UnityEngine;
 
-namespace MarblesECS
+namespace MarblesECS.Day
 {
     // Explicitly scheduled like the other Simulation systems. Mutable flow authority lives on RoundEntity.
     internal sealed class DayFlowSystem : IDisposable
@@ -13,26 +13,18 @@ namespace MarblesECS
         private readonly SimulationContext context;
         private readonly DayCampaignDefinition definition;
         private readonly DayRetryRandomPolicy retryRandom;
-        private readonly DayRuleSystem rules;
-        private readonly DayEventSystem events;
+        private readonly DayFlowContext flow;
+        private readonly DayStateMachine machine;
         private readonly ChapterSaveStore saveStore;
         private ChapterSaveData progress;
         private string progressSaveError;
         private long pendingTotalScore;
         private DayCheckpoint checkpoint;
-        private DayTransitionReason transition, outcome;
-        private long occurrence;
         private bool processing, faulted;
 
-        private DayRuntimeData State
-        {
-            get => context.Manager.GetComponentData<DayRuntimeData>(context.RoundEntity);
-            set => context.Manager.SetComponentData(context.RoundEntity, value);
-        }
-
+        private DayRuntimeData State { get => flow.State; set => flow.State = value; }
         internal DayDefinition Current => definition.Days[State.DayIndex];
-        private bool Busy => processing || faulted || events.IsBusy || progressSaveError != null ||
-            transition != DayTransitionReason.None || outcome != DayTransitionReason.None;
+        private bool Busy => processing || faulted || machine.Busy || progressSaveError != null;
         internal bool AllowsProduction
         {
             get
@@ -42,7 +34,8 @@ namespace MarblesECS
                 return state.Phase == DayPhase.Production && state.Result == DayResult.InProgress;
             }
         }
-        internal DayProgressSnapshot Snapshot => new DayProgressSnapshot(State, definition.Days.Count, context.Round.RandomState, Busy, progress);
+        internal DayProgressSnapshot Snapshot => new DayProgressSnapshot(State, definition, context.Round.RandomState,
+            Busy, progress, machine.ElapsedSeconds);
         internal bool ShopOpen => State.ShopOpen;
         internal bool AllowsShopping => ShopOpen && !Busy;
         internal bool UsesPermissionCatalog => progress != null;
@@ -63,48 +56,42 @@ namespace MarblesECS
             context.Manager.AddComponentData(context.RoundEntity,
                 new DayRuntimeData
                 {
-                    SequenceId = new FixedString128Bytes(definition.SequenceId), RunSeed = runSeed,
-                    DayIndex = dayIndex, CompletedDays = progress?.clears.Length ?? 0
+                    RunSeed = runSeed, DayIndex = dayIndex, CompletedDays = progress?.clears.Length ?? 0
                 });
             context.Manager.AddBuffer<MorningPrepProgress>(context.RoundEntity);
             context.Manager.AddBuffer<DayScripReward>(context.RoundEntity);
             context.Manager.AddBuffer<TrainingStockData>(context.RoundEntity);
             if (definition.Days.Any(day => day.DailyLoadout != null)) DailyLoadoutSystem.Initialize(context);
             if (progress != null) DailyLoadoutSystem.ApplyChapterPermissions(context, progress, definition.DeviceUnlocks);
-            rules = new DayRuleSystem(context);
-            events = new DayEventSystem(context, rules);
+            flow = new DayFlowContext(context, this);
+            machine = new DayStateMachine(flow);
         }
 
-        internal void Start()
-        {
-            if (progress?.recoveryEntry == ChapterSaveData.Completed)
-            {
-                RestoreCompletedChapter();
-                return;
-            }
-            transition = DayTransitionReason.CampaignStarted;
-            Pump();
-        }
+        internal void Start() => machine.Start(progress?.recoveryEntry == ChapterSaveData.Completed);
 
-        private void RestoreCompletedChapter()
+        internal void RestoreCompletedChapter()
         {
             var state = State;
             simulation.PrepareDayProduction(Current, true);
             CampaignWalletSystem.Set(context, GameCurrency.BiomassScrap, 0);
             context.Manager.GetBuffer<TrainingStockData>(context.RoundEntity).Clear();
-            var round = context.Round;
-            round.Phase = (byte)RoundPhase.Won;
-            round.SettlementComplete = true;
-            context.Round = round;
-            state.Status = DayCampaignStatus.Completed;
+            context.RoundFlow.RestoreCompletedChapter();
             state.DayId = new FixedString128Bytes(Current.DayId);
-            state.Phase = DayPhase.Rest;
             state.Result = DayResult.Succeeded;
             state.SettlementCommitted = true;
-            state.LastTransition = DayTransitionReason.CampaignCompleted;
-            state.Version = 1;
             State = state;
             simulation.AfterDayBoardRestore();
+        }
+
+        internal string WakeUpBlocker
+        {
+            get
+            {
+                var state = State;
+                if (state.ShopOpen) return "Close the shop before using the marble machine.";
+                if (state.MorningPrepRemaining != 0) return "Finish Morning Prep before using the marble machine.";
+                return LoadoutConfirmed ? null : "Confirm today's device loadout before using the marble machine.";
+            }
         }
 
         internal bool TryComplete(DayTransitionReason reason, long version, out string error)
@@ -112,19 +99,12 @@ namespace MarblesECS
             var state = State;
             if (state.Version != version) { error = "The Day phase version is stale."; return false; }
             if (Busy) { error = "The Day lifecycle is still processing."; return false; }
-            if (reason == DayTransitionReason.WakeUpCompleted && state.ShopOpen)
-            { error = "Close the shop before using the marble machine."; return false; }
-            if (reason == DayTransitionReason.WakeUpCompleted && state.Phase == DayPhase.WakeUp && state.MorningPrepRemaining != 0)
-            { error = "Finish Morning Prep before using the marble machine."; return false; }
-            if (reason == DayTransitionReason.WakeUpCompleted && !LoadoutConfirmed)
-            { error = "Confirm today's device loadout before using the marble machine."; return false; }
-            if (!DayStateMachine.CanTransition(state, reason))
+            if (!machine.TryComplete(reason))
             {
-                error = $"Day '{state.DayId}' attempt {state.Attempt}: {reason} is invalid in {state.Status}/{state.Phase}.";
+                error = reason == DayTransitionReason.WakeUpCompleted && state.Phase == DayPhase.WakeUp ? WakeUpBlocker : null;
+                error ??= $"Day '{state.DayId}' attempt {state.Attempt}: {reason} is invalid in {state.Status}/{state.Phase}.";
                 return false;
             }
-            QueueTransition(reason);
-            Pump();
             error = null;
             return true;
         }
@@ -171,7 +151,7 @@ namespace MarblesECS
             }
             state.ShopOpen = true;
             State = state;
-            Publish(DayTrigger.ShopEntered);
+            flow.Publish(DayTrigger.ShopEntered);
             Pump();
             return true;
         }
@@ -245,7 +225,7 @@ namespace MarblesECS
             try { RecordRound(before, after, previousTotalScore, stepped, cashout); }
             catch { faulted = true; throw; }
             finally { processing = false; }
-            Pump();
+            if (after.SettlementComplete || flow.Events.IsBusy) machine.Pump();
         }
 
         private void RecordRound(RoundData before, RoundData after, long previousTotalScore, bool stepped, bool cashout)
@@ -256,13 +236,13 @@ namespace MarblesECS
             {
                 state.ProductionTicks = checked(state.ProductionTicks + 1);
                 State = state;
-                rules.Expire(state.ProductionTicks);
+                flow.Rules.Expire(state.ProductionTicks);
             }
 
             var phase = (RoundPhase)after.Phase;
             if (before.Phase == (byte)RoundPhase.Playing && (cashout ||
                 phase == RoundPhase.Draining || (stepped && after.SettlementComplete)))
-                Publish(DayTrigger.DrainingEntered, RoundPhase.Draining);
+                flow.Publish(DayTrigger.DrainingEntered, RoundPhase.Draining);
 
             if (after.SettlementComplete && (!before.SettlementComplete || before.RoundId != after.RoundId))
             {
@@ -277,8 +257,8 @@ namespace MarblesECS
             }
             else if (before.Phase != after.Phase)
             {
-                if (phase == RoundPhase.Build) Publish(DayTrigger.BuildEntered);
-                if (phase == RoundPhase.Playing) Publish(DayTrigger.PlayingEntered);
+                if (phase == RoundPhase.Build) flow.Publish(DayTrigger.BuildEntered);
+                if (phase == RoundPhase.Playing) flow.Publish(DayTrigger.PlayingEntered);
             }
         }
 
@@ -318,17 +298,14 @@ namespace MarblesECS
             }
             catch { faulted = true; throw; }
             finally { processing = false; }
-            Pump();
+            machine.Pump();
             error = null;
             return true;
         }
 
         private void SetRoundSettlement(bool complete, long totalScore)
         {
-            var round = context.Round;
-            round.SettlementComplete = complete;
-            round.Phase = (byte)(complete ? RoundPhase.Won : RoundPhase.Draining);
-            context.Round = round;
+            context.RoundFlow.SetProgressSaved(complete);
             var campaign = context.Campaign;
             campaign.TotalScore = totalScore;
             context.Campaign = campaign;
@@ -339,8 +316,8 @@ namespace MarblesECS
             var state = State;
             state.SettledRounds++;
             State = state;
-            Publish(DayTrigger.RoundSettled);
-            if (phase == RoundPhase.Build) Publish(DayTrigger.BuildEntered);
+            flow.Publish(DayTrigger.RoundSettled);
+            if (phase == RoundPhase.Build) flow.Publish(DayTrigger.BuildEntered);
             else ReportProductionResult(phase);
         }
 
@@ -352,142 +329,85 @@ namespace MarblesECS
             bool succeeded = phase == RoundPhase.Won;
             state.Result = succeeded ? DayResult.Succeeded : DayResult.Failed;
             State = state;
-            outcome = succeeded ? DayTransitionReason.ProductionSucceeded : DayTransitionReason.ProductionFailed;
-            Publish(succeeded ? DayTrigger.ProductionSucceeded : DayTrigger.ProductionFailed);
+            flow.Publish(succeeded ? DayTrigger.ProductionSucceeded : DayTrigger.ProductionFailed);
         }
 
         internal void Pump()
         {
-            if (processing || faulted ||
-                (!events.IsBusy && transition == DayTransitionReason.None && outcome == DayTransitionReason.None)) return;
-            processing = true;
-            try
-            {
-                while (true)
-                {
-                    if (!events.Drain()) return;
-                    if (transition != DayTransitionReason.None)
-                    {
-                        var reason = transition;
-                        transition = DayTransitionReason.None;
-                        Commit(reason);
-                    }
-                    else if (outcome != DayTransitionReason.None)
-                    {
-                        var reason = outcome;
-                        outcome = DayTransitionReason.None;
-                        QueueTransition(reason);
-                    }
-                    else if (State.Phase == DayPhase.WakeUp && Current.SkipMorningPrep && LoadoutConfirmed)
-                        QueueTransition(DayTransitionReason.WakeUpCompleted);
-                    else return;
-                }
-            }
-            catch { faulted = true; throw; }
-            finally { processing = false; }
+            if (!processing && !faulted && machine.Busy) machine.Pump();
         }
 
-        private void QueueTransition(DayTransitionReason reason)
-        {
-            transition = reason;
-            Publish(DayStateMachine.Exited(State.Phase));
-            if (reason == DayTransitionReason.RestCompleted) Publish(DayTrigger.DayCompleted);
-        }
-
-        private void Commit(DayTransitionReason reason)
+        internal void StartProduction()
         {
             var state = State;
-            if (!DayStateMachine.CanTransition(state, reason))
-                throw new InvalidOperationException($"Invalid Day transition {reason} from {state.Status}/{state.Phase}.");
-
-            state.PreviousPhase = state.Phase;
-            state.LastTransition = reason;
-            state.Version = checked(state.Version + 1);
-            if (reason != DayTransitionReason.CampaignStarted && reason != DayTransitionReason.ProductionFailed)
-            {
-                rules.RemoveSource(Current.DayId, DayRuleScope.Phase);
-                if (state.Phase == DayPhase.Production) rules.RemoveSource(Current.DayId, DayRuleScope.Temporary);
-            }
-
-            switch (reason)
-            {
-                case DayTransitionReason.CampaignStarted:
-                    state.Status = DayCampaignStatus.Active;
-                    EnterNewDay(state, true);
-                    break;
-                case DayTransitionReason.WakeUpCompleted:
-                    state.Phase = DayPhase.Production;
-                    state.Result = DayResult.InProgress;
-                    if (Current.DailyLoadout != null) state.AttemptStartRandomState = context.Round.RandomState;
-                    State = state;
-                    rules.Install(Current.Rules, DayRuleScope.Temporary, Snapshot);
-                    EnterPhase();
-                    Publish(DayTrigger.BuildEntered);
-                    break;
-                case DayTransitionReason.ProductionSucceeded:
-                    state.Phase = DayPhase.DaySettlement;
-                    State = state;
-                    if (!UsesPermissionCatalog)
-                        CampaignWalletSystem.AwardClearScrip(context, state.DayId, Current.ClearCompanyScripReward);
-                    CampaignWalletSystem.Set(context, GameCurrency.BiomassScrap, 0);
-                    if (Current.DailyLoadout != null) DailyLoadoutSystem.ClearRunPermissions(context);
-                    if (context.Campaign.Production.ClearDevicesOnDaySettlement)
-                        simulation.ClearDailyProduction();
-                    EnterPhase();
-                    break;
-                case DayTransitionReason.ProductionFailed:
-                    RetryCurrentDay(state);
-                    break;
-                case DayTransitionReason.DaySettlementCompleted:
-                    state.SettlementCommitted = true;
-                    state.Phase = DayPhase.Rest;
-                    State = state;
-                    EnterPhase();
-                    break;
-                case DayTransitionReason.RestCompleted:
-                    rules.ClearAttempt(Snapshot);
-                    if (!context.Campaign.Production.ClearDevicesOnDaySettlement)
-                        DevicePlacementSystem.ReturnAllToInventory(context);
-                    if (!UsesPermissionCatalog) state.CompletedDays++;
-                    if (UsesPermissionCatalog ? progress.recoveryEntry == ChapterSaveData.Completed : state.CompletedDays == definition.Days.Count)
-                    {
-                        rules.RemoveSource(definition.SequenceId, DayRuleScope.Campaign);
-                        events.ClearAttempt();
-                        checkpoint = null;
-                        state.Status = DayCampaignStatus.Completed;
-                        state.LastTransition = DayTransitionReason.CampaignCompleted;
-                        State = state;
-                    }
-                    else
-                    {
-                        state.DayIndex = UsesPermissionCatalog ? definition.IndexOfDay(progress.dayId) : state.DayIndex + 1;
-                        EnterNewDay(state, false);
-                    }
-                    break;
-            }
-        }
-
-        private void EnterNewDay(DayRuntimeData state, bool first)
-        {
-            var day = definition.Days[state.DayIndex];
-            if (!first) simulation.BeforeDayBoardRestore();
-            simulation.PrepareDayProduction(day, first);
-            state.DayId = new FixedString128Bytes(day.DayId);
-            state.Attempt = 1;
-            InitializeWakeUp(ref state, day);
+            state.Result = DayResult.InProgress;
+            if (Current.DailyLoadout != null) state.AttemptStartRandomState = context.Round.RandomState;
             State = state;
-            events.SetDay(day);
-            if (first) rules.Install(definition.CampaignRules, DayRuleScope.Campaign, Snapshot);
-            checkpoint = new DayCheckpoint(context, rules.Capture(), preserveMorningProgress: day.DailyLoadout != null);
-            simulation.AfterDayBoardRestore();
-            rules.Install(day.Rules, DayRuleScope.Day, Snapshot);
-            EnterPhase();
         }
 
-        private void RetryCurrentDay(DayRuntimeData state)
+        internal void SettleDay()
         {
+            if (!UsesPermissionCatalog)
+                CampaignWalletSystem.AwardClearScrip(context, State.DayId, Current.ClearCompanyScripReward);
+            CampaignWalletSystem.Set(context, GameCurrency.BiomassScrap, 0);
+            if (Current.DailyLoadout != null) DailyLoadoutSystem.ClearRunPermissions(context);
+            if (context.Campaign.Production.ClearDevicesOnDaySettlement) simulation.ClearDailyProduction();
+        }
+
+        internal bool IsLastDay => UsesPermissionCatalog ? progress.recoveryEntry == ChapterSaveData.Completed :
+            State.CompletedDays + 1 == definition.Days.Count;
+
+        internal void EndDay(ref DayRuntimeData state, bool completed)
+        {
+            flow.Rules.ClearAttempt(Snapshot);
+            if (!context.Campaign.Production.ClearDevicesOnDaySettlement)
+                DevicePlacementSystem.ReturnAllToInventory(context);
+            if (!UsesPermissionCatalog) state.CompletedDays++;
+            if (completed)
+            {
+                flow.Rules.RemoveSource(definition.SequenceId, DayRuleScope.Campaign);
+                flow.Events.ClearAttempt();
+                checkpoint = null;
+            }
+            else
+            {
+                state.DayIndex = UsesPermissionCatalog ? definition.IndexOfDay(progress.dayId) : state.DayIndex + 1;
+                // Board reset observers still see the previous day until preparation succeeds.
+                simulation.BeforeDayBoardRestore();
+                simulation.PrepareDayProduction(definition.Days[state.DayIndex], false);
+            }
+        }
+
+        internal void BeginAttempt(DayTransitionReason reason)
+        {
+            var state = State;
+            bool first = reason == DayTransitionReason.CampaignStarted;
+            bool retry = reason == DayTransitionReason.ProductionFailed;
+            var day = definition.Days[state.DayIndex];
+            if (first) simulation.PrepareDayProduction(day, true);
+            if (!retry) state.DayId = new FixedString128Bytes(day.DayId);
+
+            bool keepStock = retry && day.DailyLoadout != null && state.ShopStockReady;
+            state.Attempt = retry ? checked(state.Attempt + 1) : 1;
+            InitializeWakeUp(ref state, day);
+            state.ShopStockReady = keepStock;
+            State = state;
+
+            if (retry) flow.Rules.Restore(checkpoint.Rules, definition.CampaignRules, Snapshot);
+            else
+            {
+                flow.Events.SetDay(day);
+                if (first) flow.Rules.Install(definition.CampaignRules, DayRuleScope.Campaign, Snapshot);
+                checkpoint = new DayCheckpoint(context, flow.Rules.Capture(), preserveMorningProgress: day.DailyLoadout != null);
+            }
+            simulation.AfterDayBoardRestore();
+            flow.Rules.Install(day.Rules, DayRuleScope.Day, Snapshot);
+        }
+
+        internal void RestoreCheckpoint()
+        {
+            var state = State;
             bool dailyLoadout = Current.DailyLoadout != null;
-            bool keepStock = dailyLoadout && state.ShopStockReady;
             uint baselineRandom = dailyLoadout ? state.AttemptStartRandomState : checkpoint.RandomState;
             uint random = baselineRandom;
             try
@@ -500,26 +420,15 @@ namespace MarblesECS
             }
             checkpoint.Restore(context, random, () =>
             {
-                rules.ClearAttempt(Snapshot);
-                rules.RemoveSource(definition.SequenceId, DayRuleScope.Campaign);
-                events.ClearAttempt();
+                flow.Rules.ClearAttempt(Snapshot);
+                flow.Rules.RemoveSource(definition.SequenceId, DayRuleScope.Campaign);
+                flow.Events.ClearAttempt();
                 simulation.BeforeDayBoardRestore();
             });
-            state.Attempt = checked(state.Attempt + 1);
-            InitializeWakeUp(ref state, Current);
-            state.ShopStockReady = keepStock;
-            State = state;
-            rules.Restore(checkpoint.Rules, definition.CampaignRules, Snapshot);
-            simulation.AfterDayBoardRestore();
-            rules.Install(Current.Rules, DayRuleScope.Day, Snapshot);
-            rules.Install(Current.Rules, DayRuleScope.Phase, Snapshot);
-            Publish(DayTrigger.DayRetried);
-            Publish(DayTrigger.WakeUpEntered);
         }
 
         private void InitializeWakeUp(ref DayRuntimeData state, DayDefinition day)
         {
-            state.Phase = DayPhase.WakeUp;
             state.Result = DayResult.Pending;
             state.SettlementCommitted = false;
             state.ShopOpen = state.ShopStockReady = false;
@@ -548,22 +457,10 @@ namespace MarblesECS
             }
         }
 
-        private void EnterPhase()
-        {
-            rules.Install(Current.Rules, DayRuleScope.Phase, Snapshot);
-            Publish(DayStateMachine.Entered(State.Phase));
-        }
-
-        private void Publish(DayTrigger trigger, RoundPhase? phase = null)
-        {
-            var round = context.Round;
-            events.Publish(new DayLifecycleNotice(Snapshot, trigger, checked(++occurrence), phase ?? (RoundPhase)round.Phase, round.RoundId));
-        }
-
         public void Dispose()
         {
-            events.Dispose();
-            rules.Dispose();
+            flow.Events.Dispose();
+            flow.Rules.Dispose();
             checkpoint = null;
         }
     }

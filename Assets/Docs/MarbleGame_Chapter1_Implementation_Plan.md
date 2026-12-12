@@ -26,14 +26,14 @@
 1. 第一章按每日 `marbleSupply` 启用完整供料。当前设计按每天 100 颗原珠配置。进入生产前，机台通知从当日配置读取目标、原料组成和携带限制。
 2. `PrepareDayProduction` 按供料清单顺序生成当天原珠队列。原珠发射成功后推进游标。同日重试重置游标并复现原料顺序。换料时已有弹珠继续模拟，残料、装置、耐久和临时效果在同一回合内连续承接。
 3. `ContentSpawnSystem.Launch` 在发射成功提交后推进原珠游标。扣血与推进游标应使用同一成功边界。生成失败、复制、分裂、装置造球与储存后放球都不占原珠配额。`NextSpawnSequence` 可继续作为所有出生球的身份序号。
-4. `RoundFlowSystem` 在原珠全部发射后关闭供料并进入 `Draining`。提前达标只更新进度反馈。`CanCashOut` 和 `CashOut` 命令入口按章节设置拒绝提前结算，机台和 HUD 隐藏或禁用对应操作。进入排空后，出口、超时及丢球回收沿用现有路径。
+4. `PlayingState` 通过 `RoundFlowSystem` 检查供料，原珠全部发射后请求进入 `Draining`。提前达标只更新进度反馈。`CanCashOut` 和 `CashOut` 命令入口按章节设置拒绝提前结算，机台和 HUD 隐藏或禁用对应操作。进入排空后，出口、超时及丢球回收沿用现有路径。
 5. 排空后的 `CampaignSettlementSystem` 判定产值和额外教学目标。Day 1 需要经济钉实际入账、价值钉实际加值各至少一次。失败恢复当日初始生产状态，成功进入同一条日结和领奖流程。
 
 第一章的 `defaultProductionFeatures` 和每日 `productionFeatures` 都不启用 `Rush`。`GameDaysLoader` 会合并这两处启用项，实施时应同时检查默认项和每日项。
 
 当前 `AttributeRuntime.Prepare` 会按发射档位改变扣血与球价值，造血工厂也可回血。建议章内原型采用一血一珠，沿用现有发射节奏。基础值继续由累计实扣血量的 0／30／60 阈值决定，100 颗全部以基础价值入出口时理论产值为 125。若保留高档发射，需确认玩家如何在血量限制内补足计划配额。加载阶段应校验配额可达，避免停在供料未完成且血量不足的状态。
 
-[生产准备](../Scripts/Simulation/MarbleSimulation.Day.cs) · [发射提交](../Scripts/System/ContentSpawnSystem.cs) · [发射属性](../Scripts/System/AttributeRuntime.cs) · [RUSH](../Scripts/System/RushSystem.cs) · [提前结算资格](../Scripts/Session/CampaignStateUtility.cs) · [排空流程](../Scripts/System/RoundFlowSystem.cs) · [胜负结算](../Scripts/Session/CampaignSettlementSystem.cs)
+[生产准备](../Scripts/Simulation/MarbleSimulation.Day.cs) · [发射提交](../Scripts/System/ContentSpawnSystem.cs) · [发射属性](../Scripts/System/AttributeRuntime.cs) · [RUSH](../Scripts/System/RushSystem.cs) · [提前结算资格](../Scripts/Session/CampaignStateUtility.cs) · [排空流程](../Scripts/Session/States/DrainingState.cs) · [回合业务](../Scripts/Session/RoundFlowSystem.cs) · [胜负结算](../Scripts/Session/CampaignSettlementSystem.cs)
 
 ## 3. GameDays 与七天内容
 

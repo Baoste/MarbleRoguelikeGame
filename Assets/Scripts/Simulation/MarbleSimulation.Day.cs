@@ -1,4 +1,5 @@
 using System;
+using MarblesECS.Day;
 
 namespace MarblesECS
 {
@@ -181,7 +182,7 @@ namespace MarblesECS
 
         internal void PrepareDayProduction(DayDefinition day, bool firstDay)
         {
-            if (!firstDay) ResetRound(context.Physics, resetRandom: false);
+            if (!firstDay) ResetRound(context.Physics, RoundTransitionReason.DayStarted, resetRandom: false);
             if (context.Physics is IMarbleBoardLayoutPhysics boardPhysics) boardPhysics.ApplyBoardLayout(day.BoardLayout);
             context.BloodProgression = day.BloodProgression;
             context.OriginalMarbleSupply = MarbleSupplyDefinition.Prepare(day);
@@ -199,7 +200,6 @@ namespace MarblesECS
             foreach (var requirement in day.SuccessRequirements)
                 benefits.Add(new DayBenefitProgress { Requirement = requirement });
             var round = context.Round;
-            round.Phase = (byte)RoundPhase.Build;
             round.TargetScore = day.TargetScore;
             context.Round = round;
             FillBlood();

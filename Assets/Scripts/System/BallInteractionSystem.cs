@@ -121,9 +121,7 @@ namespace MarblesECS
             var features = c.Manager.GetComponentData<BallFeatures>(ball);
             if (!features.Revive || !c.RefundedFamilies.Add(features.Family)) return;
             var player = c.Player; player.Blood = Math.Min(c.BloodCapacity, player.Blood + features.RefundBlood); c.Player = player;
-            var round = c.Round;
-            if (c.CanResumeFiring(round))
-            { round.Phase = (byte)RoundPhase.Playing; c.Round = round; }
+            c.RoundFlow.Request(RoundTransitionReason.MarbleRefunded);
         }
     }
 }

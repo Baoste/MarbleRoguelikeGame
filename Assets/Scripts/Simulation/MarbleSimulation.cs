@@ -46,10 +46,10 @@ namespace MarblesECS
         public void StartRound(IMarblePhysics physics, uint? randomSeed = null)
         {
             if (context.Balance != null) StartSession(physics, randomSeed);
-            else ResetRound(physics, randomSeed: randomSeed);
+            else ResetRound(physics, RoundTransitionReason.RoundStarted, randomSeed: randomSeed);
         }
 
-        private void ResetRound(IMarblePhysics physics, bool resetRandom = true, uint? randomSeed = null)
+        private void ResetRound(IMarblePhysics physics, RoundTransitionReason reason, bool resetRandom = true, uint? randomSeed = null)
         {
             ThrowIfDisposed();
             if (physics == null) throw new ArgumentNullException(nameof(physics));
@@ -78,12 +78,12 @@ namespace MarblesECS
                         device.NextTriggerAt = 0; device.StoredValue = 0; context.Manager.SetComponentData(entity, device);
                     }
             }
-            context.Round = new RoundData
+            context.RoundFlow.StartRound(new RoundData
             {
-                RoundId = newRoundId, Phase = (byte)RoundPhase.Playing,
+                RoundId = newRoundId,
                 TargetScore = context.Tuning.TargetScore,
                 RandomState = resetRandom ? (randomSeed ?? context.Tuning.RandomSeed) : context.Round.RandomState
-            };
+            }, reason);
             context.Player = new PlayerData
             {
                 Blood = context.Tuning.InitialBlood,
@@ -157,7 +157,7 @@ namespace MarblesECS
                 LostMarbleSystem.Execute(context, physics);
                 DespawnSystem.Execute(context, physics);
                 DeviceDurabilitySystem.RemoveExhausted(context, brokenDevices);
-                RoundFlowSystem.Execute(context);
+                context.RoundFlow.Advance();
             }
             finally
             {

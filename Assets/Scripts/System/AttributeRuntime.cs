@@ -85,6 +85,25 @@ namespace MarblesECS
             internal double? SuppliedBaseValue;
         }
 
+        // The round guard only needs the two price inputs. Match Prepare's investment,
+        // modifier order and float rounding without constructing a spawn on every fixed step.
+        internal static float MinimumShotCost(SimulationContext c)
+        {
+            if (c.HasMarbleSupply) return 1;
+            var bases = c.Manager.GetBuffer<AttributeValue>(c.PlayerEntity);
+            using var effects = c.AttributeEffects.Rent();
+            CollectEffects(c, c.PlayerEntity, c.Round.Tick, effects.Items);
+            double Evaluate(GameAttribute id, double basis)
+            {
+                var definition = c.Content.Definition(id);
+                return effects.Items.Count == 0 ? definition.Clamp(basis) : AttributeMath.Evaluate(definition, basis, effects.Items);
+            }
+
+            double cost = bases[(int)GameAttribute.BLOOD_COST].Base * MarbleRules.Investment(c.Tuning, 0);
+            double count = bases[(int)GameAttribute.BALL_SPAWN_COUNT].Base;
+            return (float)Evaluate(GameAttribute.BLOOD_COST, cost) * (int)Evaluate(GameAttribute.BALL_SPAWN_COUNT, count);
+        }
+
         internal static Spawn Prepare(SimulationContext c, float flow)
         {
             bool fixedSupply = c.HasMarbleSupply;

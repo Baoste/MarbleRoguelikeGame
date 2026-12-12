@@ -92,10 +92,10 @@ namespace MarblesECS.Editor
                 Near(2, f.Simulation.GamblingWheel.BallCount, "different gambling zones share one pool");
                 f.C.RemoveAllMarbles();
                 var round = f.C.Round; round.RandomState = WheelSeed(0); round.Score = round.TargetScore; round.Phase = (byte)RoundPhase.Draining; f.C.Round = round;
-                RoundFlowSystem.Execute(f.C);
+                f.C.RoundFlow.Advance();
                 Check(f.C.Round.SettlementComplete && f.C.Round.Phase == (byte)RoundPhase.Lost, "final draw occurs before campaign pass/fail");
                 Near(1, f.C.Round.WheelDrawCount, "round end flushes pool exactly once");
-                RoundFlowSystem.Execute(f.C);
+                f.C.RoundFlow.Advance();
                 Near(1, f.C.Round.WheelDrawCount, "repeated finalization does not draw again");
                 f.Simulation.StartSession(f.Physics); f.Simulation.BeginRound();
                 Near(0, f.Simulation.GamblingWheel.DrawCount, "restart clears results");
@@ -106,7 +106,7 @@ namespace MarblesECS.Editor
                 var physics = new FakePhysics(); sim.StartRound(physics);
                 GamblingWheelSystem.Deposit(sim.Context, 10);
                 var round = sim.Context.Round; round.RandomState = WheelSeed(4); round.Phase = (byte)RoundPhase.Draining; sim.Context.Round = round;
-                RoundFlowSystem.Execute(sim.Context);
+                sim.Context.RoundFlow.Advance();
                 Near(50, sim.Context.Round.Score, "standalone mode also draws before ending");
             }
             Debug.Log("GAMBLING_WHEEL_VALIDATION_PASSED: " + (assertions - start) + " assertions.");

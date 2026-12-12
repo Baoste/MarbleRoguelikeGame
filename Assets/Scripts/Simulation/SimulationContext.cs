@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MarblesECS.Session;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
@@ -30,6 +31,7 @@ namespace MarblesECS
         internal readonly HashSet<ulong> CloverFamilies = new HashSet<ulong>();
         internal readonly HashSet<ulong> RefundedFamilies = new HashSet<ulong>();
         internal readonly DeviceScriptSystem DeviceScripts;
+        internal readonly RoundStateMachine RoundFlow;
         // Optional mailbox owned and drained by the device presentation on the main thread.
         internal HashSet<int> ChangedDeviceDurability;
         internal readonly DeviceTransientSystem Transients = new DeviceTransientSystem();
@@ -58,7 +60,8 @@ namespace MarblesECS
             DeviceQuery = Manager.CreateEntityQuery(typeof(OwnedDeviceData));
             deviceQueryMask = DeviceQuery.GetEntityQueryMask();
             DeviceScripts = new DeviceScriptSystem(this);
-            Round = new RoundData { Phase = (byte)RoundPhase.Lost, TargetScore = tuning.TargetScore };
+            Round = new RoundData { TargetScore = tuning.TargetScore };
+            RoundFlow = new RoundStateMachine(this);
             Player = new PlayerData();
             if (Content != null) AttributeRuntime.Initialize(this, PlayerEntity);
         }
@@ -67,11 +70,8 @@ namespace MarblesECS
         internal PlayerData Player { get => Manager.GetComponentData<PlayerData>(PlayerEntity); set => Manager.SetComponentData(PlayerEntity, value); }
         internal LauncherData Launcher { get => Manager.GetComponentData<LauncherData>(LauncherEntity); set => Manager.SetComponentData(LauncherEntity, value); }
         internal CampaignData Campaign { get => Manager.GetComponentData<CampaignData>(RoundEntity); set => Manager.SetComponentData(RoundEntity, value); }
-        internal bool IsRunning => Round.Phase == (byte)RoundPhase.Playing || Round.Phase == (byte)RoundPhase.Draining;
+        internal bool IsRunning => (RoundPhase)Round.Phase is RoundPhase.Playing or RoundPhase.Draining;
         internal bool HasProductionFeature(ProductionFeature feature) => (Campaign.DisabledFeatures & feature) == 0;
-
-        internal bool CanResumeFiring(RoundData round) => round.Phase == (byte)RoundPhase.Draining &&
-            !round.SettlementComplete && !round.CashoutRequested && !HasMarbleSupply;
 
         internal void PublishScore(MarbleScoreEvent score, long creditedScore, MarbleContact contact)
         {
@@ -90,15 +90,6 @@ namespace MarblesECS
             launcher.FireRequested = 0;
             launcher.HeldSeconds = launcher.HeldShotProgress = 0;
             Launcher = launcher;
-        }
-
-        internal void BeginDraining()
-        {
-            var round = Round;
-            round.Phase = (byte)RoundPhase.Draining;
-            round.DrainStartedAt = round.Time;
-            Round = round;
-            ClearFireInput();
         }
 
         internal void RemoveAllMarbles()

@@ -26,6 +26,7 @@ namespace MarblesECS
         public bool IsFormalEmployee { get; }
         public bool ChapterTwoUnlocked { get; }
         public DayTransitionReason LastTransition { get; }
+        public double PhaseElapsedSeconds { get; }
         /// <summary>Pass the version seen by the caller when completing an outer phase.</summary>
         public long Version { get; }
         public bool LifecyclePending { get; }
@@ -37,13 +38,14 @@ namespace MarblesECS
         public uint AttemptStartRandomState { get; }
         public uint RandomState { get; }
 
-        internal DayProgressSnapshot(DayRuntimeData state, int count, uint randomState, bool pending, ChapterSaveData progress)
+        internal DayProgressSnapshot(DayRuntimeData state, DayCampaignDefinition definition, uint randomState, bool pending, ChapterSaveData progress,
+            double phaseElapsedSeconds)
         {
             Status = state.Status;
-            SequenceId = state.SequenceId.ToString();
-            DayId = state.DayId.ToString();
+            SequenceId = definition.SequenceId;
+            DayId = definition.Days[state.DayIndex].DayId;
             DayIndex = state.DayIndex;
-            DayCount = count;
+            DayCount = definition.Days.Count;
             CompletedDays = state.CompletedDays;
             Phase = state.Phase;
             PreviousPhase = state.PreviousPhase;
@@ -53,6 +55,7 @@ namespace MarblesECS
             IsFormalEmployee = progress?.formalEmployee ?? false;
             ChapterTwoUnlocked = progress?.chapterTwoUnlocked ?? false;
             LastTransition = state.LastTransition;
+            PhaseElapsedSeconds = state.Status == DayCampaignStatus.Active ? phaseElapsedSeconds : 0;
             Version = state.Version;
             LifecyclePending = pending;
             MorningPrepRemaining = state.MorningPrepRemaining;
@@ -99,7 +102,7 @@ namespace MarblesECS
 
     internal struct DayRuntimeData : IComponentData
     {
-        internal FixedString128Bytes SequenceId, DayId;
+        internal FixedString128Bytes DayId;
         internal DayCampaignStatus Status;
         internal int DayIndex, CompletedDays, Attempt;
         internal DayPhase Phase, PreviousPhase;

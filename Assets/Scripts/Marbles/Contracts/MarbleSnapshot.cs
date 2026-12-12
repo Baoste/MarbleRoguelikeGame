@@ -7,6 +7,8 @@ namespace MarblesECS
         public int RoundId;
         public long Tick;
         public RoundPhase Phase;
+        public RoundTransitionReason LastTransition;
+        public double PhaseElapsedSeconds;
         public float Blood, BloodCapacity;
         public double BloodSpent, NextMarbleBaseValue;
         internal double? NextSuppliedBaseValue;

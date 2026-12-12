@@ -17,6 +17,7 @@ namespace MarblesECS
                 return new MarbleSnapshot
                 {
                     RoundId = round.RoundId, Tick = round.Tick, Phase = (RoundPhase)round.Phase,
+                    LastTransition = context.RoundFlow.LastTransition, PhaseElapsedSeconds = context.RoundFlow.ElapsedSeconds,
                     Blood = player.Blood, BloodCapacity = context.BloodCapacity, BloodSpent = player.BloodSpent,
                     NextMarbleBaseValue = next?.Quote.BaseValue ?? context.Tuning.BaseScore,
                     NextSuppliedBaseValue = next?.SuppliedBaseValue,

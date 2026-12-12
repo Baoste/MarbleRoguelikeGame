@@ -107,7 +107,7 @@ namespace MarblesECS
             var restored = round;
             restored.RoundId = nextRoundId;
             restored.RandomState = randomState;
-            context.Round = restored;
+            context.RoundFlow.RestoreCheckpoint(restored);
             var session = campaign;
             session.LayoutRevision = nextRevision;
             if (preserveMorningProgress)

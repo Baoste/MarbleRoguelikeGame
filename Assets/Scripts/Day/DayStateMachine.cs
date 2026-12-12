@@ -1,41 +1,79 @@
-namespace MarblesECS
+using MarblesECS.Core.FSM;
+using MarblesECS.Day.States;
+
+namespace MarblesECS.Day
 {
-    internal static class DayStateMachine
+    internal sealed class DayStateMachine : StateMachine<DayFlowContext, DayPhase, DayTransitionReason>
     {
-        internal static bool CanTransition(DayRuntimeData state, DayTransitionReason reason)
+        private bool processing, faulted;
+
+        internal bool Busy => processing || faulted || HasPending || Context.Events.IsBusy;
+
+        internal DayStateMachine(DayFlowContext context) : base(context)
         {
-            if (reason == DayTransitionReason.CampaignStarted) return state.Status == DayCampaignStatus.NotStarted;
-            if (state.Status != DayCampaignStatus.Active) return false;
-            switch (reason)
-            {
-                case DayTransitionReason.WakeUpCompleted:
-                    return state.Phase == DayPhase.WakeUp && state.MorningPrepRemaining == 0 && !state.ShopOpen;
-                case DayTransitionReason.ProductionSucceeded:
-                    return state.Phase == DayPhase.Production && state.Result == DayResult.Succeeded && !state.SettlementCommitted;
-                case DayTransitionReason.ProductionFailed:
-                    return state.Phase == DayPhase.Production && state.Result == DayResult.Failed;
-                case DayTransitionReason.DaySettlementCompleted:
-                    return state.Phase == DayPhase.DaySettlement && state.Result == DayResult.Succeeded && !state.SettlementCommitted;
-                case DayTransitionReason.RestCompleted:
-                    return state.Phase == DayPhase.Rest && state.SettlementCommitted;
-                default: return false;
-            }
+            Register(DayPhase.WakeUp, new WakeUpState());
+            Register(DayPhase.Production, new ProductionState());
+            Register(DayPhase.DaySettlement, new DaySettlementState());
+            Register(DayPhase.Rest, new RestState());
         }
 
-        internal static DayTrigger Entered(DayPhase phase) => phase switch
+        internal void Start(bool completed)
         {
-            DayPhase.WakeUp => DayTrigger.WakeUpEntered,
-            DayPhase.Production => DayTrigger.ProductionEntered,
-            DayPhase.DaySettlement => DayTrigger.DaySettlementEntered,
-            _ => DayTrigger.RestEntered
-        };
+            if (Context.State.Status != DayCampaignStatus.NotStarted) return;
+            Advance(completed ? DayTransitionReason.CampaignCompleted : DayTransitionReason.CampaignStarted);
+        }
 
-        internal static DayTrigger Exited(DayPhase phase) => phase switch
+        internal bool TryComplete(DayTransitionReason reason) =>
+            (reason is DayTransitionReason.WakeUpCompleted or DayTransitionReason.DaySettlementCompleted or DayTransitionReason.RestCompleted)
+            && !Busy && Context.State.Status == DayCampaignStatus.Active && Advance(reason);
+
+        internal void Pump() => Advance(DayTransitionReason.None);
+
+        private bool Advance(DayTransitionReason signal)
         {
-            DayPhase.WakeUp => DayTrigger.WakeUpExited,
-            DayPhase.Production => DayTrigger.ProductionExited,
-            DayPhase.DaySettlement => DayTrigger.DaySettlementExited,
-            _ => DayTrigger.RestExited
-        };
+            if (processing || faulted) return false;
+            processing = true;
+            try
+            {
+                if (signal == DayTransitionReason.CampaignStarted) Reset(DayPhase.WakeUp, signal);
+                else if (signal == DayTransitionReason.CampaignCompleted) Reset(DayPhase.Rest, signal);
+                else if (signal != DayTransitionReason.None && !Tick(signal)) return false;
+
+                // Finish notices from the previous boundary before committing an exit or
+                // considering an automatic transition (production result or skipped morning).
+                while (Context.Events.Drain())
+                {
+                    if (HasPending) Commit();
+                    else if (!Tick()) break;
+                }
+                return true;
+            }
+            catch { faulted = true; throw; }
+            finally { processing = false; }
+        }
+
+        protected override void OnTransition(DayPhase? target, DayTransitionReason reason)
+        {
+            var state = Context.State;
+            if (state.Status == DayCampaignStatus.Active)
+            {
+                // Keep the failed attempt visible until its checkpoint can actually be restored.
+                if (reason == DayTransitionReason.ProductionFailed) Context.Days.RestoreCheckpoint();
+                else if (state.Phase == DayPhase.Rest) Context.Days.EndDay(ref state, !target.HasValue);
+                else
+                {
+                    Context.Rules.RemoveSource(Context.Days.Current.DayId, DayRuleScope.Phase);
+                    if (state.Phase == DayPhase.Production)
+                        Context.Rules.RemoveSource(Context.Days.Current.DayId, DayRuleScope.Temporary);
+                }
+            }
+
+            state.PreviousPhase = state.Phase;
+            state.Phase = target ?? state.Phase;
+            state.LastTransition = reason;
+            state.Version = checked(state.Version + 1);
+            state.Status = reason == DayTransitionReason.CampaignCompleted ? DayCampaignStatus.Completed : DayCampaignStatus.Active;
+            Context.State = state;
+        }
     }
 }

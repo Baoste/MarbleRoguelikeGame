@@ -95,7 +95,7 @@ namespace MarblesECS.Editor
                 using (var f = new Fixture())
                 {
                     var device = AddBomb(f); BombUntil(f, 5.1);
-                    if (endRound) f.C.BeginDraining();
+                    if (endRound) f.C.RoundFlow.Request(RoundTransitionReason.FiringEnded);
                     else { CampaignStateUtility.FindDevice(f.C, device.InstanceId, out var e); var data = f.C.Manager.GetComponentData<OwnedDeviceData>(e); data.Placed = false; f.C.Manager.SetComponentData(e, data); }
                     f.Step(); Near(0, f.C.Transients.Count, "unplaced source or completed round cancels in-flight visuals");
                     Near(20, f.Simulation.GetOwnedDevices().Single().RemainingDurability, "cancellation is not an explosion");

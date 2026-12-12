@@ -434,7 +434,7 @@ namespace MarblesECS.Editor
                 Near(outcome, f.C.Round.WheelLastMultiplier, "wheel consumes the next shared draw");
                 Check(f.C.Round.RandomState == expected, "draw consumes exactly one shared random value");
                 round = f.C.Round; round.Score = round.TargetScore; round.Phase = (byte)RoundPhase.Draining; f.C.Round = round;
-                CampaignSettlementSystem.Execute(f.C);
+                f.C.RoundFlow.Advance();
                 Check(f.C.Round.SettlementComplete, "campaign settles without waiting for presentation");
                 Check(f.C.Round.RandomState == expected && f.Simulation.GetShopOffers().Select(offer => offer.DefinitionId)
                     .SequenceEqual(stock.Select(offer => offer.DefinitionId)), "settlement leaves the existing stock and RNG unchanged");
